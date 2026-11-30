@@ -12,8 +12,15 @@ const photoFor = id => Object.entries(photos).find(([p]) => p.split("/").pop().s
 
 // Optional: Google Apps Script URL that silently saves every order (see README)
 const ORDER_ENDPOINT = import.meta.env.VITE_ORDER_ENDPOINT;
-// Delivery charge: ₹15 when the order is a single 250 gm item, or when the order value is ₹125 or less
-const DELIVERY_CHARGE = 15, SMALL_ORDER_LIMIT = 125;
+// Delivery charge: a flat ₹20 is added when the order value is below ₹500
+const DELIVERY_CHARGE = 20, FREE_DELIVERY_FROM = 500;
+
+// Ordering window: the shop is closed from Saturday 9 pm till Sunday 11.59 am (Indian Standard Time)
+const isDeliveryClosed = (d = new Date()) => {
+  const ist = new Date(d.getTime() + 5.5 * 3600 * 1000); // shift to IST, then read with the UTC getters
+  const day = ist.getUTCDay(), mins = ist.getUTCHours() * 60 + ist.getUTCMinutes();
+  return (day === 6 && mins >= 21 * 60) || (day === 0 && mins < 12 * 60);
+};
 const PHONE = "7601915355", WA = "917601915355";
 const PHONE_SHOW = "7601 915355";
 const PAYEE = { name: "FATHIMA FARZANA S.J", mobile: "9444492854" };
@@ -95,6 +102,41 @@ function Qty({ line, q, set, disabled = false }) {
 const SAVE_KEY = "kfm-order-v1";
 const loadSaved = () => { try { return JSON.parse(localStorage.getItem(SAVE_KEY)) || {}; } catch (e) { return {}; } };
 
+// Shown instead of the shop while the delivery window is closed (Saturday 9 pm -> Sunday 11.59 am)
+function ClosedPage() {
+  return (
+    <div className="closedpage" role="alert">
+      <div className="closedcard">
+        <img className="closed-logo" src={`${import.meta.env.BASE_URL}favicon.png`} alt="காயல் ஃப்ரெஷ் மீட்" />
+        <div className="closed-shop">{SHOP}</div>
+        <div className="closed-ico" aria-hidden="true">🛵</div>
+        <h2>டெலிவரி நேரம் முடிவடைந்தது</h2>
+        <p className="closed-ta">சனிக்கிழமை இரவு 9 மணி முதல் ஞாயிறு காலை 11.59 வரை டெலிவரி நேரம் மூடப்பட்டுள்ளது.</p>
+        <p className="closed-en">Delivery window closed from 9 pm on Saturday night till Sunday morning 11.59</p>
+      </div>
+    </div>
+  );
+}
+
+// Calm, reassuring full-screen message used while we save the order, open WhatsApp or return home
+function CalmLoader({ title, sub, note, steps, solid, icon = "🥩" }) {
+  return (
+    <div className={"calmov" + (solid ? " solid" : "")} role="alertdialog" aria-modal="true" aria-live="assertive" aria-busy="true">
+      <div className="calmcard">
+        <div className="calm-ring" aria-hidden="true"><span className="calm-orbit" /><span className="calm-core">{icon}</span></div>
+        <h3>{title}</h3>
+        {sub && <p>{sub}</p>}
+        {steps && (
+          <div className="calm-steps">
+            {steps.map((t, i) => <span key={i} className={"calm-step " + (t.state || "")}>{t.state === "done" ? "✓ " : ""}{t.label}</span>)}
+          </div>
+        )}
+        {note && <div className="calm-note">{note}</div>}
+      </div>
+    </div>
+  );
+}
+
 export default function App() {
   const saved = useState(loadSaved)[0];
   const [cart, setCart] = useState({}); // cart is never restored: a refresh starts empty
@@ -109,6 +151,9 @@ export default function App() {
   const fieldRefs = useRef({});
   const [done, setDone] = useState(false);
   const [confirming, setConfirming] = useState(false); // "order is being confirmed" overlay
+  const [homing, setHoming] = useState(false);          // calm loading screen shown before the home page
+  const homeTimer = useRef(null);
+  const [askClear, setAskClear] = useState(false);      // custom "clear cart?" dialog
   const [waBlocked, setWaBlocked] = useState(false);     // browser blocked the WhatsApp pop-up
   const [now, setNow] = useState(new Date());
   useEffect(() => {
@@ -126,8 +171,7 @@ export default function App() {
   const setQ = (id, q) => setCart(c => ({ ...c, [id]: q }));
   const items = LINES.filter(l => cart[l.id] > 0).map(l => ({ ...l, q: cart[l.id], amt: l.q250 && cart[l.id] === 0.25 ? l.q250 : Math.round(l.price * cart[l.id]) }));
   const subtotal = items.reduce((s, i) => s + i.amt, 0);
-  const singleQuarterKg = items.length === 1 && items[0].kind === "kg" && items[0].q === 0.25;
-  const deliveryCharge = subtotal > 0 && (singleQuarterKg || subtotal <= SMALL_ORDER_LIMIT) ? DELIVERY_CHARGE : 0;
+  const deliveryCharge = subtotal > 0 && subtotal < FREE_DELIVERY_FROM ? DELIVERY_CHARGE : 0;
   const total = subtotal + deliveryCharge; // payable amount (QR, WhatsApp message and Orders sheet all use this)
   useEffect(() => { if (sheet && items.length === 0) setSheet(false); }, [sheet, items.length]);
 
@@ -433,7 +477,12 @@ const next = async () => {
     setPayMobile("");
     setWaBlocked(false);
     window.scrollTo({ top: 0 });
+    // show the loading icon first, then reveal the home page
+    setHoming(true);
+    clearTimeout(homeTimer.current);
+    homeTimer.current = setTimeout(() => setHoming(false), 1400);
   };
+  useEffect(() => () => clearTimeout(homeTimer.current), []);
 
   // Confirmation screen -> home page automatically, but only while the customer is actually looking at it
   useEffect(() => {
@@ -492,9 +541,11 @@ const next = async () => {
     completeOrder(COD_STATUS, "ஆர்டரைச் சேமிக்க முடியவில்லை. மீண்டும் முயற்சிக்கவும்.");
   };
 
+  if (isDeliveryClosed(now) && !done && !confirming) return <ClosedPage />;
+
   if (done) return (
-    <div className="wrap" style={{ textAlign: "center", paddingTop: 60 }}>
-      <div style={{ fontSize: 56 }}>✅</div>
+    <div className="wrap thanks" style={{ textAlign: "center", paddingTop: 40 }}>
+      <div className="thanks-tick" aria-hidden="true">✓</div>
       <h2>நன்றி, {f.name}!</h2>
       <p>உங்கள் ஆர்டர் பதிவு செய்யப்பட்டது. {waBlocked ? "கீழே உள்ள “வாட்ஸ்அப் திறக்க” பொத்தானை அழுத்தி செய்தியை அனுப்பவும். " : ""}{payMode === "cod" ? "செய்தியை அனுப்பி ஆர்டரை உறுதிசெய்யவும்." : "செய்தியை அனுப்பி, பணம் செலுத்திய ஸ்கிரீன்ஷாட்டையும் பகிர்ந்து உறுதிசெய்யவும்."}</p>
       <p><b>டெலிவரி:</b> {sunStr}, காலை 9.30 – 11.30</p>
@@ -506,7 +557,7 @@ const next = async () => {
     </div>
   );
 
-  const clearCart = () => { if (window.confirm("தேர்ந்தெடுத்த எல்லா பொருட்களையும் நீக்கவா?")) setCart({}); };
+  const clearCart = () => setAskClear(true);
 
   return (
     <>
@@ -577,12 +628,12 @@ const next = async () => {
   );
 })}
         </div>
-        <div className="disc">🛵 <b>டெலிவரி கட்டணம்:</b> ₹125 அல்லது அதற்கு குறைவான ஆர்டர் மதிப்பிற்கு, ₹15 டெலிவரி சார்ஜ் சேர்க்கப்படும்.</div>
+        <div className="disc">🛵 <b>டெலிவரி கட்டணம்:</b> ₹500 மதிப்பிற்கு குறைவான ஆர்டர்களுக்கு, ₹20 டெலிவரி சார்ஜ் சேர்க்கப்படும்.</div>
         <div className="disc">📷 <b>குறிப்பு:</b> பொருட்களின் படங்கள் குறிப்புக்காக மட்டுமே. அவை உண்மையான பொருட்கள் அல்ல.</div>
       </div>
 
       <footer id="contact" style={{ paddingBottom: items.length ? 96 : undefined }}>
-        <img className="foot-img" src={footerImg} alt="தொடர்பு கொள்ள 7601 915355 – கல்யாண, கேட்டரிங் ஆடர்கள் மற்றும் இலவச டோர் டெலிவரி" />
+        <img className="foot-img" src={footerImg} alt="தொடர்பு கொள்ள 7601 915355 – கல்யாண, கேட்டரிங் ஆடர்கள் மற்றும் டெலிவரி கட்டணம் பொருந்தும்" />
         <div className="contact">
           <b>தொடர்புக்கு</b><br />
           {SHOP}<br />
@@ -592,10 +643,34 @@ const next = async () => {
       </footer>
 
       {confirming && (
-        <div className="confirmov" role="alertdialog" aria-modal="true" aria-live="assertive">
-          <div className="loadcard">
-            <span className="spin lg" />
-            <p>காத்திருக்கவும், உங்கள் ஆர்டர் உறுதிசெய்யப்படுகிறது…<br /><small>வாட்ஸ்அப் திறக்கும் வரை இந்தப் பக்கத்தை மூட வேண்டாம்.</small></p>
+        <CalmLoader
+          icon="📲"
+          title="காத்திருக்கவும், உங்கள் ஆர்டர் உறுதிசெய்யப்படுகிறது…"
+          sub="வாட்ஸ்அப் திறக்கும் வரை இந்தப் பக்கத்தை மூட வேண்டாம்."
+          steps={[{ label: "ஆர்டர் பதிவு", state: "done" }, { label: "வாட்ஸ்அப் திறக்கிறது", state: "on" }, { label: "உறுதிசெய்தல்" }]}
+          note="கவலை வேண்டாம், உங்கள் ஆர்டர் பாதுகாப்பாக உள்ளது 💚"
+        />
+      )}
+
+      {homing && !confirming && (
+        <CalmLoader
+          solid
+          title="முகப்புப் பக்கம் ஏற்றப்படுகிறது…"
+          sub="நன்றி! மீண்டும் சந்திப்போம்."
+          note="ஒரு நிமிடம் காத்திருக்கவும் 💚"
+        />
+      )}
+
+      {askClear && (
+        <div className="calmov dlg" role="alertdialog" aria-modal="true" onClick={() => setAskClear(false)}>
+          <div className="calmcard" onClick={e => e.stopPropagation()}>
+            <div className="calm-ring static" aria-hidden="true"><span className="calm-core">🗑️</span></div>
+            <h3>எல்லா பொருட்களையும் நீக்கவா?</h3>
+            <p>தேர்ந்தெடுத்த பொருட்கள் அனைத்தும் கூடையிலிருந்து நீக்கப்படும்.</p>
+            <div className="calm-btns">
+              <button className="btn ghost" onClick={() => setAskClear(false)}>வேண்டாம்</button>
+              <button className="btn" onClick={() => { setCart({}); setAskClear(false); }}>ஆம், நீக்கு</button>
+            </div>
           </div>
         </div>
       )}
@@ -606,7 +681,7 @@ const next = async () => {
 
       {items.length > 0 && !sheet && (
         <div className="cartbar">
-          {orderError && <div className="err">{orderError}</div>}
+          {orderError && <div className="err calm-alert" role="alert">{orderError}</div>}
           <div><b>{items.length} பொருட்கள்</b><br /><span>மொத்தம் ₹{total}</span>{deliveryCharge > 0 && <small> (டெலிவரி ₹{deliveryCharge} உட்பட)</small>}</div>
           <div className="cb-btns">
             <button className="btn ghost-w" onClick={clearCart}>🗑 அழிக்க</button>
@@ -619,9 +694,7 @@ const next = async () => {
         <div className="modal" onClick={() => setSheet(false)}>
           <div className="panel" ref={panelRef} onClick={e => e.stopPropagation()}>
             {loading && !confirming && (
-              <div className="loadov" role="status" aria-live="polite">
-                <div className="loadcard"><span className="spin lg" /><p>பணம் செலுத்தும் பக்கம் தயாராகிறது…<br />சற்று காத்திருக்கவும்</p></div>
-              </div>
+              <CalmLoader icon="💳" title="பணம் செலுத்தும் பக்கம் தயாராகிறது…" sub="சற்று காத்திருக்கவும், விரைவில் தயாராகிவிடும்." />
             )}
             <div className="phead">
               <div><small>{SHOP}</small><b>{step === 1 ? "🛵 டெலிவரி விவரங்கள்" : "💳 பணம் செலுத்தி ஆர்டர் செய்ய"}</b></div>
@@ -664,7 +737,7 @@ const next = async () => {
                 <label>அடையாளம் / கூகுள் மேப் இணைப்பு *</label>
                 <input {...fld("landmark")} value={f.landmark} onChange={up("landmark")} placeholder="பள்ளிவாசல், கடை அருகில் அல்லது கூகுள் மேப் இணைப்பு" />
                 {errs.landmark && <div className="err">{errs.landmark}</div>}
-                {orderError && <div className="err">{orderError}</div>}
+                {orderError && <div className="err calm-alert" role="alert">{orderError}</div>}
                 <details>
                   <summary>+ கூடுதல் விவரங்கள் (விருப்பம்)</summary>
                   <label>மாற்று மொபைல் எண்</label>
@@ -701,7 +774,7 @@ const next = async () => {
                 <label>பணம் செலுத்திய மொபைல் எண் (ஜிபே / போன்பே) – 10 இலக்கம் *</label>
                 <input className={payMobile && !payOk ? "invalid" : ""} value={payMobile} onChange={e => setPayMobile(e.target.value.replace(/\D/g, "").slice(0, 10))} inputMode="numeric" maxLength={10} placeholder="எ.கா. 9876543210" />
                 {payMobile && !payOk && <div className="err">சரியான 10 இலக்க மொபைல் எண்ணை உள்ளிடவும்.</div>}
-                {orderError && <div className="err">{orderError}</div>}
+                {orderError && <div className="err calm-alert" role="alert">{orderError}</div>}
                 <label className="chk"><input type="checkbox" checked={paid} onChange={e => setPaid(e.target.checked)} /><span>₹{total} பணம் செலுத்திவிட்டேன்.</span></label>
                 <div className="cta">
                   <button className="btn wa" disabled={!paid || !payOk} onClick={sendOrder}>📲 ஆர்டர் செய்ய</button>

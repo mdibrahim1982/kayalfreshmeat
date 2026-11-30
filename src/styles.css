@@ -311,9 +311,52 @@ html {
 
 .totop{font-size:1.5rem;display:flex;align-items:center;justify-content:center;padding:0}
 
-/* "Wait, your order is being confirmed" - covers the whole page until WhatsApp opens */
-.confirmov{position:fixed;top:0;left:0;right:0;bottom:0;width:100%;height:100vh;height:100dvh;z-index:300;display:flex;align-items:center;justify-content:center;box-sizing:border-box;padding:max(20px,env(safe-area-inset-top,0px)) 20px max(20px,env(safe-area-inset-bottom,0px));background:rgba(255,255,255,.88);-webkit-backdrop-filter:blur(3px);backdrop-filter:blur(3px);overflow:hidden}
-.confirmov .loadcard{box-sizing:border-box;width:100%;max-width:320px;margin:0 auto;padding:22px 20px;overflow-wrap:anywhere;word-break:normal;display:flex;flex-direction:column;align-items:center;text-align:center}
-.confirmov .loadcard .spin.lg{display:block;flex:none;margin:0 auto 12px}
-.confirmov .loadcard p{width:100%;line-height:1.7}
-.confirmov .loadcard small{display:block;margin-top:8px;font-weight:600;font-size:.8rem;line-height:1.7;color:#555}
+/* ===== Calm alerts: soft, reassuring messages while the order is saved / WhatsApp opens ===== */
+.calmov{position:fixed;top:0;left:0;right:0;bottom:0;width:100%;height:100vh;height:100dvh;z-index:300;display:flex;align-items:center;justify-content:center;box-sizing:border-box;
+  padding:max(20px,env(safe-area-inset-top,0px)) 20px max(20px,env(safe-area-inset-bottom,0px));overflow:hidden;
+  background:radial-gradient(circle at 50% 30%,rgba(255,251,234,.94),rgba(220,240,205,.92));-webkit-backdrop-filter:blur(6px);backdrop-filter:blur(6px);animation:calmfade .35s ease-out}
+.calmov.solid{background:linear-gradient(180deg,#e8f5d8 0,#fffbea 60%,#f6e6c0 100%);-webkit-backdrop-filter:none;backdrop-filter:none}
+.calmov.dlg{background:rgba(10,40,20,.55)}
+.calmcard{box-sizing:border-box;width:min(100%,340px);min-width:0;background:#fff;border:2px solid var(--yellow);border-radius:24px;padding:24px 16px 18px;text-align:center;color:var(--green);
+  box-shadow:0 18px 50px rgba(20,83,45,.22);animation:calmpop .4s cubic-bezier(.2,.9,.3,1.2)}
+.calm-ring{position:relative;width:84px;height:84px;margin:0 auto 14px}
+.calm-ring::before{content:"";position:absolute;inset:6px;border-radius:50%;background:radial-gradient(circle,#fff 0,#e8f5d8 100%);animation:calmbreathe 2.8s ease-in-out infinite}
+.calm-orbit{position:absolute;inset:0;border-radius:50%;border:5px solid #efe6c3;border-top-color:var(--green2);border-right-color:var(--yellow);animation:spin 1.2s linear infinite}
+.calm-core{position:absolute;inset:0;display:grid;place-items:center;font-size:1.9rem;line-height:1}
+.calm-ring.static .calm-orbit{display:none}
+.calm-ring.static::before{animation:none;inset:0}
+.calmcard h3{margin:0 0 6px;font-size:clamp(.95rem,4.4vw,1.1rem);line-height:1.7;font-weight:700;overflow-wrap:break-word}
+.calmcard p{margin:0;color:#3d5a45;font-weight:600;font-size:clamp(.8rem,3.8vw,.92rem);line-height:1.8;overflow-wrap:break-word}
+.calm-steps{display:flex;flex-wrap:wrap;justify-content:center;gap:6px;margin-top:14px}
+.calm-step{font-size:.74rem;font-weight:600;line-height:1.6;padding:3px 10px;border-radius:999px;background:#f3f0de;color:#8a7f66}
+.calm-step.done{background:#dcf5e3;color:var(--green)}
+.calm-step.on{background:var(--yellow);color:var(--green);animation:calmpill 1.6s ease-in-out infinite}
+.calm-note{margin-top:12px;padding:8px 10px;border-radius:12px;background:var(--cream);border:1px dashed #e9c46a;font-size:.8rem;font-weight:600;line-height:1.8;color:#5b6b4f}
+.calm-btns{display:flex;gap:10px;justify-content:center;margin-top:14px}
+.calm-btns .btn{flex:1}
+@keyframes calmfade{from{opacity:0}to{opacity:1}}
+@keyframes calmpop{from{opacity:0;transform:translateY(10px) scale(.96)}to{opacity:1;transform:none}}
+@keyframes calmbreathe{0%,100%{transform:scale(.92)}50%{transform:scale(1.06)}}
+@keyframes calmpill{0%,100%{opacity:1}50%{opacity:.6}}
+
+/* Soft, friendly error alerts */
+.calm-alert{display:block;margin:8px 0 0;padding:9px 12px;border-radius:12px;background:#fff7e0;border:1.5px solid #f3d27a;border-left:5px solid #e9a400;color:#6a4500;font-size:.85rem;line-height:1.7;text-align:left}
+.cartbar .calm-alert{background:#fff7e0;color:#6a4500;border:1.5px solid #f3d27a;border-left:5px solid #e9a400;text-align:center}
+.panel .err:not(.calm-alert){background:#fff4f2;border-radius:8px;padding:3px 10px;line-height:1.6}
+
+/* Thank-you screen */
+.thanks-tick{width:76px;height:76px;margin:0 auto 12px;border-radius:50%;display:grid;place-items:center;font-size:2.4rem;font-weight:700;color:#fff;background:linear-gradient(180deg,#22c55e,#15803d);box-shadow:0 8px 22px rgba(21,128,61,.35);animation:calmpop .5s cubic-bezier(.2,.9,.3,1.3)}
+.thanks h2{color:var(--green)}
+
+@media (prefers-reduced-motion:reduce){.calm-orbit{animation-duration:2.4s}.calm-ring::before,.calm-step.on,.calmcard,.thanks-tick{animation:none}}
+
+/* ===== Delivery window closed page ===== */
+.closedpage{position:fixed;top:0;left:0;right:0;bottom:0;width:100%;min-height:100vh;min-height:100dvh;z-index:400;display:flex;align-items:center;justify-content:center;box-sizing:border-box;padding:max(20px,env(safe-area-inset-top,0px)) 20px max(20px,env(safe-area-inset-bottom,0px));overflow-y:auto;background:linear-gradient(180deg,#e8f5d8 0,#fffbea 60%,#f6e6c0 100%)}
+.closedcard{box-sizing:border-box;width:min(100%,380px);margin:auto;background:#fff;border:2px solid var(--yellow);border-radius:26px;padding:0 18px 24px;text-align:center;color:var(--green);box-shadow:0 18px 50px rgba(20,83,45,.22);animation:calmpop .45s cubic-bezier(.2,.9,.3,1.2)}
+.closed-logo{display:block;width:104px;height:104px;margin:-34px auto 8px;border-radius:50%;object-fit:cover;object-position:50% 60%;background:#fff;border:4px solid #fff;box-shadow:0 0 0 3px var(--green),0 8px 20px rgba(20,83,45,.25)}
+.closed-shop{font-weight:700;font-size:1.05rem;line-height:1.7}
+.closed-ico{font-size:2rem;margin:10px 0 2px;filter:grayscale(.2)}
+.closedcard h2{margin:0 0 8px;font-size:clamp(1.05rem,5vw,1.3rem);line-height:1.7;color:var(--red)}
+.closedcard p{margin:0;overflow-wrap:break-word}
+.closed-ta{font-weight:600;font-size:clamp(.88rem,4vw,1rem);line-height:1.9;color:#3d5a45}
+.closed-en{margin-top:12px!important;padding:10px 12px;border-radius:12px;background:var(--cream);border:1px dashed #e9c46a;font-weight:600;font-size:.88rem;line-height:1.7;color:#5b6b4f}
