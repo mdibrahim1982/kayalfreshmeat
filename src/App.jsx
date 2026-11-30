@@ -684,7 +684,7 @@ const next = async () => {
       {items.length > 0 && !sheet && (
         <div className="cartbar">
           {orderError && <div className="err calm-alert" role="alert">{orderError}</div>}
-          <div><b>{items.length} பொருட்கள்</b><br /><span>மொத்தம் ₹{total}</span>{deliveryCharge > 0 && <small> (டெலிவரி ₹{deliveryCharge} உட்பட)</small>}</div>
+          <div><b>{items.length} பொருட்கள்</b><br /><span>மொத்தம் ₹{subtotal}</span></div>
           <div className="cb-btns">
             <button className="btn ghost-w" onClick={clearCart}>🗑 அழிக்க</button>
             <button className="btn yel" onClick={open}>ஆர்டர் செய்ய →</button>
@@ -721,6 +721,7 @@ const next = async () => {
                       </div>
                     </div>
                   ))}
+                  {deliveryCharge > 0 && <div className="l"><span>பொருட்கள் மதிப்பு</span><span>₹{subtotal}</span></div>}
                   {deliveryCharge > 0 && <div className="l"><span>டெலிவரி கட்டணம்</span><span>₹{deliveryCharge}</span></div>}
                   <div className="l t"><span>மொத்தம்</span><span>₹{total}</span></div>
                 </div>
