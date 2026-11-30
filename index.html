@@ -18,9 +18,15 @@
   <meta name="twitter:card" content="summary_large_image" />
   <meta name="twitter:image" content="%VITE_SITE_URL%/og-image.png" />
   <link href="https://fonts.googleapis.com/css2?family=Noto+Sans+Tamil:wght@400;600;700&family=Poppins:wght@400;600;700&display=swap" rel="stylesheet" />
+  <style>
+    .boot{position:fixed;inset:0;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:14px;background:linear-gradient(180deg,#e8f5d8 0,#fffbea 60%,#f6e6c0 100%);font-family:'Noto Sans Tamil',system-ui,sans-serif;color:#14532d;text-align:center;padding:20px}
+    .boot .ring{width:64px;height:64px;border-radius:50%;border:5px solid #efe6c3;border-top-color:#1f7a3d;border-right-color:#ffd60a;animation:bootspin 1.2s linear infinite}
+    .boot b{font-size:1.05rem}.boot small{font-size:.85rem;color:#3d5a45}
+    @keyframes bootspin{to{transform:rotate(360deg)}}
+  </style>
 </head>
 <body>
-  <div id="root"></div>
+  <div id="root"><div class="boot" role="status" aria-live="polite"><div class="ring"></div><b>காயல் ஃப்ரெஷ் மீட்</b><small>ஏற்றப்படுகிறது… சற்று காத்திருக்கவும்</small></div></div>
   <script type="module" src="/src/main.jsx"></script>
 </body>
 </html>

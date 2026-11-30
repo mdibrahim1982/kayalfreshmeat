@@ -68,7 +68,7 @@ Without an IP address the server cannot know a visitor's place, so city / region
 (which sees the visitor's IP, as any website would) and only city / region / country are kept; the lookup is cached for a day. Free services have daily limits and give approximate, sometimes wrong, results.
 
 ## Delivery charge
-A flat ₹15 delivery charge is added when the order is a single 250 gm item, or when the order value is ₹125 or less. It is shown in the cart bar, the order summary and the payment amount (QR), and it is included in the `Total` and `Items` columns of the Orders sheet and in the WhatsApp message. Change `DELIVERY_CHARGE` / `SMALL_ORDER_LIMIT` at the top of `src/App.jsx`.
+A flat ₹20 delivery charge is added when the order value is below ₹500 (change `DELIVERY_CHARGE` / `FREE_DELIVERY_FROM` in `src/App.jsx`). The shop shows a "delivery window closed" page from Saturday 9 pm till Sunday 11.59 am IST (`isDeliveryClosed` in `src/App.jsx`). It is shown in the cart bar, the order summary and the payment amount (QR), and it is included in the `Total` and `Items` columns of the Orders sheet and in the WhatsApp message. Change `DELIVERY_CHARGE` / `SMALL_ORDER_LIMIT` at the top of `src/App.jsx`.
 
 ## Orders & Products sheet maintenance
 - Orders: `Customer Name` and `Created At` are filled for every order (headers are matched flexibly; a missing column is added). `Created At` is stamped by the server in IST when the order is first saved.
