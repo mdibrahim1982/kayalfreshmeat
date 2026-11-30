@@ -47,7 +47,7 @@ const PRODUCTS = [
     { id: "spleen-l", label: "பெரியது (170–190 கிராம்)", price: 120 } ] },
   { id: "kudal", name: "குடல்", kind: "kg", price: 200, min: 0.5, step: 0.25 },
   { id: "kidney", name: "கிட்னி", kind: "kg", price: 480, showPrice: 120, per: "250 கிராம்" },
-  { id: "combo", name: "காம்போ பேக்", sub: "ஈரல் + மாங்கா + கிட்னி · 250 கிராம் முதல்", ribbon: "புதிது", kind: "kg", price: 500, min: 0.25, step: 0.25 },
+  { id: "combo", name: "காம்போ பேக்", sub: "ஈரல் + மாங்கா + கிட்னி", ribbon: "புதிது", kind: "kg", price: 500, min: 0.25, step: 0.25 },
   { id: "tail", name: "வால்", kind: "unit", variants: [
     { id: "tail-s", label: "சிறியது", price: 200 },
     { id: "tail-l", label: "பெரியது", price: 300 } ] },
@@ -560,6 +560,15 @@ const next = async () => {
 
   const clearCart = () => setAskClear(true);
 
+  // Product menu: jump straight to a product card
+  const goProduct = (id) => {
+    const el = document.getElementById("p-" + id);
+    if (!el) return;
+    el.scrollIntoView({ behavior: "smooth", block: "start" });
+    el.classList.remove("flash"); void el.offsetWidth; el.classList.add("flash");
+    setTimeout(() => el.classList.remove("flash"), 1600);
+  };
+
   return (
     <>
       <div className="wrap herowrap"><div className="herobox"><img src={bannerImg} width="2110" height="1016" decoding="async" fetchpriority="high" alt="காயல் ஃப்ரெஷ் மீட் – ஆட்டு இறைச்சி போன்ற பதத்தில்" /></div></div>
@@ -573,6 +582,16 @@ const next = async () => {
           </div>
         </div>
 
+        <nav className="pmenu" aria-label="பொருட்கள் பட்டியல்">
+          <div className="pmenu-in">
+            {PRODUCTS.map(p => {
+              const st = weeklyAvailability[p.name];
+              const off = st && st.limit !== null && st.remaining <= 0;
+              return <button key={p.id} type="button" className={"pchip" + (off ? " off" : "")} onClick={() => goProduct(p.id)}>{p.name}</button>;
+            })}
+          </div>
+        </nav>
+
        <div className="grid" id="products">
          {PRODUCTS.map(p => {
   const photo = photoFor(p.id);
@@ -580,7 +599,7 @@ const next = async () => {
   const soldOut = stock && stock.limit !== null && stock.remaining <= 0;
 
   return (
-    <div className={`item ${soldOut ? "sold-out" : ""}`} key={p.id}>
+    <div className={`item ${soldOut ? "sold-out" : ""}`} key={p.id} id={`p-${p.id}`}>
       {p.ribbon && <span className="ribbon" aria-label={p.ribbon}><b>{p.ribbon}</b></span>}
       <div className="pic">
         {photo ? <img src={photo} alt={p.name} loading="lazy" /> : <Art id={p.id} />}
@@ -639,8 +658,7 @@ const next = async () => {
         <div className="contact">
           <b>தொடர்புக்கு</b><br />
           {SHOP}<br />
-          சிவன்கோவில் தெரு (அரூஸிய்யா பள்ளி சமீபம்),<br />காயல்பட்டினம்.<br />
-          📞 <a href={`tel:+91${PHONE}`}>{PHONE_SHOW}</a> · <a href={`https://wa.me/${WA}`} target="_blank" rel="noreferrer">வாட்ஸ்அப்</a>
+          சிவன்கோவில் தெரு (அரூஸிய்யா பள்ளி சமீபம்),<br />காயல்பட்டினம்.
         </div>
       </footer>
 
