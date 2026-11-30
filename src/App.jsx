@@ -1,6 +1,6 @@
 import { useState, useEffect, useRef } from "react";
 import Art from "./Art.jsx";
-import bannerImg from "./assets/banner.png";
+import bannerImg from "./assets/banner-hd.webp"; // 2x, sharpened
 import footerImg from "./assets/footer.png";
 import QRCode from "qrcode";
 import qrImg from "./assets/gpay-qr.png";
@@ -562,7 +562,7 @@ const next = async () => {
 
   return (
     <>
-      <div className="wrap herowrap"><div className="herobox"><img src={bannerImg} alt="காயல் ஃப்ரெஷ் மீட் – ஆட்டு இறைச்சி போன்ற பதத்தில்" /></div></div>
+      <div className="wrap herowrap"><div className="herobox"><img src={bannerImg} width="2110" height="1016" decoding="async" fetchpriority="high" alt="காயல் ஃப்ரெஷ் மீட் – ஆட்டு இறைச்சி போன்ற பதத்தில்" /></div></div>
       <div className="wrap">
         <div className="banner">
           <div className="bk">📅 திங்கள் முதல் சனி வரை முன்பதிவு · 🛵 ஞாயிறு காலை 9.30 – 11.30 டெலிவரி</div>
