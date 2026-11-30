@@ -47,7 +47,7 @@ const PRODUCTS = [
     { id: "spleen-l", label: "பெரியது (170–190 கிராம்)", price: 120 } ] },
   { id: "kudal", name: "குடல்", kind: "kg", price: 200, min: 0.5, step: 0.25 },
   { id: "kidney", name: "கிட்னி", kind: "kg", price: 480, showPrice: 120, per: "250 கிராம்" },
-  { id: "combo", name: "காம்போ பேக்", sub: "ஈரல் + இதயம் + கிட்னி · 250 கிராம் முதல்", kind: "kg", price: 500, min: 0.25, step: 0.25 },
+  { id: "combo", name: "காம்போ பேக்", sub: "ஈரல் + இதயம் + கிட்னி · 250 கிராம் முதல்", ribbon: "புதிது", kind: "kg", price: 500, min: 0.25, step: 0.25 },
   { id: "tail", name: "வால்", kind: "unit", variants: [
     { id: "tail-s", label: "சிறியது", price: 200 },
     { id: "tail-l", label: "பெரியது", price: 300 } ] },
@@ -581,6 +581,7 @@ const next = async () => {
 
   return (
     <div className={`item ${soldOut ? "sold-out" : ""}`} key={p.id}>
+      {p.ribbon && <span className="ribbon" aria-label={p.ribbon}><b>{p.ribbon}</b></span>}
       <div className="pic">
         {photo ? <img src={photo} alt={p.name} loading="lazy" /> : <Art id={p.id} />}
         {soldOut && (

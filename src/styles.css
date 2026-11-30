@@ -360,3 +360,9 @@ html {
 .closedcard p{margin:0;overflow-wrap:break-word}
 .closed-ta{font-weight:600;font-size:clamp(.88rem,4vw,1rem);line-height:1.9;color:#3d5a45}
 .closed-en{margin-top:12px!important;padding:10px 12px;border-radius:12px;background:var(--cream);border:1px dashed #e9c46a;font-weight:600;font-size:.88rem;line-height:1.7;color:#5b6b4f}
+
+/* Corner ribbon on a product card (set `ribbon: "text"` on a product in PRODUCTS) */
+.ribbon{position:absolute;top:0;left:0;width:112px;height:112px;overflow:hidden;z-index:5;pointer-events:none}
+.ribbon b{position:absolute;top:25px;left:-36px;width:150px;transform:rotate(-45deg);text-align:center;padding:4px 0;font-size:.92rem;line-height:1.5;font-weight:700;letter-spacing:.02em;color:#fff;
+  background:linear-gradient(180deg,#e8222c,#a40f15);border-top:1.5px dashed rgba(255,255,255,.75);border-bottom:1.5px dashed rgba(255,255,255,.75);box-shadow:0 3px 8px rgba(0,0,0,.35);text-shadow:0 1px 1px rgba(0,0,0,.35)}
+.item.sold-out .ribbon{opacity:.55}
