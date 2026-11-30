@@ -16,7 +16,7 @@ Top of `src/App.jsx`: `SHOP`, `PHONE`, `WA`, `PAYEE` and the `PRODUCTS` list (pr
 
 ## Product photos
 Illustrations are shown by default. To use real photos, add files named after the product id into `src/assets/products/`
-(`beef`, `kottu`, `liver`, `brain`, `spleen`, `kudal`, `kidney`) as .jpg / .png / .webp. They are picked up automatically.
+(`beef`, `kottu`, `liver`, `brain`, `spleen`, `kudal`, `kidney`, `combo`) as .jpg / .png / .webp. They are picked up automatically.
 
 ## WhatsApp / social link preview
 1. Deploy the built site (`npm run build`, upload `dist/`).
