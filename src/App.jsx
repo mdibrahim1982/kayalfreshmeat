@@ -32,17 +32,10 @@ const upiLink = (amount, orderId) =>
   `upi://pay?pa=${UPI_ID}&pn=${encodeURIComponent("Fathima Farzana s.j")}&aid=${UPI_AID}&am=${Number(amount).toFixed(2)}&cu=INR&tr=${orderId}&tn=${encodeURIComponent("Order ID " + orderId)}`;
 const SHOP = "காயல் ஃப்ரெஷ் மீட்";
 const COD_STATUS = "கேஷ் ஆன் டெலிவரி"; // not "pending", so stock is counted for COD orders
-const FIELD_ORDER = ["name", "mobile", "address", "area", "landmark", "mapLink"];
+const FIELD_ORDER = ["name", "mobile", "address", "area", "landmark"];
 
-// Google Maps link helpers: accept a Maps link (or plain "lat,lng") and pull out the coordinates when the link contains them
-const MAP_LINK_RE = /(google\.[a-z.]+\/maps|maps\.google\.|maps\.app\.goo\.gl|goo\.gl\/maps|g\.co\/kgs)/i;
-const parseGeo = (t) => {
-  const x = String(t || "");
-  const m = x.match(/@(-?\d{1,2}\.\d+),(-?\d{1,3}\.\d+)/) || x.match(/[?&](?:q|ll|query|destination)=(-?\d{1,2}\.\d+)(?:,|%2C)(-?\d{1,3}\.\d+)/i)
-    || x.match(/!3d(-?\d{1,2}\.\d+)!4d(-?\d{1,3}\.\d+)/) || x.match(/^\s*(-?\d{1,2}\.\d+)\s*,\s*(-?\d{1,3}\.\d+)\s*$/);
-  return m ? `${m[1]},${m[2]}` : "";
-};
-const isMapLink = (t) => MAP_LINK_RE.test(String(t || "")) || !!parseGeo(t);
+// Google Maps turn-by-turn navigation link for the delivery person, built from the shared GPS coordinates
+const navUrl = (lat, lng) => `https://www.google.com/maps/dir/?api=1&destination=${lat},${lng}&travelmode=driving`;
 
 const PRODUCTS = [
   { id: "beef", name: "பீஃப்", kind: "kg", price: 450, q250: 115 },
@@ -187,11 +180,11 @@ function CalmLoader({ title, sub, note, steps, solid, icon = "🥩" }) {
 export default function App() {
   const saved = useState(loadSaved)[0];
   const [cart, setCart] = useState({}); // cart is never restored: a refresh starts empty
-  const [f, setF] = useState({ name: "", mobile: "", alt: "", address: "", landmark: "", mapLink: "", area: "காயல்பட்டணம்", notes: "", ...(saved.f || {}) });
+  const [f, setF] = useState({ name: "", mobile: "", alt: "", address: "", landmark: "", area: "காயல்பட்டணம்", notes: "", ...(saved.f || {}) });
   const [errs, setErrs] = useState({});
+  const [loc, setLoc] = useState(null);             // optional shared location: { lat, lng, acc }
   const [locating, setLocating] = useState(false);
-  const [locAcc, setLocAcc] = useState(null);          // GPS accuracy (metres) of the last captured location
-  const [manual, setManual] = useState(false);          // "paste a map link instead" panel
+  const [locMsg, setLocMsg] = useState("");             // friendly note when the location could not be shared
   const [sheet, setSheet] = useState(false);
   const [step, setStep] = useState(1);
   const [paid, setPaid] = useState(false);
@@ -327,28 +320,25 @@ useEffect(() => {
   // Props that mark an input as invalid (red highlight) and let validate() scroll to it
   const fld = k => ({ ref: el => { fieldRefs.current[k] = el; }, className: errs[k] ? "invalid" : "", "aria-invalid": !!errs[k] });
 
-  // One-tap location: fills the Google Maps field from the phone's GPS (no link copying needed)
-  const useMyLocation = () => {
-    const fail = (m) => { setLocating(false); setManual(true); setErrs(x => ({ ...x, mapLink: m })); };
-    if (!navigator.geolocation) return fail("இந்த போனில் இடத்தை எடுக்க முடியவில்லை. கீழே கூகுள் மேப் இணைப்பை ஒட்டவும்.");
+  // Optional one-tap location (browser Geolocation API). The order works the same if the customer says no.
+  const shareLocation = () => {
+    setLocMsg("");
+    if (!navigator.geolocation) { setLocMsg("இந்த போனில் இடத்தைப் பகிர முடியவில்லை. பரவாயில்லை – முகவரியுடன் ஆர்டரைத் தொடரலாம்."); return; }
     setLocating(true);
     navigator.geolocation.getCurrentPosition(
       pos => {
-        setF(x => ({ ...x, mapLink: `https://www.google.com/maps?q=${pos.coords.latitude.toFixed(6)},${pos.coords.longitude.toFixed(6)}` }));
-        setLocAcc(Math.round(pos.coords.accuracy || 0));
-        setErrs(x => { const n = { ...x }; delete n.mapLink; return n; });
+        setLoc({ lat: Number(pos.coords.latitude.toFixed(6)), lng: Number(pos.coords.longitude.toFixed(6)), acc: Math.round(pos.coords.accuracy || 0) });
         setLocating(false);
       },
-      err => fail(
-        err && err.code === 1 ? "இடம் அனுமதிக்கப்படவில்லை. போனில் Location ஐ ON செய்து ‘Allow / அனுமதி’ தட்டவும், அல்லது கீழே இணைப்பை ஒட்டவும்."
-        : err && err.code === 3 ? "நேரம் முடிந்துவிட்டது. மீண்டும் தட்டவும்."
-        : "இடத்தைக் கண்டுபிடிக்க முடியவில்லை. GPS / Location ON உள்ளதா எனப் பார்த்து மீண்டும் தட்டவும்."
-      ),
+      err => {
+        setLocating(false);
+        setLocMsg(err && err.code === 1
+          ? "இடம் பகிரப்படவில்லை. பரவாயில்லை – முகவரியுடன் ஆர்டரைத் தொடரலாம்."
+          : "இடத்தைக் கண்டுபிடிக்க முடியவில்லை. மீண்டும் முயற்சிக்கலாம் அல்லது முகவரியுடன் ஆர்டரைத் தொடரலாம்.");
+      },
       { enableHighAccuracy: true, timeout: 15000, maximumAge: 0 }
     );
   };
-  const mapOk = !!f.mapLink.trim() && isMapLink(f.mapLink);
-  const mapHref = parseGeo(f.mapLink) ? `https://www.google.com/maps?q=${parseGeo(f.mapLink)}` : (/^https?:/i.test(f.mapLink.trim()) ? f.mapLink.trim() : `https://${f.mapLink.trim()}`);
 
   const validate = () => {
     const e = {};
@@ -357,8 +347,6 @@ useEffect(() => {
     if (!f.address.trim()) e.address = "வீட்டு எண் மற்றும் தெரு அவசியம்.";
     if (!f.area.trim()) e.area = "ஊரு அவசியம்.";
     if (!f.landmark.trim()) e.landmark = "அடையாளம் அவசியம்.";
-    if (!f.mapLink.trim()) e.mapLink = "உங்கள் இடம் அவசியம். மேலே உள்ள பச்சை பொத்தானைத் தட்டவும்.";
-    else if (!isMapLink(f.mapLink)) e.mapLink = "சரியான கூகுள் மேப் இணைப்பை ஒட்டவும்.";
     setErrs(e);
     const first = FIELD_ORDER.find(k => e[k]);
     if (first) setTimeout(() => {
@@ -436,8 +424,9 @@ const postOrder = async (status) => {
       address: f.address,
       area: f.area,
       landmark: f.landmark,
-      mapLink: f.mapLink.trim(),
-      geo: parseGeo(f.mapLink),
+      lat: loc ? loc.lat : "",
+      lng: loc ? loc.lng : "",
+      navLink: loc ? navUrl(loc.lat, loc.lng) : "",
       notes: f.notes,
       total,
       deliveryCharge,
@@ -518,8 +507,8 @@ const next = async () => {
     `முகவரி: ${f.address}`,
     `அடையாளம்: ${f.landmark}`,
     `ஊரு: ${f.area}`,
-    `📍 கூகுள் மேப்: ${f.mapLink.trim()}`,
-    parseGeo(f.mapLink) ? `இடம் (lat,lng): ${parseGeo(f.mapLink)}` : false,
+    loc ? `📍 இடம்: ${loc.lat}, ${loc.lng}` : false,
+    loc ? `🧭 வழி (Google Maps): ${navUrl(loc.lat, loc.lng)}` : false,
     f.notes ? `குறிப்பு: ${f.notes}` : false, "",
     ...(payMode === "cod"
       ? [`*பணம் செலுத்தும் முறை: கேஷ் ஆன் டெலிவரி* 💵`, `டெலிவரியின் போது செலுத்த வேண்டிய தொகை: ₹${total}`]
@@ -841,37 +830,29 @@ const next = async () => {
                 <label>அடையாளம் *</label>
                 <input {...fld("landmark")} value={f.landmark} onChange={up("landmark")} placeholder="பள்ளிவாசல், கடை அருகில்" />
                 {errs.landmark && <div className="err">{errs.landmark}</div>}
-                <label>உங்கள் இடம் (டெலிவரிக்கு அவசியம்) *</label>
-                <div className={"locbox" + (mapOk ? " ok" : "") + (errs.mapLink ? " bad" : "")}>
-                  {mapOk ? (
+                <div className={"shareloc" + (loc ? " ok" : "")}>
+                  {loc ? (
                     <>
-                      <div className="locok"><span className="tick">✓</span><b>உங்கள் இடம் பதிவாகிவிட்டது</b></div>
-                      {locAcc > 150 && <div className="locwarn">⚠ துல்லியம் குறைவு (சுமார் {locAcc} மீட்டர்). வீட்டிற்கு வெளியே வந்து மீண்டும் எடுக்கவும்.</div>}
-                      <div className="locacts">
-                        <a className="btn sm" href={mapHref} target="_blank" rel="noreferrer">🗺️ மேப்பில் பார்க்க</a>
-                        <button type="button" className="btn sm ghost" onClick={useMyLocation} disabled={locating}>{locating ? "எடுக்கப்படுகிறது…" : "🔄 மீண்டும் எடு"}</button>
+                      <div className="sl-head"><span className="tick">✓</span><b>இடம் பகிரப்பட்டது</b></div>
+                      <div className="sl-coords">
+                        <div><span>Latitude</span><b>{loc.lat}</b></div>
+                        <div><span>Longitude</span><b>{loc.lng}</b></div>
+                      </div>
+                      <div className="sl-acts">
+                        <a className="btn sm" href={navUrl(loc.lat, loc.lng)} target="_blank" rel="noreferrer">🧭 மேப்பில் பார்க்க</a>
+                        <button type="button" className="btn sm ghost" onClick={shareLocation} disabled={locating}>{locating ? "எடுக்கப்படுகிறது…" : "🔄 மீண்டும்"}</button>
+                        <button type="button" className="btn sm ghost" onClick={() => { setLoc(null); setLocMsg(""); }}>✕ நீக்கு</button>
                       </div>
                     </>
                   ) : (
                     <>
-                      <button type="button" className="btn locbig" onClick={useMyLocation} disabled={locating}>
-                        {locating ? <><span className="spin" /> இடம் எடுக்கப்படுகிறது…</> : "📍 என் இடத்தைப் பதிவு செய்ய தட்டவும்"}
+                      <button type="button" className="btn sharebtn" onClick={shareLocation} disabled={locating}>
+                        {locating ? <><span className="spin" /> இடம் எடுக்கப்படுகிறது…</> : "📍 Share My Location"}
                       </button>
-                      <small className="lochelp">தட்டியதும் போன் கேட்டால் <b>“Allow / அனுமதி”</b> தட்டவும். உங்கள் வீட்டில் இருக்கும்போது செய்தால் மிகச் சரியாக இருக்கும்.</small>
+                      <small className="sl-help">விருப்பம் மட்டுமே · டெலிவரி செய்பவர் எளிதாக வர உதவும்</small>
                     </>
                   )}
-                  {errs.mapLink && <div className="err">{errs.mapLink}</div>}
-                  <details className="mapmanual" open={manual || !!errs.mapLink} onToggle={e => setManual(e.currentTarget.open)}>
-                    <summary>இடம் வரவில்லையா? கூகுள் மேப் இணைப்பை ஒட்டவும்</summary>
-                    <label>கூகுள் மேப் இணைப்பு *</label>
-                    <input {...fld("mapLink")} value={f.mapLink} onChange={up("mapLink")} inputMode="url" autoCapitalize="none" autoCorrect="off" spellCheck={false} placeholder="https://maps.app.goo.gl/…" />
-                    <ol className="mapsteps">
-                      <li>கூகுள் மேப்ஸ் திறந்து உங்கள் வீட்டைத் தொடவும்.</li>
-                      <li>‘Share / பகிர்’ → ‘Copy link / இணைப்பை நகலெடு’ தட்டவும்.</li>
-                      <li>மேலே உள்ள கட்டத்தில் ஒட்டவும் (Paste).</li>
-                    </ol>
-                    <a className="btn sm yel" href="https://www.google.com/maps" target="_blank" rel="noreferrer">🗺️ கூகுள் மேப்ஸ் திற</a>
-                  </details>
+                  {locMsg && <div className="sl-note" role="status">{locMsg}</div>}
                 </div>
                 {orderError && <div className="err calm-alert" role="alert">{orderError}</div>}
                 <details>

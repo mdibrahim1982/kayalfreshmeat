@@ -426,20 +426,18 @@ h2{font-size:1.15rem;font-weight:600}
 /* Footer address: keep "(... சமீபம்)," together on one line */
 .contact .nw{white-space:nowrap}
 
-/* One-tap location box */
-.locbox{border:2px dashed #e9c46a;border-radius:16px;background:#fffef6;padding:12px;margin:4px 0 8px}
-.locbox.bad{border-color:var(--red);background:#fff7f5}
-.locbox.ok{border:2px solid #22c55e;background:#f0fdf4}
-.btn.locbig{width:100%;padding:14px 12px;font-size:1rem;line-height:1.5;border-radius:14px;color:#fff;background:linear-gradient(180deg,#22c55e,#15803d);border:2px solid var(--yellow);box-shadow:0 5px 12px rgba(21,128,61,.4);animation:locpulse 1.8s ease-in-out infinite}
-.btn.locbig[disabled]{animation:none;opacity:.8}
-@keyframes locpulse{0%,100%{transform:scale(1)}50%{transform:scale(1.025)}}
-.lochelp{display:block;margin-top:8px;color:var(--mute);font-size:.78rem;line-height:1.7;text-align:center}
-.locok{display:flex;align-items:center;gap:10px;color:var(--green)}
-.locok .tick{flex:none;width:30px;height:30px;border-radius:50%;display:grid;place-items:center;background:#22c55e;color:#fff;font-weight:700}
-.locwarn{margin-top:8px;padding:6px 10px;border-radius:10px;background:#fff7e0;border:1px solid #f3d27a;color:#6a4500;font-size:.78rem;line-height:1.7}
-.locacts{display:flex;gap:8px;flex-wrap:wrap;margin-top:10px}
-.locacts .btn{flex:1 1 130px}
-.mapmanual{margin-top:10px;border-top:1px dashed #e9c46a;padding-top:6px}
-.mapmanual summary{cursor:pointer;color:var(--green);font-weight:600;font-size:.82rem;line-height:1.8}
-.mapsteps{margin:8px 0 10px;padding-left:20px;color:var(--mute);font-size:.8rem;line-height:1.8}
-@media (prefers-reduced-motion:reduce){.btn.locbig{animation:none}}
+/* Optional "Share My Location" button */
+.shareloc{margin:10px 0 6px;text-align:center}
+.btn.sharebtn{width:100%;padding:12px;font-size:.95rem;border-radius:12px;color:#fff;background:linear-gradient(180deg,#22c55e,#15803d);border:2px solid var(--yellow);box-shadow:0 4px 10px rgba(21,128,61,.35)}
+.btn.sharebtn[disabled]{opacity:.8}
+.sl-help{display:block;margin-top:5px;color:var(--mute);font-size:.76rem;line-height:1.7}
+.shareloc.ok{border:2px solid #22c55e;background:#f0fdf4;border-radius:14px;padding:10px 12px;text-align:left}
+.sl-head{display:flex;align-items:center;gap:8px;color:var(--green)}
+.sl-head .tick{flex:none;width:26px;height:26px;border-radius:50%;display:grid;place-items:center;background:#22c55e;color:#fff;font-weight:700;font-size:.9rem}
+.sl-coords{display:grid;grid-template-columns:1fr 1fr;gap:8px;margin-top:8px}
+.sl-coords div{background:#fff;border:1.5px solid #bbf7d0;border-radius:10px;padding:5px 8px;min-width:0}
+.sl-coords span{display:block;font-size:.7rem;color:var(--mute);line-height:1.5}
+.sl-coords b{display:block;font-size:.88rem;color:var(--green);overflow-wrap:anywhere}
+.sl-acts{display:flex;gap:8px;flex-wrap:wrap;margin-top:10px}
+.sl-acts .btn{flex:1 1 90px}
+.sl-note{margin-top:8px;padding:7px 10px;border-radius:10px;background:#fff7e0;border:1px solid #f3d27a;color:#6a4500;font-size:.78rem;line-height:1.7;text-align:left}
