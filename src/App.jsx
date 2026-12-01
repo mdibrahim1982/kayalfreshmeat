@@ -119,6 +119,42 @@ function ClosedPage() {
   );
 }
 
+// Product menu under the notice: swipe sideways, arrows show when more items are hidden
+function ProductMenu({ items, selected, onPick }) {
+  const ref = useRef(null);
+  const [edge, setEdge] = useState({ l: false, r: true });
+  const update = () => {
+    const el = ref.current; if (!el) return;
+    setEdge({ l: el.scrollLeft > 4, r: el.scrollLeft + el.clientWidth < el.scrollWidth - 4 });
+  };
+  useEffect(() => {
+    update();
+    window.addEventListener("resize", update);
+    return () => window.removeEventListener("resize", update);
+  }, [items.length]);
+  // keep the chosen chip centred in the menu
+  useEffect(() => {
+    const el = ref.current; if (!el || !selected) return;
+    const chip = el.querySelector(`[data-pid="${selected}"]`); if (!chip) return;
+    el.scrollTo({ left: chip.offsetLeft - (el.clientWidth - chip.offsetWidth) / 2, behavior: "smooth" });
+  }, [selected]);
+  const nudge = (dir) => ref.current && ref.current.scrollBy({ left: dir * 220, behavior: "smooth" });
+  return (
+    <nav className="pmenu" aria-label="பொருட்கள் பட்டியல்">
+      <div className="pmenu-wrap">
+        {edge.l && <button type="button" className="parrow l" aria-label="முந்தையவை" onClick={() => nudge(-1)}>‹</button>}
+        <div className="pmenu-in" ref={ref} onScroll={update}>
+          {items.map(it => (
+            <button key={it.id} data-pid={it.id} type="button" aria-current={selected === it.id ? "true" : undefined}
+              className={"pchip" + (it.off ? " off" : "") + (selected === it.id ? " on" : "")} onClick={() => onPick(it.id)}>{it.name}</button>
+          ))}
+        </div>
+        {edge.r && <button type="button" className="parrow r" aria-label="மேலும் பொருட்கள்" onClick={() => nudge(1)}>›</button>}
+      </div>
+    </nav>
+  );
+}
+
 // Calm, reassuring full-screen message used while we save the order, open WhatsApp or return home
 function CalmLoader({ title, sub, note, steps, solid, icon = "🥩" }) {
   return (
@@ -154,6 +190,9 @@ export default function App() {
   const [confirming, setConfirming] = useState(false); // "order is being confirmed" overlay
   const [homing, setHoming] = useState(false);          // calm loading screen shown before the home page
   const homeTimer = useRef(null);
+  const [menuSel, setMenuSel] = useState(null);       // product chosen from the menu
+  const [flashId, setFlashId] = useState(null);        // product card being highlighted
+  const flashTimer = useRef(null);
   const [askClear, setAskClear] = useState(false);      // custom "clear cart?" dialog
   const [waBlocked, setWaBlocked] = useState(false);     // browser blocked the WhatsApp pop-up
   const [now, setNow] = useState(new Date());
@@ -560,14 +599,20 @@ const next = async () => {
 
   const clearCart = () => setAskClear(true);
 
-  // Product menu: jump straight to a product card
+  // Product menu: scroll so the product sits just below the pinned menu, then highlight it
   const goProduct = (id) => {
     const el = document.getElementById("p-" + id);
     if (!el) return;
-    el.scrollIntoView({ behavior: "smooth", block: "start" });
-    el.classList.remove("flash"); void el.offsetWidth; el.classList.add("flash");
-    setTimeout(() => el.classList.remove("flash"), 1600);
+    setMenuSel(id);
+    const bar = document.querySelector(".pmenu");
+    const barBottom = bar ? bar.getBoundingClientRect().bottom : 0;
+    const top = el.getBoundingClientRect().top + window.scrollY - barBottom - 10;
+    window.scrollTo({ top: Math.max(0, top), behavior: "smooth" });
+    clearTimeout(flashTimer.current);
+    setFlashId(id);
+    flashTimer.current = setTimeout(() => setFlashId(null), 3200);
   };
+  useEffect(() => () => clearTimeout(flashTimer.current), []);
 
   return (
     <>
@@ -582,15 +627,11 @@ const next = async () => {
           </div>
         </div>
 
-        <nav className="pmenu" aria-label="பொருட்கள் பட்டியல்">
-          <div className="pmenu-in">
-            {PRODUCTS.map(p => {
-              const st = weeklyAvailability[p.name];
-              const off = st && st.limit !== null && st.remaining <= 0;
-              return <button key={p.id} type="button" className={"pchip" + (off ? " off" : "")} onClick={() => goProduct(p.id)}>{p.name}</button>;
-            })}
-          </div>
-        </nav>
+        <ProductMenu
+          items={PRODUCTS.map(p => { const st = weeklyAvailability[p.name]; return { id: p.id, name: p.name, off: !!(st && st.limit !== null && st.remaining <= 0) }; })}
+          selected={menuSel}
+          onPick={goProduct}
+        />
 
        <div className="grid" id="products">
          {PRODUCTS.map(p => {
@@ -599,7 +640,7 @@ const next = async () => {
   const soldOut = stock && stock.limit !== null && stock.remaining <= 0;
 
   return (
-    <div className={`item ${soldOut ? "sold-out" : ""}`} key={p.id} id={`p-${p.id}`}>
+    <div className={`item ${soldOut ? "sold-out" : ""} ${flashId === p.id ? "hl" : ""}`} key={p.id} id={`p-${p.id}`}>
       {p.ribbon && <span className="ribbon" aria-label={p.ribbon}><b>{p.ribbon}</b></span>}
       <div className="pic">
         {photo ? <img src={photo} alt={p.name} loading="lazy" /> : <Art id={p.id} />}
