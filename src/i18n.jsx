@@ -1,0 +1,342 @@
+import React, { createContext, useContext, useEffect, useState } from "react";
+
+// ---------------------------------------------------------------------------------------------
+// Site translations (Tamil = default, English).
+// To change a sentence, edit it here. To add a language, add another block with the same keys.
+// Placeholders such as {name} or {total} are filled in by t("key", { name: "..." }).
+// NOTE: the WhatsApp order message, the Google-Sheet order data and the stock matching stay in
+// Tamil on purpose (that is what the shop owner reads), so they are NOT part of this file.
+// ---------------------------------------------------------------------------------------------
+export const DICT = {
+  ta: {
+    langName: "தமிழ்",
+    shop: "காயல் ஃப்ரெஷ் மீட்",
+    pageTitle: "காயல் ஃப்ரெஷ் மீட்",
+    metaDesc: "ஆட்டு இறைச்சி போன்ற பதத்தில் – காயல் ஃப்ரெஷ் மீட். திங்கள் முதல் சனி வரை முன்பதிவு, ஞாயிறு காலை டெலிவரி.",
+    heroAlt: "காயல் ஃப்ரெஷ் மீட் – ஆட்டு இறைச்சி போன்ற பதத்தில்",
+    langSwitchAria: "மொழியை மாற்று",
+
+    // closed page
+    closedTitle: "டெலிவரி நேரம் முடிவடைந்தது",
+    closedMsg: "சனிக்கிழமை இரவு 9 மணி முதல் ஞாயிறு காலை 11.59 வரை டெலிவரி நேரம் மூடப்பட்டுள்ளது.",
+    closedMsgEn: "Delivery window closed from 9 pm on Saturday night till Sunday morning 11.59",
+
+    // notice + banner
+    notice: "📅 திங்கள் முதல் சனி வரை முன்பதிவு · 🛵 ஞாயிறு காலை 9.30 – 11.30 டெலிவரி",
+    nextDelivery: "அடுத்த டெலிவரி தேதி:",
+    whatsappBtn: "💬 வாட்ஸ்அப்",
+    slot: "காலை 9.30 – 11.30",
+    deliveryLbl: "டெலிவரி:",
+
+    // product menu / cards
+    menuAria: "பொருட்கள் பட்டியல்",
+    prevItems: "முந்தையவை",
+    moreItems: "மேலும் பொருட்கள்",
+    perKg: "கிலோ",
+    qtyDec: "குறை",
+    qtyInc: "கூட்டு",
+    unitPcs: "பீஸ்",
+    unitPc: "பீஸ்",
+    unitKg: "கிலோ",
+    unitG: "கிராம்",
+    toTopAria: "முதல் பொருளுக்குச் செல்ல",
+
+    // disclaimers + footer
+    discDeliveryHead: "டெலிவரி கட்டணம்:",
+    discDelivery: "₹{limit} மதிப்பிற்கு குறைவான ஆர்டர்களுக்கு, ₹{fee} டெலிவரி சார்ஜ் சேர்க்கப்படும்.",
+    discNoteHead: "குறிப்பு:",
+    discNote: "பொருட்களின் படங்கள் குறிப்புக்காக மட்டுமே. அவை உண்மையான பொருட்கள் அல்ல.",
+    footAlt: "தொடர்பு கொள்ள 7601 915355 – கல்யாண, கேட்டரிங் ஆடர்கள் மற்றும் டெலிவரி கட்டணம் பொருந்தும்",
+    contact: "தொடர்புக்கு",
+    street: "சிவன்கோவில் தெரு",
+    street2: "(அரூஸிய்யா பள்ளி சமீபம்),",
+    town: "காயல்பட்டினம்.",
+
+    // cart bar + dialogs
+    itemsCount: "{n} பொருட்கள்",
+    itemsCountOne: "{n} பொருள்",
+    total: "மொத்தம்",
+    clearBtn: "🗑 அழிக்க",
+    orderNow: "ஆர்டர் செய்ய →",
+    askClearTitle: "எல்லா பொருட்களையும் நீக்கவா?",
+    askClearText: "தேர்ந்தெடுத்த பொருட்கள் அனைத்தும் கூடையிலிருந்து நீக்கப்படும்.",
+    no: "வேண்டாம்",
+    yesRemove: "ஆம், நீக்கு",
+
+    // calm loaders
+    waitTitle: "காத்திருக்கவும், உங்கள் ஆர்டர் உறுதிசெய்யப்படுகிறது…",
+    waitSub: "வாட்ஸ்அப் திறக்கும் வரை இந்தப் பக்கத்தை மூட வேண்டாம்.",
+    stepSaved: "ஆர்டர் பதிவு",
+    stepOpening: "வாட்ஸ்அப் திறக்கிறது",
+    stepConfirm: "உறுதிசெய்தல்",
+    waitNote: "கவலை வேண்டாம், உங்கள் ஆர்டர் பாதுகாப்பாக உள்ளது 💚",
+    homeTitle: "முகப்புப் பக்கம் ஏற்றப்படுகிறது…",
+    homeSub: "நன்றி! மீண்டும் சந்திப்போம்.",
+    homeNote: "ஒரு நிமிடம் காத்திருக்கவும் 💚",
+    payLoadTitle: "பணம் செலுத்தும் பக்கம் தயாராகிறது…",
+    payLoadSub: "சற்று காத்திருக்கவும், விரைவில் தயாராகிவிடும்.",
+
+    // checkout popup
+    sheetDelivery: "🛵 டெலிவரி விவரங்கள்",
+    sheetPay: "💳 பணம் செலுத்தி ஆர்டர் செய்ய",
+    close: "மூடு",
+    itemsValue: "பொருட்கள் மதிப்பு",
+    deliveryCharge: "டெலிவரி கட்டணம்",
+    removeBtn: "🗑 நீக்கு",
+    removeAria: "நீக்கு",
+    lblName: "பெயர் *",
+    phName: "உங்கள் பெயர்",
+    lblMobile: "மொபைல் (வாட்ஸ்அப்) *",
+    phMobile: "10 இலக்க எண்",
+    lblAddress: "வீட்டு எண் மற்றும் தெரு *",
+    phAddress: "வீட்டு எண், தெருவின் பெயர்",
+    lblArea: "ஊரு *",
+    phArea: "ஊரு",
+    areaDefault: "காயல்பட்டணம்",
+    lblLandmark: "அடையாளம் *",
+    phLandmark: "பள்ளிவாசல், கடை அருகில்",
+    shareLoc: "📍 இருப்பிடத்தைப் பகிரவும்",
+    locHelp: "டெலிவரி செய்பவர் எளிதாக வர உதவும்",
+    locating: "இடம் எடுக்கப்படுகிறது…",
+    locShared: "இடம் பகிரப்பட்டது",
+    viewMap: "🧭 மேப்பில் பார்க்க",
+    retake: "🔄 மீண்டும்",
+    locRemove: "✕ நீக்கு",
+    taking: "எடுக்கப்படுகிறது…",
+    moreDetails: "+ கூடுதல் விவரங்கள் (விருப்பம்)",
+    lblAlt: "மாற்று மொபைல் எண்",
+    lblNotes: "சிறப்பு குறிப்புகள்",
+    phNotes: "பீஸ் அளவு, சுத்தம் போன்றவை",
+    payMethod: "பணம் செலுத்தும் முறை *",
+    payOptUpi: "📲 ஜிபே / போன்பே",
+    payOptCod: "💵 கேஷ் ஆன் டெலிவரி",
+    codNote: "டெலிவரியின் போது ₹{total} பணமாகக் கொடுக்கவும்.",
+    loadingBtn: "ஏற்றுகிறது…",
+    placeOrder: "ஆர்டர் செய்ய",
+    nextPay: "அடுத்து: பணம் செலுத்த →",
+    gpayName: "ஜிபே",
+    phonepeName: "போன்பே",
+    qrAlt: "பணம் செலுத்த க்யூஆர் கோடு",
+    payeeName: "பெயர்",
+    payeeMobile: "மொபைல்",
+    orderNo: "ஆர்டர் எண்",
+    lblPayMobile: "பணம் செலுத்திய மொபைல் எண் (ஜிபே / போன்பே) – 10 இலக்கம் *",
+    phPayMobile: "எ.கா. 9876543210",
+    paidChk: "₹{total} பணம் செலுத்திவிட்டேன்.",
+    sendOrder: "📲 ஆர்டர் செய்ய",
+    back: "← பின்செல்",
+
+    // thank-you screen
+    thanks: "நன்றி, {name}!",
+    orderRecorded: "உங்கள் ஆர்டர் பதிவு செய்யப்பட்டது. ",
+    thanksBlocked: "கீழே உள்ள “வாட்ஸ்அப் திறக்க” பொத்தானை அழுத்தி செய்தியை அனுப்பவும். ",
+    thanksCod: "செய்தியை அனுப்பி ஆர்டரை உறுதிசெய்யவும்.",
+    thanksPaid: "செய்தியை அனுப்பி, பணம் செலுத்திய ஸ்கிரீன்ஷாட்டையும் பகிர்ந்து உறுதிசெய்யவும்.",
+    newOrder: "புதிய ஆர்டர்",
+    openWa: "வாட்ஸ்அப் திறக்க",
+    returning: "சில விநாடிகளில் முகப்புப் பக்கத்திற்குத் திரும்புகிறது…",
+
+    // messages / errors
+    errName: "பெயர் அவசியம்.",
+    errMobile: "சரியான 10 இலக்க மொபைல் எண்ணை உள்ளிடவும்.",
+    errAddress: "வீட்டு எண் மற்றும் தெரு அவசியம்.",
+    errArea: "ஊரு அவசியம்.",
+    errLandmark: "அடையாளம் அவசியம்.",
+    errSave: "ஆர்டரைச் சேமிக்க முடியவில்லை. மீண்டும் முயற்சிக்கவும்.",
+    errUpdate: "ஆர்டர் புதுப்பிக்க முடியவில்லை. மீண்டும் முயற்சிக்கவும்.",
+    stockErr: "{name}: இந்த வாரம் மீதமுள்ள அளவு {remaining}. நீங்கள் தேர்ந்தெடுத்த அளவு {qty}. அளவைக் குறைத்து மீண்டும் முயற்சிக்கவும்.",
+    geoNo: "இந்த போனில் இடத்தைப் பகிர முடியவில்லை. பரவாயில்லை – முகவரியுடன் ஆர்டரைத் தொடரலாம்.",
+    geoDenied: "இடம் பகிரப்படவில்லை. பரவாயில்லை – முகவரியுடன் ஆர்டரைத் தொடரலாம்.",
+    geoFail: "இடத்தைக் கண்டுபிடிக்க முடியவில்லை. மீண்டும் முயற்சிக்கலாம் அல்லது முகவரியுடன் ஆர்டரைத் தொடரலாம்.",
+  },
+
+  en: {
+    langName: "English",
+    shop: "Kayal Fresh Meat",
+    pageTitle: "Kayal Fresh Meat",
+    metaDesc: "Mutton-like tenderness – Kayal Fresh Meat. Pre-book Monday to Saturday, Sunday morning delivery.",
+    heroAlt: "Kayal Fresh Meat – mutton-like tenderness",
+    langSwitchAria: "Change language",
+
+    closedTitle: "Delivery window closed",
+    closedMsg: "Delivery window closed from 9 pm on Saturday night till Sunday morning 11.59",
+    closedMsgEn: "",
+
+    notice: "📅 Pre-book Monday to Saturday · 🛵 Sunday delivery 9.30 – 11.30 am",
+    nextDelivery: "Next delivery date:",
+    whatsappBtn: "💬 WhatsApp",
+    slot: "9.30 – 11.30 am",
+    deliveryLbl: "Delivery:",
+
+    menuAria: "Product list",
+    prevItems: "Previous",
+    moreItems: "More products",
+    perKg: "kg",
+    qtyDec: "Decrease",
+    qtyInc: "Increase",
+    unitPcs: "pcs",
+    unitPc: "pc",
+    unitKg: "kg",
+    unitG: "g",
+    toTopAria: "Go to the first product",
+
+    discDeliveryHead: "Delivery charge:",
+    discDelivery: "A ₹{fee} delivery charge is added to orders below ₹{limit}.",
+    discNoteHead: "Note:",
+    discNote: "Product pictures are for reference only. They are not the actual products.",
+    footAlt: "Contact 7601 915355 – wedding orders, catering orders and all events accepted. Delivery charges applicable",
+    contact: "Contact us",
+    street: "Sivankovil Street",
+    street2: "(near Arooziyya Mosque),",
+    town: "Kayalpattinam.",
+
+    itemsCount: "{n} items",
+    itemsCountOne: "{n} item",
+    total: "Total",
+    clearBtn: "🗑 Clear",
+    orderNow: "Place order →",
+    askClearTitle: "Remove all items?",
+    askClearText: "All the selected items will be removed from your basket.",
+    no: "No",
+    yesRemove: "Yes, remove",
+
+    waitTitle: "Please wait, your order is being confirmed…",
+    waitSub: "Please don't close this page until WhatsApp opens.",
+    stepSaved: "Order saved",
+    stepOpening: "Opening WhatsApp",
+    stepConfirm: "Confirmation",
+    waitNote: "Don't worry, your order is safe 💚",
+    homeTitle: "Loading the home page…",
+    homeSub: "Thank you! See you again.",
+    homeNote: "Just a moment 💚",
+    payLoadTitle: "Getting the payment page ready…",
+    payLoadSub: "Please wait, it will be ready in a moment.",
+
+    sheetDelivery: "🛵 Delivery details",
+    sheetPay: "💳 Pay & place order",
+    close: "Close",
+    itemsValue: "Items total",
+    deliveryCharge: "Delivery charge",
+    removeBtn: "🗑 Remove",
+    removeAria: "Remove",
+    lblName: "Name *",
+    phName: "Your name",
+    lblMobile: "Mobile (WhatsApp) *",
+    phMobile: "10-digit number",
+    lblAddress: "Door number and street *",
+    phAddress: "Door number, street name",
+    lblArea: "Town *",
+    phArea: "Town",
+    areaDefault: "Kayalpattinam",
+    lblLandmark: "Landmark *",
+    phLandmark: "Near the mosque, shop, etc.",
+    shareLoc: "📍 Share my location",
+    locHelp: "Helps the delivery person find you easily",
+    locating: "Getting your location…",
+    locShared: "Location shared",
+    viewMap: "🧭 View on map",
+    retake: "🔄 Retake",
+    locRemove: "✕ Remove",
+    taking: "Getting…",
+    moreDetails: "+ More details (optional)",
+    lblAlt: "Alternate mobile number",
+    lblNotes: "Special instructions",
+    phNotes: "Piece size, cleaning, etc.",
+    payMethod: "Payment method *",
+    payOptUpi: "📲 GPay / PhonePe",
+    payOptCod: "💵 Cash on Delivery",
+    codNote: "Please pay ₹{total} in cash at the time of delivery.",
+    loadingBtn: "Loading…",
+    placeOrder: "Place order",
+    nextPay: "Next: pay →",
+    gpayName: "GPay",
+    phonepeName: "PhonePe",
+    qrAlt: "QR code for payment",
+    payeeName: "Name",
+    payeeMobile: "Mobile",
+    orderNo: "Order no.",
+    lblPayMobile: "Mobile number used for payment (GPay / PhonePe) – 10 digits *",
+    phPayMobile: "e.g. 9876543210",
+    paidChk: "I have paid ₹{total}.",
+    sendOrder: "📲 Place order",
+    back: "← Back",
+
+    thanks: "Thank you, {name}!",
+    orderRecorded: "Your order has been recorded. ",
+    thanksBlocked: "Tap the “Open WhatsApp” button below to send the message. ",
+    thanksCod: "Send the message to confirm your order.",
+    thanksPaid: "Send the message and also share your payment screenshot to confirm.",
+    newOrder: "New order",
+    openWa: "Open WhatsApp",
+    returning: "Returning to the home page in a few seconds…",
+
+    errName: "Name is required.",
+    errMobile: "Please enter a valid 10-digit mobile number.",
+    errAddress: "Door number and street are required.",
+    errArea: "Town is required.",
+    errLandmark: "Landmark is required.",
+    errSave: "Could not save the order. Please try again.",
+    errUpdate: "Could not update the order. Please try again.",
+    stockErr: "{name}: only {remaining} left this week. You selected {qty}. Please reduce the quantity and try again.",
+    geoNo: "Your phone can't share the location. No problem – you can continue with your address.",
+    geoDenied: "Location was not shared. No problem – you can continue with your address.",
+    geoFail: "Couldn't find your location. You can try again or continue with your address.",
+  },
+};
+
+// Product names shown to the customer in English. (The Tamil names stay the source of truth for
+// orders, the sheet and the weekly stock, so only the display text is translated here.)
+export const PRODUCT_EN = {
+  beef: { name: "Beef" },
+  thanikari: { name: "Boneless Meat" },
+  kottu: { name: "Minced Meat" },
+  liver: { name: "Liver" },
+  brain: { name: "Brain", variants: { "brain-s": "Small", "brain-l": "Large" } },
+  spleen: { name: "Spleen (Palkuthi)", variants: { "spleen-s": "Small (80–110 g)", "spleen-l": "Large (170–190 g)" } },
+  kudal: { name: "Intestine" },
+  kidney: { name: "Kidney", per: "250 g" },
+  combo: { name: "Combo Pack", sub: "Liver + Maanga + Kidney", ribbon: "New" },
+  tail: { name: "Tail", variants: { "tail-s": "Small", "tail-l": "Large" } },
+};
+
+const KEY = "kfm-lang";
+const fill = (s, params) => (params ? s.replace(/\{(\w+)\}/g, (m, k) => (params[k] !== undefined ? params[k] : m)) : s);
+
+const LangCtx = createContext({ lang: "ta", setLang: () => {}, t: (k, p) => fill(DICT.ta[k] || k, p) });
+
+export function LangProvider({ children }) {
+  const [lang, setLangState] = useState(() => {
+    try { const v = localStorage.getItem(KEY); return v === "en" || v === "ta" ? v : "ta"; } catch (e) { return "ta"; }
+  });
+  const setLang = (l) => {
+    setLangState(l);
+    try { localStorage.setItem(KEY, l); } catch (e) { /* private mode: keep it for this visit only */ }
+  };
+  const t = (k, p) => fill((DICT[lang] && DICT[lang][k]) ?? DICT.ta[k] ?? k, p);
+
+  // keep <html lang>, the tab title and the search-engine description in the chosen language
+  useEffect(() => {
+    document.documentElement.lang = lang;
+    document.title = t("pageTitle");
+    const m = document.querySelector('meta[name="description"]');
+    if (m) m.setAttribute("content", t("metaDesc"));
+  }, [lang]);
+
+  return <LangCtx.Provider value={{ lang, setLang, t }}>{children}</LangCtx.Provider>;
+}
+
+export const useI18n = () => useContext(LangCtx);
+
+// Small "தமிழ் | English" switch
+export function LangSwitch({ className = "" }) {
+  const { lang, setLang, t } = useI18n();
+  return (
+    <div className={"langsw " + className} role="group" aria-label={t("langSwitchAria")}>
+      {["ta", "en"].map(l => (
+        <button key={l} type="button" className={lang === l ? "on" : ""} aria-pressed={lang === l} onClick={() => setLang(l)}>
+          {DICT[l].langName}
+        </button>
+      ))}
+    </div>
+  );
+}
