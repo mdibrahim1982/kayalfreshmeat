@@ -849,9 +849,9 @@ const next = async () => {
                   ) : (
                     <>
                       <button type="button" className="btn sharebtn" onClick={shareLocation} disabled={locating}>
-                        {locating ? <><span className="spin" /> இடம் எடுக்கப்படுகிறது…</> : "📍 Share My Location"}
+                        {locating ? <><span className="spin" /> இடம் எடுக்கப்படுகிறது…</> : "📍 இருப்பிடத்தைப் பகிரவும்"}
                       </button>
-                      <small className="sl-help">விருப்பம் மட்டுமே · டெலிவரி செய்பவர் எளிதாக வர உதவும்</small>
+                      <small className="sl-help">டெலிவரி செய்பவர் எளிதாக வர உதவும்</small>
                     </>
                   )}
                   {locMsg && <div className="sl-note" role="status">{locMsg}</div>}
