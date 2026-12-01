@@ -199,6 +199,7 @@ export default function App() {
   const [menuSel, setMenuSel] = useState(null);       // product chosen from the menu
   const [flashId, setFlashId] = useState(null);        // product card being highlighted
   const flashTimer = useRef(null);
+  useEffect(() => () => clearTimeout(flashTimer.current), []);
   const [askClear, setAskClear] = useState(false);      // custom "clear cart?" dialog
   const [waBlocked, setWaBlocked] = useState(false);     // browser blocked the WhatsApp pop-up
   const [now, setNow] = useState(new Date());
@@ -547,6 +548,8 @@ const next = async () => {
     setPaid(false);
     setPayMobile("");
     setWaBlocked(false);
+    setLoc(null);       // a new order starts without the previous order's shared location
+    setLocMsg("");
     window.scrollTo({ top: 0 });
     // show the loading icon first, then reveal the home page
     setHoming(true);
@@ -643,7 +646,6 @@ const next = async () => {
     setFlashId(id);
     flashTimer.current = setTimeout(() => setFlashId(null), 3200);
   };
-  useEffect(() => () => clearTimeout(flashTimer.current), []);
 
   return (
     <>
