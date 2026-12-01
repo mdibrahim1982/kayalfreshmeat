@@ -410,3 +410,24 @@ h2{font-size:1.15rem;font-weight:600}
 .item.hl{outline:4px solid var(--yellow);outline-offset:2px;animation:hlpulse .9s ease-in-out 3;z-index:2}
 .item.hl::after{content:"👇 இதோ உங்கள் தேர்வு";position:absolute;top:8px;right:8px;z-index:6;background:var(--yellow);color:var(--green);font-weight:700;font-size:.75rem;line-height:1.6;padding:2px 10px;border-radius:999px;box-shadow:0 2px 6px rgba(0,0,0,.3)}
 @keyframes hlpulse{0%,100%{box-shadow:0 0 0 0 rgba(255,214,10,.0),0 8px 20px rgba(20,83,45,.18)}50%{box-shadow:0 0 0 10px rgba(255,214,10,.55),0 14px 30px rgba(20,83,45,.35)}}
+
+/* Checkout cart rows: keep the + / - controls and the delete button inside the popup on small phones */
+.ci-act{flex-wrap:wrap;row-gap:6px}
+.ci-act .qty{gap:6px}
+.ci-act .qty button{width:32px;height:32px}
+.ci-act .qty span{min-width:66px;padding:3px 6px;font-size:.8rem}
+.ci-act .del{padding:5px 10px;font-size:.75rem}
+@media (max-width:380px){.ci-pic{width:52px;height:52px}.ci-row{gap:8px}.ci-act .qty span{min-width:58px}}
+
+/* Call button in the notice: solid white pill so it shows on the red background */
+.banner .cta .btn:not(.wa){background:#fff;color:var(--red);border:2px solid var(--yellow);box-shadow:0 2px 0 rgba(0,0,0,.25)}
+.banner .cta .btn:not(.wa):hover{background:var(--yellow);color:var(--red2)}
+
+/* Footer address: keep "(... சமீபம்)," together on one line */
+.contact .nw{white-space:nowrap}
+
+/* Google Maps field helper */
+.maprow{display:flex;align-items:center;gap:10px;flex-wrap:wrap;margin:6px 0 4px}
+.maprow small{flex:1 1 160px;color:var(--mute);font-size:.76rem;line-height:1.6}
+.btn.maploc{background:var(--green);color:#fff;border-radius:999px;padding:6px 14px;white-space:nowrap}
+.btn.maploc[disabled]{opacity:.6}

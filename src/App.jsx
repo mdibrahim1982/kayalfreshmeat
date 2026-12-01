@@ -32,7 +32,17 @@ const upiLink = (amount, orderId) =>
   `upi://pay?pa=${UPI_ID}&pn=${encodeURIComponent("Fathima Farzana s.j")}&aid=${UPI_AID}&am=${Number(amount).toFixed(2)}&cu=INR&tr=${orderId}&tn=${encodeURIComponent("Order ID " + orderId)}`;
 const SHOP = "காயல் ஃப்ரெஷ் மீட்";
 const COD_STATUS = "கேஷ் ஆன் டெலிவரி"; // not "pending", so stock is counted for COD orders
-const FIELD_ORDER = ["name", "mobile", "address", "area", "landmark"];
+const FIELD_ORDER = ["name", "mobile", "address", "area", "landmark", "mapLink"];
+
+// Google Maps link helpers: accept a Maps link (or plain "lat,lng") and pull out the coordinates when the link contains them
+const MAP_LINK_RE = /(google\.[a-z.]+\/maps|maps\.google\.|maps\.app\.goo\.gl|goo\.gl\/maps|g\.co\/kgs)/i;
+const parseGeo = (t) => {
+  const x = String(t || "");
+  const m = x.match(/@(-?\d{1,2}\.\d+),(-?\d{1,3}\.\d+)/) || x.match(/[?&](?:q|ll|query|destination)=(-?\d{1,2}\.\d+)(?:,|%2C)(-?\d{1,3}\.\d+)/i)
+    || x.match(/!3d(-?\d{1,2}\.\d+)!4d(-?\d{1,3}\.\d+)/) || x.match(/^\s*(-?\d{1,2}\.\d+)\s*,\s*(-?\d{1,3}\.\d+)\s*$/);
+  return m ? `${m[1]},${m[2]}` : "";
+};
+const isMapLink = (t) => MAP_LINK_RE.test(String(t || "")) || !!parseGeo(t);
 
 const PRODUCTS = [
   { id: "beef", name: "பீஃப்", kind: "kg", price: 450, q250: 115 },
@@ -177,8 +187,9 @@ function CalmLoader({ title, sub, note, steps, solid, icon = "🥩" }) {
 export default function App() {
   const saved = useState(loadSaved)[0];
   const [cart, setCart] = useState({}); // cart is never restored: a refresh starts empty
-  const [f, setF] = useState(saved.f || { name: "", mobile: "", alt: "", address: "", landmark: "", area: "காயல்பட்டணம்", notes: "" });
+  const [f, setF] = useState({ name: "", mobile: "", alt: "", address: "", landmark: "", mapLink: "", area: "காயல்பட்டணம்", notes: "", ...(saved.f || {}) });
   const [errs, setErrs] = useState({});
+  const [locating, setLocating] = useState(false);
   const [sheet, setSheet] = useState(false);
   const [step, setStep] = useState(1);
   const [paid, setPaid] = useState(false);
@@ -314,13 +325,31 @@ useEffect(() => {
   // Props that mark an input as invalid (red highlight) and let validate() scroll to it
   const fld = k => ({ ref: el => { fieldRefs.current[k] = el; }, className: errs[k] ? "invalid" : "", "aria-invalid": !!errs[k] });
 
+  // Fills the Google Maps field from the phone's GPS (saves customers from copying a link)
+  const useMyLocation = () => {
+    const fail = (m) => { setLocating(false); setErrs(x => ({ ...x, mapLink: m })); };
+    if (!navigator.geolocation) return fail("இந்த சாதனத்தில் இடத்தைப் பெற முடியவில்லை. மேப் இணைப்பை ஒட்டவும்.");
+    setLocating(true);
+    navigator.geolocation.getCurrentPosition(
+      pos => {
+        setF(x => ({ ...x, mapLink: `https://www.google.com/maps?q=${pos.coords.latitude.toFixed(6)},${pos.coords.longitude.toFixed(6)}` }));
+        setErrs(x => { const n = { ...x }; delete n.mapLink; return n; });
+        setLocating(false);
+      },
+      () => fail("இடம் அனுமதிக்கப்படவில்லை. மேப் இணைப்பை ஒட்டவும்."),
+      { enableHighAccuracy: true, timeout: 12000 }
+    );
+  };
+
   const validate = () => {
     const e = {};
     if (!f.name.trim()) e.name = "பெயர் அவசியம்.";
     if (!/^[6-9]\d{9}$/.test(f.mobile.replace(/\s/g, ""))) e.mobile = "சரியான 10 இலக்க மொபைல் எண்ணை உள்ளிடவும்.";
-    if (!f.address.trim()) e.address = "டெலிவரி முகவரி அவசியம்.";
-    if (!f.area.trim()) e.area = "பகுதி / இடம் அவசியம்.";
-    if (!f.landmark.trim()) e.landmark = "அடையாளம் அல்லது கூகுள் மேப் இணைப்பு அவசியம்.";
+    if (!f.address.trim()) e.address = "வீட்டு எண் மற்றும் தெரு அவசியம்.";
+    if (!f.area.trim()) e.area = "ஊரு அவசியம்.";
+    if (!f.landmark.trim()) e.landmark = "அடையாளம் அவசியம்.";
+    if (!f.mapLink.trim()) e.mapLink = "கூகுள் மேப் இணைப்பு அவசியம்.";
+    else if (!isMapLink(f.mapLink)) e.mapLink = "சரியான கூகுள் மேப் இணைப்பை ஒட்டவும்.";
     setErrs(e);
     const first = FIELD_ORDER.find(k => e[k]);
     if (first) setTimeout(() => {
@@ -398,6 +427,8 @@ const postOrder = async (status) => {
       address: f.address,
       area: f.area,
       landmark: f.landmark,
+      mapLink: f.mapLink.trim(),
+      geo: parseGeo(f.mapLink),
       notes: f.notes,
       total,
       deliveryCharge,
@@ -477,7 +508,9 @@ const next = async () => {
     f.alt ? `மாற்று மொபைல்: ${f.alt}` : false,
     `முகவரி: ${f.address}`,
     `அடையாளம்: ${f.landmark}`,
-    `பகுதி: ${f.area}`,
+    `ஊரு: ${f.area}`,
+    `📍 கூகுள் மேப்: ${f.mapLink.trim()}`,
+    parseGeo(f.mapLink) ? `இடம் (lat,lng): ${parseGeo(f.mapLink)}` : false,
     f.notes ? `குறிப்பு: ${f.notes}` : false, "",
     ...(payMode === "cod"
       ? [`*பணம் செலுத்தும் முறை: கேஷ் ஆன் டெலிவரி* 💵`, `டெலிவரியின் போது செலுத்த வேண்டிய தொகை: ₹${total}`]
@@ -699,7 +732,7 @@ const next = async () => {
         <div className="contact">
           <b>தொடர்புக்கு</b><br />
           {SHOP}<br />
-          சிவன்கோவில் தெரு (அரூஸிய்யா பள்ளி சமீபம்),<br />காயல்பட்டினம்.
+          சிவன்கோவில் தெரு<br /><span className="nw">(அரூஸிய்யா பள்ளி சமீபம்),</span><br />காயல்பட்டினம்.
         </div>
       </footer>
 
@@ -790,15 +823,22 @@ const next = async () => {
                 <label>மொபைல் (வாட்ஸ்அப்) *</label>
                 <input {...fld("mobile")} value={f.mobile} onChange={up("mobile")} inputMode="numeric" maxLength={10} placeholder="10 இலக்க எண்" autoComplete="tel" />
                 {errs.mobile && <div className="err">{errs.mobile}</div>}
-                <label>வீட்டு எண் / தெரு *</label>
+                <label>வீட்டு எண் மற்றும் தெரு *</label>
                 <input {...fld("address")} value={f.address} onChange={up("address")} placeholder="வீட்டு எண், தெருவின் பெயர்" />
                 {errs.address && <div className="err">{errs.address}</div>}
-                <label>பகுதி / இடம் *</label>
-                <input {...fld("area")} value={f.area} onChange={up("area")} placeholder="பகுதி / இடம்" />
+                <label>ஊரு *</label>
+                <input {...fld("area")} value={f.area} onChange={up("area")} placeholder="ஊரு" />
                 {errs.area && <div className="err">{errs.area}</div>}
-                <label>அடையாளம் / கூகுள் மேப் இணைப்பு *</label>
-                <input {...fld("landmark")} value={f.landmark} onChange={up("landmark")} placeholder="பள்ளிவாசல், கடை அருகில் அல்லது கூகுள் மேப் இணைப்பு" />
+                <label>அடையாளம் *</label>
+                <input {...fld("landmark")} value={f.landmark} onChange={up("landmark")} placeholder="பள்ளிவாசல், கடை அருகில்" />
                 {errs.landmark && <div className="err">{errs.landmark}</div>}
+                <label>கூகுள் மேப் இணைப்பு *</label>
+                <input {...fld("mapLink")} value={f.mapLink} onChange={up("mapLink")} inputMode="url" autoCapitalize="none" autoCorrect="off" spellCheck={false} placeholder="https://maps.app.goo.gl/…" />
+                {errs.mapLink && <div className="err">{errs.mapLink}</div>}
+                <div className="maprow">
+                  <button type="button" className="btn sm maploc" onClick={useMyLocation} disabled={locating}>{locating ? "இடம் எடுக்கப்படுகிறது…" : "📍 என் இடத்தை எடு"}</button>
+                  <small>அல்லது கூகுள் மேப்பில் உங்கள் வீட்டை ‘Share’ செய்து இணைப்பை ஒட்டவும்.</small>
+                </div>
                 {orderError && <div className="err calm-alert" role="alert">{orderError}</div>}
                 <details>
                   <summary>+ கூடுதல் விவரங்கள் (விருப்பம்)</summary>
