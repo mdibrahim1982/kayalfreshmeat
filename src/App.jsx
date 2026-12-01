@@ -1,4 +1,5 @@
 import { useState, useEffect, useRef } from "react";
+import { useI18n, LangSwitch, PRODUCT_EN, DICT } from "./i18n.jsx";
 import Art from "./Art.jsx";
 import bannerImg from "./assets/banner-hd.webp"; // 2x, sharpened
 import footerImg from "./assets/footer.png";
@@ -60,12 +61,30 @@ const LINES = PRODUCTS.flatMap(p => p.variants
   ? p.variants.map(v => ({ id: v.id, pid: p.id, name: v.label ? `${p.name} – ${v.label}` : p.name, price: v.price, kind: "unit", unit: v.unit || "பீஸ்" }))
   : [{ id: p.id, pid: p.id, name: p.name, price: p.price, kind: p.kind, unit: p.unit || "கிலோ", q250: p.q250, min: p.min, step: p.step }]);
 
-const fmtQty = (l, q) => {
-  if (l.kind !== "kg") return `${q} ${l.unit}`;
+// fmtQty(line, q)    -> Tamil text, used in the WhatsApp message and the sheet (what the shop owner reads)
+// fmtQty(line, q, t) -> text in the customer's language, used on screen
+const fmtQty = (l, q, t) => {
+  const kgW = t ? t("unitKg") : "கிலோ", gW = t ? t("unitG") : "கிராம்";
+  if (l.kind !== "kg") return `${q} ${t && l.unit === "பீஸ்" ? t(q === 1 ? "unitPc" : "unitPcs") : l.unit}`;
   const g = Math.round(q * 1000), kg = Math.floor(g / 1000), rem = g % 1000;
-  if (!kg) return `${rem} கிராம்`;
-  return `${kg} கிலோ${rem ? ` ${rem} கிராம்` : ""}`;
+  if (!kg) return `${rem} ${gW}`;
+  return `${kg} ${kgW}${rem ? ` ${rem} ${gW}` : ""}`;
 };
+
+// Names shown on screen. Orders, the sheet and the weekly stock always use the Tamil names.
+const prodName = (p, lang) => (lang === "en" && PRODUCT_EN[p.id]?.name) || p.name;
+const prodSub = (p, lang) => (lang === "en" && PRODUCT_EN[p.id]?.sub) || p.sub;
+const prodRibbon = (p, lang) => (lang === "en" && PRODUCT_EN[p.id]?.ribbon) || p.ribbon;
+const prodPer = (p, lang) => (lang === "en" && PRODUCT_EN[p.id]?.per) || p.per;
+const varLabel = (p, v, lang) => (lang === "en" && PRODUCT_EN[p.id]?.variants?.[v.id]) || v.label;
+const lineName = (l, lang) => {
+  const e = lang === "en" && PRODUCT_EN[l.pid];
+  if (!e) return l.name;
+  const vl = e.variants && e.variants[l.id];
+  return vl ? `${e.name} – ${vl}` : e.name;
+};
+const nameByTa = (taName, lang) => { const p = PRODUCTS.find(x => x.name === taName); return p ? prodName(p, lang) : taName; };
+
 const nextSunday = (base = new Date()) => { const d = new Date(base), add = (7 - d.getDay()) % 7 || 7; d.setDate(d.getDate() + add); return d; };
 
 const PhonePeIcon = () => (
@@ -77,12 +96,13 @@ const PhonePeIcon = () => (
 const GPayIcon = () => <img className="appicon" src={gpayIcon} alt="" />;
 
 function Qty({ line, q, set, disabled = false }) {
+  const { t } = useI18n();
   const step = line.step || (line.kind === "kg" ? 0.25 : 1);
 
   return (
     <div className="qty">
       <button
-        aria-label="குறை"
+        aria-label={t("qtyDec")}
         disabled={disabled}
         onClick={() => {
           const n = +(q - step).toFixed(2);
@@ -90,10 +110,10 @@ function Qty({ line, q, set, disabled = false }) {
         }}
       >−</button>
 
-      <span>{q ? fmtQty(line, q) : "0"}</span>
+      <span>{q ? fmtQty(line, q, t) : "0"}</span>
 
       <button
-        aria-label="கூட்டு"
+        aria-label={t("qtyInc")}
         disabled={disabled}
         onClick={() =>
           set(line.id, q === 0 && line.min ? line.min : +(q + step).toFixed(2))
@@ -108,15 +128,17 @@ const loadSaved = () => { try { return JSON.parse(localStorage.getItem(SAVE_KEY)
 
 // Shown instead of the shop while the delivery window is closed (Saturday 9 pm -> Sunday 11.59 am)
 function ClosedPage() {
+  const { lang, t } = useI18n();
   return (
     <div className="closedpage" role="alert">
+      <LangSwitch className="langsw-abs" />
       <div className="closedcard">
-        <img className="closed-logo" src={`${import.meta.env.BASE_URL}favicon.png`} alt="காயல் ஃப்ரெஷ் மீட்" />
-        <div className="closed-shop">{SHOP}</div>
+        <img className="closed-logo" src={`${import.meta.env.BASE_URL}favicon.png`} alt={t("shop")} />
+        <div className="closed-shop">{t("shop")}</div>
         <div className="closed-ico" aria-hidden="true">🛵</div>
-        <h2>டெலிவரி நேரம் முடிவடைந்தது</h2>
-        <p className="closed-ta">சனிக்கிழமை இரவு 9 மணி முதல் ஞாயிறு காலை 11.59 வரை டெலிவரி நேரம் மூடப்பட்டுள்ளது.</p>
-        <p className="closed-en">Delivery window closed from 9 pm on Saturday night till Sunday morning 11.59</p>
+        <h2>{t("closedTitle")}</h2>
+        <p className="closed-ta">{t("closedMsg")}</p>
+        {lang === "ta" && <p className="closed-en">{DICT.ta.closedMsgEn}</p>}
       </div>
     </div>
   );
@@ -124,6 +146,7 @@ function ClosedPage() {
 
 // Product menu under the notice: swipe sideways, arrows show when more items are hidden
 function ProductMenu({ items, selected, onPick }) {
+  const { t } = useI18n();
   const ref = useRef(null);
   const [edge, setEdge] = useState({ l: false, r: true });
   const update = () => {
@@ -143,16 +166,16 @@ function ProductMenu({ items, selected, onPick }) {
   }, [selected]);
   const nudge = (dir) => ref.current && ref.current.scrollBy({ left: dir * 220, behavior: "smooth" });
   return (
-    <nav className="pmenu" aria-label="பொருட்கள் பட்டியல்">
+    <nav className="pmenu" aria-label={t("menuAria")}>
       <div className="pmenu-wrap">
-        {edge.l && <button type="button" className="parrow l" aria-label="முந்தையவை" onClick={() => nudge(-1)}>‹</button>}
+        {edge.l && <button type="button" className="parrow l" aria-label={t("prevItems")} onClick={() => nudge(-1)}>‹</button>}
         <div className="pmenu-in" ref={ref} onScroll={update}>
           {items.map(it => (
             <button key={it.id} data-pid={it.id} type="button" aria-current={selected === it.id ? "true" : undefined}
               className={"pchip" + (it.off ? " off" : "") + (selected === it.id ? " on" : "")} onClick={() => onPick(it.id)}>{it.name}</button>
           ))}
         </div>
-        {edge.r && <button type="button" className="parrow r" aria-label="மேலும் பொருட்கள்" onClick={() => nudge(1)}>›</button>}
+        {edge.r && <button type="button" className="parrow r" aria-label={t("moreItems")} onClick={() => nudge(1)}>›</button>}
       </div>
     </nav>
   );
@@ -178,9 +201,10 @@ function CalmLoader({ title, sub, note, steps, solid, icon = "🥩" }) {
 }
 
 export default function App() {
+  const { lang, t } = useI18n();
   const saved = useState(loadSaved)[0];
   const [cart, setCart] = useState({}); // cart is never restored: a refresh starts empty
-  const [f, setF] = useState({ name: "", mobile: "", alt: "", address: "", landmark: "", area: "காயல்பட்டணம்", notes: "", ...(saved.f || {}) });
+  const [f, setF] = useState({ name: "", mobile: "", alt: "", address: "", landmark: "", area: t("areaDefault"), notes: "", ...(saved.f || {}) });
   const [errs, setErrs] = useState({});
   const [loc, setLoc] = useState(null);             // optional shared location: { lat, lng, acc }
   const [locating, setLocating] = useState(false);
@@ -200,6 +224,11 @@ export default function App() {
   const [flashId, setFlashId] = useState(null);        // product card being highlighted
   const flashTimer = useRef(null);
   useEffect(() => () => clearTimeout(flashTimer.current), []);
+  // switching language also switches the pre-filled town (only if the customer hasn't typed their own)
+  useEffect(() => {
+    const defs = [DICT.ta.areaDefault, DICT.en.areaDefault];
+    setF(x => (defs.includes(x.area) && x.area !== t("areaDefault") ? { ...x, area: t("areaDefault") } : x));
+  }, [lang]);
   const [askClear, setAskClear] = useState(false);      // custom "clear cart?" dialog
   const [waBlocked, setWaBlocked] = useState(false);     // browser blocked the WhatsApp pop-up
   const [now, setNow] = useState(new Date());
@@ -314,6 +343,9 @@ useEffect(() => {
     return () => { live = false; };
   }, [sheet, step, total, orderId]);
   const sunStr = nextSunday(now).toLocaleDateString("ta-IN", { weekday: "long", day: "numeric", month: "long", year: "numeric" });
+  // the sheet and the WhatsApp message always get the Tamil spelling of the default town, whatever language the customer used
+  const areaOut = f.area === DICT.en.areaDefault ? DICT.ta.areaDefault : f.area;
+  const sunStrUi = lang === "en" ? nextSunday(now).toLocaleDateString("en-IN", { weekday: "long", day: "numeric", month: "long", year: "numeric" }) : sunStr;
   const up = k => e => {
     setF({ ...f, [k]: e.target.value });
     if (errs[k]) setErrs(x => { const n = { ...x }; delete n[k]; return n; });
@@ -324,7 +356,7 @@ useEffect(() => {
   // Optional one-tap location (browser Geolocation API). The order works the same if the customer says no.
   const shareLocation = () => {
     setLocMsg("");
-    if (!navigator.geolocation) { setLocMsg("இந்த போனில் இடத்தைப் பகிர முடியவில்லை. பரவாயில்லை – முகவரியுடன் ஆர்டரைத் தொடரலாம்."); return; }
+    if (!navigator.geolocation) { setLocMsg(t("geoNo")); return; }
     setLocating(true);
     navigator.geolocation.getCurrentPosition(
       pos => {
@@ -334,8 +366,8 @@ useEffect(() => {
       err => {
         setLocating(false);
         setLocMsg(err && err.code === 1
-          ? "இடம் பகிரப்படவில்லை. பரவாயில்லை – முகவரியுடன் ஆர்டரைத் தொடரலாம்."
-          : "இடத்தைக் கண்டுபிடிக்க முடியவில்லை. மீண்டும் முயற்சிக்கலாம் அல்லது முகவரியுடன் ஆர்டரைத் தொடரலாம்.");
+          ? t("geoDenied")
+          : t("geoFail"));
       },
       { enableHighAccuracy: true, timeout: 15000, maximumAge: 0 }
     );
@@ -343,11 +375,11 @@ useEffect(() => {
 
   const validate = () => {
     const e = {};
-    if (!f.name.trim()) e.name = "பெயர் அவசியம்.";
-    if (!/^[6-9]\d{9}$/.test(f.mobile.replace(/\s/g, ""))) e.mobile = "சரியான 10 இலக்க மொபைல் எண்ணை உள்ளிடவும்.";
-    if (!f.address.trim()) e.address = "வீட்டு எண் மற்றும் தெரு அவசியம்.";
-    if (!f.area.trim()) e.area = "ஊரு அவசியம்.";
-    if (!f.landmark.trim()) e.landmark = "அடையாளம் அவசியம்.";
+    if (!f.name.trim()) e.name = t("errName");
+    if (!/^[6-9]\d{9}$/.test(f.mobile.replace(/\s/g, ""))) e.mobile = t("errMobile");
+    if (!f.address.trim()) e.address = t("errAddress");
+    if (!f.area.trim()) e.area = t("errArea");
+    if (!f.landmark.trim()) e.landmark = t("errLandmark");
     setErrs(e);
     const first = FIELD_ORDER.find(k => e[k]);
     if (first) setTimeout(() => {
@@ -379,7 +411,7 @@ const stockError = () => {
       stock.limit !== null &&
       quantity > stock.remaining
     ) {
-      return `${name}: இந்த வாரம் மீதமுள்ள அளவு ${stock.remaining}. நீங்கள் தேர்ந்தெடுத்த அளவு ${quantity}. அளவைக் குறைத்து மீண்டும் முயற்சிக்கவும்.`;
+      return t("stockErr", { name: nameByTa(name, lang), remaining: stock.remaining, qty: quantity });
     }
   }
   return "";
@@ -423,7 +455,7 @@ const postOrder = async (status) => {
       mobile: f.mobile,
       alt: f.alt,
       address: f.address,
-      area: f.area,
+      area: areaOut,
       landmark: f.landmark,
       lat: loc ? loc.lat : "",
       lng: loc ? loc.lng : "",
@@ -487,7 +519,7 @@ const next = async () => {
     setStep(2);
   } catch (e) {
     console.error("Order submission failed:", e);
-    setOrderError(e.message || "ஆர்டரைச் சேமிக்க முடியவில்லை. மீண்டும் முயற்சிக்கவும்.");
+    setOrderError(e.message || t("errSave"));
   } finally {
     setLoading(false);
   }
@@ -507,7 +539,7 @@ const next = async () => {
     f.alt ? `மாற்று மொபைல்: ${f.alt}` : false,
     `முகவரி: ${f.address}`,
     `அடையாளம்: ${f.landmark}`,
-    `ஊரு: ${f.area}`,
+    `ஊரு: ${areaOut}`,
     loc ? `📍 இடம்: ${loc.lat}, ${loc.lng}` : false,
     loc ? `🧭 வழி (Google Maps): ${navUrl(loc.lat, loc.lng)}` : false,
     f.notes ? `குறிப்பு: ${f.notes}` : false, "",
@@ -604,7 +636,7 @@ const next = async () => {
 
   const sendOrder = () => {
     if (!paid || !payOk || loading) return;
-    completeOrder("பணம் செலுத்தப்பட்டது", "ஆர்டர் புதுப்பிக்க முடியவில்லை. மீண்டும் முயற்சிக்கவும்.");
+    completeOrder("பணம் செலுத்தப்பட்டது", t("errUpdate"));
   };
 
   // Cash on delivery: no payment step - save the order and open WhatsApp straight away
@@ -612,7 +644,7 @@ const next = async () => {
     if (loading || !validate()) return;
     const stockErr = stockError();
     if (stockErr) { setOrderError(stockErr); return; }
-    completeOrder(COD_STATUS, "ஆர்டரைச் சேமிக்க முடியவில்லை. மீண்டும் முயற்சிக்கவும்.");
+    completeOrder(COD_STATUS, t("errSave"));
   };
 
   if (isDeliveryClosed(now) && !done && !confirming) return <ClosedPage />;
@@ -620,14 +652,14 @@ const next = async () => {
   if (done) return (
     <div className="wrap thanks" style={{ textAlign: "center", paddingTop: 40 }}>
       <div className="thanks-tick" aria-hidden="true">✓</div>
-      <h2>நன்றி, {f.name}!</h2>
-      <p>உங்கள் ஆர்டர் பதிவு செய்யப்பட்டது. {waBlocked ? "கீழே உள்ள “வாட்ஸ்அப் திறக்க” பொத்தானை அழுத்தி செய்தியை அனுப்பவும். " : ""}{payMode === "cod" ? "செய்தியை அனுப்பி ஆர்டரை உறுதிசெய்யவும்." : "செய்தியை அனுப்பி, பணம் செலுத்திய ஸ்கிரீன்ஷாட்டையும் பகிர்ந்து உறுதிசெய்யவும்."}</p>
-      <p><b>டெலிவரி:</b> {sunStr}, காலை 9.30 – 11.30</p>
+      <h2>{t("thanks", { name: f.name })}</h2>
+      <p>{t("orderRecorded")}{waBlocked ? t("thanksBlocked") : ""}{payMode === "cod" ? t("thanksCod") : t("thanksPaid")}</p>
+      <p><b>{t("deliveryLbl")}</b> {sunStrUi}, {t("slot")}</p>
       <div className="cta" style={{ justifyContent: "center" }}>
-        <button className="btn" onClick={goHome}>புதிய ஆர்டர்</button>
-        <a className="btn wa" href={waUrl()} target="_blank" rel="noreferrer">வாட்ஸ்அப் திறக்க</a>
+        <button className="btn" onClick={goHome}>{t("newOrder")}</button>
+        <a className="btn wa" href={waUrl()} target="_blank" rel="noreferrer">{t("openWa")}</a>
       </div>
-      {!waBlocked && <p style={{ marginTop: 14, fontSize: ".85rem", opacity: .75 }}>சில விநாடிகளில் முகப்புப் பக்கத்திற்குத் திரும்புகிறது…</p>}
+      {!waBlocked && <p style={{ marginTop: 14, fontSize: ".85rem", opacity: .75 }}>{t("returning")}</p>}
     </div>
   );
 
@@ -649,19 +681,19 @@ const next = async () => {
 
   return (
     <>
-      <div className="wrap herowrap"><div className="herobox"><img src={bannerImg} width="2110" height="1016" decoding="async" fetchpriority="high" alt="காயல் ஃப்ரெஷ் மீட் – ஆட்டு இறைச்சி போன்ற பதத்தில்" /></div></div>
+      <div className="wrap herowrap"><div className="herobox"><LangSwitch className="langsw-abs" /><img src={bannerImg} width="2110" height="1016" decoding="async" fetchpriority="high" alt={t("heroAlt")} /></div></div>
       <div className="wrap">
         <div className="banner">
-          <div className="bk">📅 திங்கள் முதல் சனி வரை முன்பதிவு · 🛵 ஞாயிறு காலை 9.30 – 11.30 டெலிவரி</div>
-          <div className="when">அடுத்த டெலிவரி தேதி: <b>{sunStr}</b></div>
+          <div className="bk">{t("notice")}</div>
+          <div className="when">{t("nextDelivery")} <b>{sunStrUi}</b></div>
           <div className="cta">
             <a className="btn" href={`tel:+91${PHONE}`}>📞 {PHONE_SHOW}</a>
-            <a className="btn wa" href={`https://wa.me/${WA}`} target="_blank" rel="noreferrer">💬 வாட்ஸ்அப்</a>
+            <a className="btn wa" href={`https://wa.me/${WA}`} target="_blank" rel="noreferrer">{t("whatsappBtn")}</a>
           </div>
         </div>
 
         <ProductMenu
-          items={PRODUCTS.map(p => { const st = weeklyAvailability[p.name]; return { id: p.id, name: p.name, off: !!(st && st.limit !== null && st.remaining <= 0) }; })}
+          items={PRODUCTS.map(p => { const st = weeklyAvailability[p.name]; return { id: p.id, name: prodName(p, lang), off: !!(st && st.limit !== null && st.remaining <= 0) }; })}
           selected={menuSel}
           onPick={goProduct}
         />
@@ -674,9 +706,9 @@ const next = async () => {
 
   return (
     <div className={`item ${soldOut ? "sold-out" : ""} ${flashId === p.id ? "hl" : ""}`} key={p.id} id={`p-${p.id}`}>
-      {p.ribbon && <span className="ribbon" aria-label={p.ribbon}><b>{p.ribbon}</b></span>}
+      {p.ribbon && <span className="ribbon" aria-label={prodRibbon(p, lang)}><b>{prodRibbon(p, lang)}</b></span>}
       <div className="pic">
-        {photo ? <img src={photo} alt={p.name} loading="lazy" /> : <Art id={p.id} />}
+        {photo ? <img src={photo} alt={prodName(p, lang)} loading="lazy" /> : <Art id={p.id} />}
         {soldOut && (
           <div className="soldout-label">
             SOLD OUT FOR THIS WEEK
@@ -685,13 +717,13 @@ const next = async () => {
       </div>
 
       <div className="body">
-        <h3>{p.name}</h3>
-        {p.sub && <small>{p.sub}</small>}
+        <h3>{prodName(p, lang)}</h3>
+        {p.sub && <small>{prodSub(p, lang)}</small>}
 
         {p.variants ? p.variants.map(v => (
           <div className="var" key={v.id}>
             <div className="row">
-              <span>{v.label}</span>
+              <span>{varLabel(p, v, lang)}</span>
               <span className="price">₹{v.price}</span>
             </div>
             <div className="row center">
@@ -706,7 +738,7 @@ const next = async () => {
         )) : (
           <>
             <div className="row">
-              <span className="price">₹{p.showPrice ?? p.price} / {p.per || "கிலோ"}</span>
+              <span className="price">₹{p.showPrice ?? p.price} / {prodPer(p, lang) || t("perKg")}</span>
             </div>
             <div className="row center">
               <Qty
@@ -723,35 +755,35 @@ const next = async () => {
   );
 })}
         </div>
-        <div className="disc">🛵 <b>டெலிவரி கட்டணம்:</b> ₹500 மதிப்பிற்கு குறைவான ஆர்டர்களுக்கு, ₹20 டெலிவரி சார்ஜ் சேர்க்கப்படும்.</div>
-        <div className="disc">📷 <b>குறிப்பு:</b> பொருட்களின் படங்கள் குறிப்புக்காக மட்டுமே. அவை உண்மையான பொருட்கள் அல்ல.</div>
+        <div className="disc">🛵 <b>{t("discDeliveryHead")}</b> {t("discDelivery", { limit: FREE_DELIVERY_FROM, fee: DELIVERY_CHARGE })}</div>
+        <div className="disc">📷 <b>{t("discNoteHead")}</b> {t("discNote")}</div>
       </div>
 
       <footer id="contact" style={{ paddingBottom: items.length ? 96 : undefined }}>
-        <img className="foot-img" src={footerImg} alt="தொடர்பு கொள்ள 7601 915355 – கல்யாண, கேட்டரிங் ஆடர்கள் மற்றும் டெலிவரி கட்டணம் பொருந்தும்" />
+        <img className="foot-img" src={footerImg} alt={t("footAlt")} />
         <div className="contact">
-          <b>தொடர்புக்கு</b><br />
-          {SHOP}<br />
-          சிவன்கோவில் தெரு<br /><span className="nw">(அரூஸிய்யா பள்ளி சமீபம்),</span><br />காயல்பட்டினம்.
+          <b>{t("contact")}</b><br />
+          {t("shop")}<br />
+          {t("street")}<br /><span className="nw">{t("street2")}</span><br />{t("town")}
         </div>
       </footer>
 
       {confirming && (
         <CalmLoader
           icon="📲"
-          title="காத்திருக்கவும், உங்கள் ஆர்டர் உறுதிசெய்யப்படுகிறது…"
-          sub="வாட்ஸ்அப் திறக்கும் வரை இந்தப் பக்கத்தை மூட வேண்டாம்."
-          steps={[{ label: "ஆர்டர் பதிவு", state: "done" }, { label: "வாட்ஸ்அப் திறக்கிறது", state: "on" }, { label: "உறுதிசெய்தல்" }]}
-          note="கவலை வேண்டாம், உங்கள் ஆர்டர் பாதுகாப்பாக உள்ளது 💚"
+          title={t("waitTitle")}
+          sub={t("waitSub")}
+          steps={[{ label: t("stepSaved"), state: "done" }, { label: t("stepOpening"), state: "on" }, { label: t("stepConfirm") }]}
+          note={t("waitNote")}
         />
       )}
 
       {homing && !confirming && (
         <CalmLoader
           solid
-          title="முகப்புப் பக்கம் ஏற்றப்படுகிறது…"
-          sub="நன்றி! மீண்டும் சந்திப்போம்."
-          note="ஒரு நிமிடம் காத்திருக்கவும் 💚"
+          title={t("homeTitle")}
+          sub={t("homeSub")}
+          note={t("homeNote")}
         />
       )}
 
@@ -759,27 +791,27 @@ const next = async () => {
         <div className="calmov dlg" role="alertdialog" aria-modal="true" onClick={() => setAskClear(false)}>
           <div className="calmcard" onClick={e => e.stopPropagation()}>
             <div className="calm-ring static" aria-hidden="true"><span className="calm-core">🗑️</span></div>
-            <h3>எல்லா பொருட்களையும் நீக்கவா?</h3>
-            <p>தேர்ந்தெடுத்த பொருட்கள் அனைத்தும் கூடையிலிருந்து நீக்கப்படும்.</p>
+            <h3>{t("askClearTitle")}</h3>
+            <p>{t("askClearText")}</p>
             <div className="calm-btns">
-              <button className="btn ghost" onClick={() => setAskClear(false)}>வேண்டாம்</button>
-              <button className="btn" onClick={() => { setCart({}); setAskClear(false); }}>ஆம், நீக்கு</button>
+              <button className="btn ghost" onClick={() => setAskClear(false)}>{t("no")}</button>
+              <button className="btn" onClick={() => { setCart({}); setAskClear(false); }}>{t("yesRemove")}</button>
             </div>
           </div>
         </div>
       )}
 
       {showTop && !sheet && (
-        <button className={`totop ${items.length > 0 ? "withcart" : ""}`} onClick={goFirstProduct} aria-label="முதல் பொருளுக்குச் செல்ல" title="முதல் பொருளுக்குச் செல்ல">🛍️</button>
+        <button className={`totop ${items.length > 0 ? "withcart" : ""}`} onClick={goFirstProduct} aria-label={t("toTopAria")} title={t("toTopAria")}>🛍️</button>
       )}
 
       {items.length > 0 && !sheet && (
         <div className="cartbar">
           {orderError && <div className="err calm-alert" role="alert">{orderError}</div>}
-          <div><b>{items.length} பொருட்கள்</b><br /><span>மொத்தம் ₹{subtotal}</span></div>
+          <div><b>{t(items.length === 1 ? "itemsCountOne" : "itemsCount", { n: items.length })}</b><br /><span>{t("total")} ₹{subtotal}</span></div>
           <div className="cb-btns">
-            <button className="btn ghost-w" onClick={clearCart}>🗑 அழிக்க</button>
-            <button className="btn yel" onClick={open}>ஆர்டர் செய்ய →</button>
+            <button className="btn ghost-w" onClick={clearCart}>{t("clearBtn")}</button>
+            <button className="btn yel" onClick={open}>{t("orderNow")}</button>
           </div>
         </div>
       )}
@@ -788,11 +820,11 @@ const next = async () => {
         <div className="modal" onClick={() => setSheet(false)}>
           <div className="panel" ref={panelRef} onClick={e => e.stopPropagation()}>
             {loading && !confirming && (
-              <CalmLoader icon="💳" title="பணம் செலுத்தும் பக்கம் தயாராகிறது…" sub="சற்று காத்திருக்கவும், விரைவில் தயாராகிவிடும்." />
+              <CalmLoader icon="💳" title={t("payLoadTitle")} sub={t("payLoadSub")} />
             )}
             <div className="phead">
-              <div><small>{SHOP}</small><b>{step === 1 ? "🛵 டெலிவரி விவரங்கள்" : "💳 பணம் செலுத்தி ஆர்டர் செய்ய"}</b></div>
-              <button className="x" aria-label="மூடு" onClick={() => setSheet(false)}>✕</button>
+              <div><small>{t("shop")}</small><b>{step === 1 ? t("sheetDelivery") : t("sheetPay")}</b></div>
+              <button className="x" aria-label={t("close")} onClick={() => setSheet(false)}>✕</button>
             </div>
             <div className="steps"><span className="dot on">1</span><i className={step === 2 ? "on" : ""} /><span className={"dot" + (step === 2 ? " on" : "")}>2</span></div>
 
@@ -802,102 +834,102 @@ const next = async () => {
                   {items.map(i => (
                     <div className="ci" key={i.id}>
                       <div className="ci-row">
-                        <div className="ci-pic">{photoFor(i.pid) ? <img src={photoFor(i.pid)} alt={i.name} /> : <Art id={i.pid} />}</div>
+                        <div className="ci-pic">{photoFor(i.pid) ? <img src={photoFor(i.pid)} alt={lineName(i, lang)} /> : <Art id={i.pid} />}</div>
                         <div className="ci-body">
-                          <div className="l"><span>{i.name}</span><span>₹{i.amt}</span></div>
+                          <div className="l"><span>{lineName(i, lang)}</span><span>₹{i.amt}</span></div>
                           <div className="ci-act">
                             <Qty line={i} q={i.q} set={setQ} />
-                            <button className="del" aria-label="நீக்கு" onClick={() => setQ(i.id, 0)}>🗑 நீக்கு</button>
+                            <button className="del" aria-label={t("removeAria")} onClick={() => setQ(i.id, 0)}>{t("removeBtn")}</button>
                           </div>
                         </div>
                       </div>
                     </div>
                   ))}
-                  {deliveryCharge > 0 && <div className="l"><span>பொருட்கள் மதிப்பு</span><span>₹{subtotal}</span></div>}
-                  {deliveryCharge > 0 && <div className="l"><span>டெலிவரி கட்டணம்</span><span>₹{deliveryCharge}</span></div>}
-                  <div className="l t"><span>மொத்தம்</span><span>₹{total}</span></div>
+                  {deliveryCharge > 0 && <div className="l"><span>{t("itemsValue")}</span><span>₹{subtotal}</span></div>}
+                  {deliveryCharge > 0 && <div className="l"><span>{t("deliveryCharge")}</span><span>₹{deliveryCharge}</span></div>}
+                  <div className="l t"><span>{t("total")}</span><span>₹{total}</span></div>
                 </div>
-                <label>பெயர் *</label>
-                <input {...fld("name")} value={f.name} onChange={up("name")} placeholder="உங்கள் பெயர்" autoComplete="name" />
+                <label>{t("lblName")}</label>
+                <input {...fld("name")} value={f.name} onChange={up("name")} placeholder={t("phName")} autoComplete="name" />
                 {errs.name && <div className="err">{errs.name}</div>}
-                <label>மொபைல் (வாட்ஸ்அப்) *</label>
-                <input {...fld("mobile")} value={f.mobile} onChange={up("mobile")} inputMode="numeric" maxLength={10} placeholder="10 இலக்க எண்" autoComplete="tel" />
+                <label>{t("lblMobile")}</label>
+                <input {...fld("mobile")} value={f.mobile} onChange={up("mobile")} inputMode="numeric" maxLength={10} placeholder={t("phMobile")} autoComplete="tel" />
                 {errs.mobile && <div className="err">{errs.mobile}</div>}
-                <label>வீட்டு எண் மற்றும் தெரு *</label>
-                <input {...fld("address")} value={f.address} onChange={up("address")} placeholder="வீட்டு எண், தெருவின் பெயர்" />
+                <label>{t("lblAddress")}</label>
+                <input {...fld("address")} value={f.address} onChange={up("address")} placeholder={t("phAddress")} />
                 {errs.address && <div className="err">{errs.address}</div>}
-                <label>ஊரு *</label>
-                <input {...fld("area")} value={f.area} onChange={up("area")} placeholder="ஊரு" />
+                <label>{t("lblArea")}</label>
+                <input {...fld("area")} value={f.area} onChange={up("area")} placeholder={t("phArea")} />
                 {errs.area && <div className="err">{errs.area}</div>}
-                <label>அடையாளம் *</label>
-                <input {...fld("landmark")} value={f.landmark} onChange={up("landmark")} placeholder="பள்ளிவாசல், கடை அருகில்" />
+                <label>{t("lblLandmark")}</label>
+                <input {...fld("landmark")} value={f.landmark} onChange={up("landmark")} placeholder={t("phLandmark")} />
                 {errs.landmark && <div className="err">{errs.landmark}</div>}
                 <div className={"shareloc" + (loc ? " ok" : "")}>
                   {loc ? (
                     <>
-                      <div className="sl-head"><span className="tick">✓</span><b>இடம் பகிரப்பட்டது</b></div>
+                      <div className="sl-head"><span className="tick">✓</span><b>{t("locShared")}</b></div>
                       <div className="sl-coords">
                         <div><span>Latitude</span><b>{loc.lat}</b></div>
                         <div><span>Longitude</span><b>{loc.lng}</b></div>
                       </div>
                       <div className="sl-acts">
-                        <a className="btn sm" href={navUrl(loc.lat, loc.lng)} target="_blank" rel="noreferrer">🧭 மேப்பில் பார்க்க</a>
-                        <button type="button" className="btn sm ghost" onClick={shareLocation} disabled={locating}>{locating ? "எடுக்கப்படுகிறது…" : "🔄 மீண்டும்"}</button>
-                        <button type="button" className="btn sm ghost" onClick={() => { setLoc(null); setLocMsg(""); }}>✕ நீக்கு</button>
+                        <a className="btn sm" href={navUrl(loc.lat, loc.lng)} target="_blank" rel="noreferrer">{t("viewMap")}</a>
+                        <button type="button" className="btn sm ghost" onClick={shareLocation} disabled={locating}>{locating ? t("taking") : t("retake")}</button>
+                        <button type="button" className="btn sm ghost" onClick={() => { setLoc(null); setLocMsg(""); }}>{t("locRemove")}</button>
                       </div>
                     </>
                   ) : (
                     <>
                       <button type="button" className="btn sharebtn" onClick={shareLocation} disabled={locating}>
-                        {locating ? <><span className="spin" /> இடம் எடுக்கப்படுகிறது…</> : "📍 இருப்பிடத்தைப் பகிரவும்"}
+                        {locating ? <><span className="spin" /> {t("locating")}</> : t("shareLoc")}
                       </button>
-                      <small className="sl-help">டெலிவரி செய்பவர் எளிதாக வர உதவும்</small>
+                      <small className="sl-help">{t("locHelp")}</small>
                     </>
                   )}
                   {locMsg && <div className="sl-note" role="status">{locMsg}</div>}
                 </div>
                 {orderError && <div className="err calm-alert" role="alert">{orderError}</div>}
                 <details>
-                  <summary>+ கூடுதல் விவரங்கள் (விருப்பம்)</summary>
-                  <label>மாற்று மொபைல் எண்</label>
+                  <summary>{t("moreDetails")}</summary>
+                  <label>{t("lblAlt")}</label>
                   <input value={f.alt} onChange={up("alt")} inputMode="numeric" maxLength={10} />
-                  <label>சிறப்பு குறிப்புகள்</label>
-                  <input value={f.notes} onChange={up("notes")} placeholder="பீஸ் அளவு, சுத்தம் போன்றவை" />
+                  <label>{t("lblNotes")}</label>
+                  <input value={f.notes} onChange={up("notes")} placeholder={t("phNotes")} />
                 </details>
-                <label>பணம் செலுத்தும் முறை *</label>
-                <div className="pmeth" role="radiogroup" aria-label="பணம் செலுத்தும் முறை">
+                <label>{t("payMethod")}</label>
+                <div className="pmeth" role="radiogroup" aria-label={t("payMethod")}>
                   <label className={payMode === "online" ? "on" : ""}>
                     <input type="radio" name="paymode" value="online" checked={payMode === "online"} onChange={() => setPayMode("online")} />
-                    <span>📲 ஜிபே / போன்பே</span>
+                    <span>{t("payOptUpi")}</span>
                   </label>
                   <label className={payMode === "cod" ? "on" : ""}>
                     <input type="radio" name="paymode" value="cod" checked={payMode === "cod"} onChange={() => setPayMode("cod")} />
-                    <span>💵 கேஷ் ஆன் டெலிவரி</span>
+                    <span>{t("payOptCod")}</span>
                   </label>
                 </div>
-                {payMode === "cod" && <div className="codnote">டெலிவரியின் போது ₹{total} பணமாகக் கொடுக்கவும்.</div>}
-                <button className="btn big" disabled={loading} onClick={payMode === "cod" ? placeCod : next}>{loading ? <><span className="spin" /> ஏற்றுகிறது…</> : payMode === "cod" ? "ஆர்டர் செய்ய" : "அடுத்து: பணம் செலுத்த →"}</button>
+                {payMode === "cod" && <div className="codnote">{t("codNote", { total })}</div>}
+                <button className="btn big" disabled={loading} onClick={payMode === "cod" ? placeCod : next}>{loading ? <><span className="spin" /> {t("loadingBtn")}</> : payMode === "cod" ? t("placeOrder") : t("nextPay")}</button>
               </>
             ) : (
               <>
                 <div className="amt" style={{ justifyContent: "center" }}><span>₹{total}</span></div>
                 <div className="qrbox">
-                  <div className="qrapps"><span className="app"><GPayIcon /><b>ஜிபே</b></span><span className="app"><PhonePeIcon /><b>போன்பே</b></span></div>
-                  <img className="qr" src={qrUrl || qrImg} alt="பணம் செலுத்த க்யூஆர் கோடு" />
+                  <div className="qrapps"><span className="app"><GPayIcon /><b>{t("gpayName")}</b></span><span className="app"><PhonePeIcon /><b>{t("phonepeName")}</b></span></div>
+                  <img className="qr" src={qrUrl || qrImg} alt={t("qrAlt")} />
                 </div>
                 <div className="pay">
-                  <div><span>பெயர்</span><b>{PAYEE.name}</b></div>
-                  <div><span>மொபைல்</span><b>{PAYEE.mobile}</b></div>
-                  <div><span>ஆர்டர் எண்</span><b>#{orderId}</b></div>
+                  <div><span>{t("payeeName")}</span><b>{PAYEE.name}</b></div>
+                  <div><span>{t("payeeMobile")}</span><b>{PAYEE.mobile}</b></div>
+                  <div><span>{t("orderNo")}</span><b>#{orderId}</b></div>
                 </div>
-                <label>பணம் செலுத்திய மொபைல் எண் (ஜிபே / போன்பே) – 10 இலக்கம் *</label>
-                <input className={payMobile && !payOk ? "invalid" : ""} value={payMobile} onChange={e => setPayMobile(e.target.value.replace(/\D/g, "").slice(0, 10))} inputMode="numeric" maxLength={10} placeholder="எ.கா. 9876543210" />
-                {payMobile && !payOk && <div className="err">சரியான 10 இலக்க மொபைல் எண்ணை உள்ளிடவும்.</div>}
+                <label>{t("lblPayMobile")}</label>
+                <input className={payMobile && !payOk ? "invalid" : ""} value={payMobile} onChange={e => setPayMobile(e.target.value.replace(/\D/g, "").slice(0, 10))} inputMode="numeric" maxLength={10} placeholder={t("phPayMobile")} />
+                {payMobile && !payOk && <div className="err">{t("errMobile")}</div>}
                 {orderError && <div className="err calm-alert" role="alert">{orderError}</div>}
-                <label className="chk"><input type="checkbox" checked={paid} onChange={e => setPaid(e.target.checked)} /><span>₹{total} பணம் செலுத்திவிட்டேன்.</span></label>
+                <label className="chk"><input type="checkbox" checked={paid} onChange={e => setPaid(e.target.checked)} /><span>{t("paidChk", { total })}</span></label>
                 <div className="cta">
-                  <button className="btn wa" disabled={!paid || !payOk} onClick={sendOrder}>📲 ஆர்டர் செய்ய</button>
-                  <button className="btn ghost" onClick={() => setStep(1)}>← பின்செல்</button>
+                  <button className="btn wa" disabled={!paid || !payOk} onClick={sendOrder}>{t("sendOrder")}</button>
+                  <button className="btn ghost" onClick={() => setStep(1)}>{t("back")}</button>
                 </div>
               </>
             )}

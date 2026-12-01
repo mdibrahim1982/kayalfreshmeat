@@ -441,3 +441,15 @@ h2{font-size:1.15rem;font-weight:600}
 .sl-acts{display:flex;gap:8px;flex-wrap:wrap;margin-top:10px}
 .sl-acts .btn{flex:1 1 90px}
 .sl-note{margin-top:8px;padding:7px 10px;border-radius:10px;background:#fff7e0;border:1px solid #f3d27a;color:#6a4500;font-size:.78rem;line-height:1.7;text-align:left}
+
+/* Catchy product menu: rounded, friendly Tamil display font (Baloo Thambi 2) with bolder, brighter chips */
+.pchip{font-family:'Baloo Thambi 2','Hind Madurai','Poppins',sans-serif;font-weight:700;font-size:.95rem;line-height:1.3;letter-spacing:.01em;padding:3px 14px 4px;border:2px solid var(--green);background:linear-gradient(180deg,#fff 0,#fff6cf 100%);color:var(--green);box-shadow:0 3px 0 rgba(20,83,45,.28)}
+.pchip:active{transform:translateY(2px);box-shadow:0 1px 0 rgba(20,83,45,.28)}
+.pchip.on{background:linear-gradient(180deg,#22a24d 0,#14532d 100%);color:#fff;border-color:#14532d;box-shadow:0 3px 0 #0b3a1e,0 0 0 2px var(--yellow)}
+
+/* ===== Language switch (தமிழ் | English) ===== */
+.langsw{display:inline-flex;background:rgba(255,255,255,.96);border:2px solid var(--green);border-radius:999px;padding:2px;box-shadow:0 2px 8px rgba(0,0,0,.25);font-family:'Poppins','Hind Madurai',system-ui,sans-serif}
+.langsw button{border:0;background:transparent;color:var(--green);font-family:inherit;font-weight:600;font-size:.78rem;line-height:1.4;padding:3px 12px;border-radius:999px;cursor:pointer;-webkit-tap-highlight-color:transparent}
+.langsw button.on{background:var(--green);color:#fff}
+.langsw-abs{position:absolute;top:8px;right:8px;z-index:20}
+.closedpage .langsw-abs{top:max(10px,env(safe-area-inset-top,0px));right:12px}
