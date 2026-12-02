@@ -84,4 +84,5 @@ The shop is bilingual. Customers switch with the **தமிழ் | English** p
 * All on-screen text lives in `src/i18n.jsx` – one block per language (`ta`, `en`) with the same keys. Edit a sentence there, or add a new language block and a button in `LangSwitch`.
 * English product names / variants / ribbon are in `PRODUCT_EN` in the same file. When you add a product in `src/App.jsx`, add its English name there too (otherwise the Tamil name is shown).
 * The WhatsApp order message, the Google-Sheet rows and the weekly-stock matching intentionally stay in **Tamil**, whatever language the customer used. The pre-filled town is also sent to the sheet in Tamil.
+* The header and footer pictures have their own English versions: `src/assets/banner-hd-en.webp` and `src/assets/footer-en.png` (Tamil ones: `banner-hd.webp`, `footer.png`). If you change a picture, change both language versions.
 * The `#admin` analytics page is for the owner and is not translated.
