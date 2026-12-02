@@ -3,6 +3,8 @@ import { useI18n, LangSwitch, PRODUCT_EN, DICT } from "./i18n.jsx";
 import Art from "./Art.jsx";
 import bannerImg from "./assets/banner-hd.webp"; // 2x, sharpened
 import footerImg from "./assets/footer.png";
+import bannerImgEn from "./assets/banner-hd-en.webp"; // English header (tagline in English)
+import footerImgEn from "./assets/footer-en.png";     // English footer (contact + orders text in English)
 import QRCode from "qrcode";
 import qrImg from "./assets/gpay-qr.png";
 import gpayIcon from "./assets/gpay-icon.png";
@@ -681,7 +683,7 @@ const next = async () => {
 
   return (
     <>
-      <div className="wrap herowrap"><div className="herobox"><LangSwitch className="langsw-abs" /><img src={bannerImg} width="2110" height="1016" decoding="async" fetchpriority="high" alt={t("heroAlt")} /></div></div>
+      <div className="wrap herowrap"><div className="herobox"><LangSwitch className="langsw-abs" /><img src={lang === "en" ? bannerImgEn : bannerImg} width="2110" height="1016" decoding="async" fetchpriority="high" alt={t("heroAlt")} /></div></div>
       <div className="wrap">
         <div className="banner">
           <div className="bk">{t("notice")}</div>
@@ -760,7 +762,7 @@ const next = async () => {
       </div>
 
       <footer id="contact" style={{ paddingBottom: items.length ? 96 : undefined }}>
-        <img className="foot-img" src={footerImg} alt={t("footAlt")} />
+        <img className="foot-img" src={lang === "en" ? footerImgEn : footerImg} alt={t("footAlt")} />
         <div className="contact">
           <b>{t("contact")}</b><br />
           {t("shop")}<br />
