@@ -294,7 +294,6 @@ export const PRODUCT_EN = {
   brain: { name: "Brain", variants: { "brain-s": "Small", "brain-l": "Large" } },
   spleen: { name: "Spleen (Palkuthi)", variants: { "spleen-s": "Small (80–110 g)", "spleen-l": "Large (170–190 g)" } },
   kudal: { name: "Intestine" },
-  kidney: { name: "Kidney", per: "250 g" },
   combo: { name: "Combo Pack", sub: "Liver + Maanga + Kidney", ribbon: "New" },
   tail: { name: "Tail", variants: { "tail-s": "Small", "tail-l": "Large" } },
 };

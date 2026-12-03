@@ -453,3 +453,26 @@ h2{font-size:1.15rem;font-weight:600}
 .langsw button.on{background:var(--green);color:#fff}
 .langsw-abs{position:absolute;top:8px;right:8px;z-index:20}
 .closedpage .langsw-abs{top:max(10px,env(safe-area-inset-top,0px));right:12px}
+
+/* ===== Mobile: two product columns per row (like shopping apps) ===== */
+@media (max-width:600px){
+  .grid{grid-template-columns:repeat(2,minmax(0,1fr));gap:10px}
+  .item{border-radius:14px;border-top-width:4px}
+  .item:hover{transform:none}
+  .pic{height:clamp(92px,27vw,118px)}
+  .item .body{padding:8px 7px 10px}
+  .item h3{display:block;font-size:.88rem;line-height:1.45;padding:3px 8px;border-radius:12px;margin:0 0 2px}
+  .item small{font-size:.7rem;line-height:1.5}
+  .item .row{margin-top:6px;gap:4px}
+  .item .var{padding-top:2px}
+  .item .var .row:first-child{flex-wrap:wrap;justify-content:center;gap:3px}
+  .item .var .row:first-child .price{margin-left:0}
+  .item .var .row:first-child>span:first-child{font-size:.72rem;line-height:1.45;text-align:center}
+  .item .price{font-size:.78rem;padding:1px 9px}
+  .item .qty{width:100%;gap:3px;justify-content:space-between}
+  .item .qty button{width:28px;height:28px;font-size:1rem;flex:none}
+  .item .qty span{min-width:0;flex:1;padding:2px 3px;font-size:.7rem;white-space:nowrap}
+  .ribbon{width:78px;height:78px}
+  .ribbon b{top:16px;left:-28px;width:108px;font-size:.66rem;padding:1px 0}
+  .item.hl::after{font-size:.6rem;padding:1px 7px;top:5px;right:5px}
+}
