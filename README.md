@@ -86,3 +86,11 @@ The shop is bilingual. Customers switch with the **தமிழ் | English** p
 * The WhatsApp order message, the Google-Sheet rows and the weekly-stock matching intentionally stay in **Tamil**, whatever language the customer used. The pre-filled town is also sent to the sheet in Tamil.
 * The header and footer pictures have their own English versions: `src/assets/banner-hd-en.webp` and `src/assets/footer-en.png` (Tamil ones: `banner-hd.webp`, `footer.png`). If you change a picture, change both language versions.
 * The `#admin` analytics page is for the owner and is not translated.
+
+## Delivery planner (admin) - `/#delivery`
+For planning deliveries: enter an order (customer name, mobile, address, street/zone, items with a live total, and a Yes / No "delivery charge applicable?" radio), then print the day's list grouped by zone.
+- **Zones:** edit `src/zones.js` (Zone 1 / 2 / 3 and their streets). A street that is not on the list can be entered as "Other (not in list)"; it is kept under **Unassigned** so nothing is lost.
+- **Items & prices** come straight from the website (`PRODUCTS` in `src/App.jsx`), so a price change there changes the planner too. The charge radio is pre-selected with the website rule (`DELIVERY_CHARGE` below `FREE_DELIVERY_FROM`) but you can always change it.
+- **Storage:** a new `Delivery Plan` sheet (created automatically) through the same Apps Script. It uses the same `ANALYTICS_ADMIN_KEY` as the analytics page and never touches `Orders` / `Products`. Paste the updated `order-capture/google-apps-script.gs` and create a new deployment version.
+- **Word export:** "Download Word (.docx)" gives a landscape A4 document: a summary page, then one page per zone (sorted by street) with a tick box per order. Needs `npm install` once (adds the `docx` package; it is only loaded when you press the button).
+- Orders are saved per delivery date (default: next Sunday). Pick another date to see / print it.
