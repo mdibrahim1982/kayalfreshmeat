@@ -672,9 +672,11 @@ const next = async () => {
     const el = document.getElementById("p-" + id);
     if (!el) return;
     setMenuSel(id);
+    // Use the sticky menu's own height + its sticky offset. (Its current bottom is wrong while the page is still
+    // at the top: the menu has not stuck yet, so the card used to stop far down and its + / - buttons were off screen.)
     const bar = document.querySelector(".pmenu");
-    const barBottom = bar ? bar.getBoundingClientRect().bottom : 0;
-    const top = el.getBoundingClientRect().top + window.scrollY - barBottom - 10;
+    const stuckAt = bar ? (parseFloat(getComputedStyle(bar).top) || 0) + bar.offsetHeight : 0;
+    const top = el.getBoundingClientRect().top + window.scrollY - stuckAt - 10;
     window.scrollTo({ top: Math.max(0, top), behavior: "smooth" });
     clearTimeout(flashTimer.current);
     setFlashId(id);

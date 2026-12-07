@@ -412,12 +412,12 @@ h2{font-size:1.15rem;font-weight:600}
 @keyframes hlpulse{0%,100%{box-shadow:0 0 0 0 rgba(255,214,10,.0),0 8px 20px rgba(20,83,45,.18)}50%{box-shadow:0 0 0 10px rgba(255,214,10,.55),0 14px 30px rgba(20,83,45,.35)}}
 
 /* Checkout cart rows: keep the + / - controls and the delete button inside the popup on small phones */
-.ci-act{flex-wrap:wrap;row-gap:6px}
-.ci-act .qty{gap:6px}
-.ci-act .qty button{width:32px;height:32px}
-.ci-act .qty span{min-width:66px;padding:3px 6px;font-size:.8rem}
-.ci-act .del{padding:5px 10px;font-size:.75rem}
-@media (max-width:380px){.ci-pic{width:52px;height:52px}.ci-row{gap:8px}.ci-act .qty span{min-width:58px}}
+.ci-act{flex-wrap:nowrap;gap:6px}
+.ci-act .qty{gap:5px;flex:1 1 auto;min-width:0}
+.ci-act .qty button{width:30px;height:30px;flex:none}
+.ci-act .qty span{min-width:0;flex:1;padding:3px 4px;font-size:.78rem;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.ci-act .del{flex:none;padding:5px 9px;font-size:.72rem;white-space:nowrap}
+@media (max-width:380px){.ci-pic{width:52px;height:52px}.ci-row{gap:8px}}
 
 /* Call button in the notice: solid white pill so it shows on the red background */
 .banner .cta .btn:not(.wa){background:#fff;color:var(--red);border:2px solid var(--yellow);box-shadow:0 2px 0 rgba(0,0,0,.25)}

@@ -26,3 +26,13 @@ export const zoneOfStreet = street => {
   const z = ZONES.find(zn => zn.streets.includes(street));
   return z ? z.id : UNASSIGNED;
 };
+
+// Position of a street inside its zone's list (Sivankovil street = 0, Kaatuthaika street = 1, ...).
+// Streets that are not in any list ("Other") get a big number so they are listed last.
+export const streetRank = street => {
+  for (const z of ZONES) { const i = z.streets.indexOf(street); if (i >= 0) return i; }
+  return 1e9;
+};
+
+// Flat list for the street autocomplete, in the same order as the zone lists above
+export const STREET_OPTIONS = ZONES.flatMap(z => z.streets.map(street => ({ street, zone: z.id })));

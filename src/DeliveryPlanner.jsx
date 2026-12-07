@@ -2,9 +2,16 @@ import { useState, useEffect, useCallback, useMemo } from "react";
 import { adminCall } from "./analytics.js";
 import { getAdminKey, setAdminKey } from "./adminSession.js";
 import { LINES, fmtQty, DELIVERY_CHARGE, FREE_DELIVERY_FROM } from "./App.jsx"; // same products and prices as the website
-import { ZONES, OTHER_STREET, UNASSIGNED, zoneOfStreet } from "./zones.js";
-import { buildItems, sumItems, incQty, decQty, chargeSuggested, validateEntry, groupByZone, nextSundayISO, longDate } from "./deliveryLogic.js";
+import { ZONES, STREET_OPTIONS, OTHER_STREET, UNASSIGNED, zoneOfStreet } from "./zones.js";
+import { PRODUCT_EN } from "./i18n.jsx";
+import Combo from "./Combo.jsx";
+import { buildItems, sumItems, incQty, decQty, chargeSuggested, validateEntry, groupByZone, nextSundayISO, longDate, filterOptions, norm } from "./deliveryLogic.js";
 import "./delivery.css";
+
+const lineHint = l => (l.kind === "kg" ? `₹${l.price}/kg${l.q250 ? ` · 250 gm ₹${l.q250}` : ""}${l.min ? ` · min ${l.min} kg` : ""}` : `₹${l.price} each`);
+// English name of a product line, so items can be found by typing in English or Tamil
+const englishName = l => { const en = PRODUCT_EN[l.pid]; if (!en) return ""; const v = en.variants && en.variants[l.id]; return v ? `${en.name} – ${v}` : en.name; };
+const ITEM_BASE = LINES.map(l => ({ key: l.id, line: l, label: l.name, en: englishName(l) }));
 
 const rupee = n => `₹${Number(n || 0).toLocaleString("en-IN")}`;
 const EMPTY = { name: "", mobile: "", address: "", street: "", streetOther: "" };
@@ -35,6 +42,8 @@ export default function DeliveryPlanner() {
   const [errs, setErrs] = useState({});
   const [saving, setSaving] = useState(false);
   const [exporting, setExporting] = useState(false);
+  const [sq, setSq] = useState(""); // text typed in the street autocomplete
+  const [iq, setIq] = useState(""); // text typed in the item autocomplete
 
   const items = useMemo(() => buildItems(LINES, qty, fmtQty), [qty]);
   const subtotal = sumItems(items);
@@ -45,6 +54,35 @@ export default function DeliveryPlanner() {
   const groups = useMemo(() => groupByZone(entries), [entries]);
   const clearErr = k => { if (errs[k]) setErrs({ ...errs, [k]: undefined }); }; // a message disappears as soon as the field is corrected
   const up = k => e => { setF({ ...f, [k]: e.target.value }); clearErr(k); };
+
+  // ---- Street autocomplete: type a street or a zone ("zone 2"); the zone is shown beside every street
+  const streetOptions = useMemo(() => {
+    const q = sq.trim();
+    const all = STREET_OPTIONS.map(o => ({ key: o.street, label: o.street, badge: o.zone, group: q ? undefined : o.zone, street: o.street, zone: o.zone }));
+    const list = q ? filterOptions(all, q, o => [o.street, o.zone]) : all;
+    if (q && !STREET_OPTIONS.some(o => norm(o.street) === norm(q))) list.push({ key: "__other", label: `Use “${q}” (not in the list)`, badge: UNASSIGNED, other: true });
+    return list;
+  }, [sq]);
+  const typeStreet = v => {
+    setSq(v); clearErr("street");
+    const hit = STREET_OPTIONS.find(o => norm(o.street) === norm(v));
+    if (hit) setF({ ...f, street: hit.street, streetOther: "" });          // typed it in full -> selected
+    else if (f.street) setF({ ...f, street: "", streetOther: "" });        // text changed -> selection cleared
+  };
+  const pickStreet = o => {
+    clearErr("street");
+    if (o.other) setF({ ...f, street: OTHER_STREET, streetOther: sq.trim() });
+    else { setF({ ...f, street: o.street, streetOther: "" }); setSq(o.street); }
+  };
+
+  // ---- Item autocomplete: type Tamil or English; picking adds the item (picking it again adds one more step)
+  const setLineQty = (l, v) => setQty(prev => { const n = { ...prev }; if (v > 0) n[l.id] = v; else delete n[l.id]; return n; });
+  const itemOptions = useMemo(() => {
+    const base = ITEM_BASE.map(o => ({ key: o.key, line: o.line, label: o.label, en: o.en, sub: [o.en, lineHint(o.line)].filter(Boolean).join(" · "), badge: qty[o.key] > 0 ? `✓ ${fmtQty(o.line, qty[o.key])}` : undefined }));
+    return iq.trim() ? filterOptions(base, iq, o => [o.label, o.en]) : base;
+  }, [iq, qty]);
+  const pickItem = o => { setLineQty(o.line, incQty(o.line, qty[o.line.id] || 0)); setIq(""); clearErr("items"); };
+  const addedLines = Object.keys(qty).filter(id => qty[id] > 0).map(id => LINES.find(l => l.id === id)).filter(Boolean);
 
   const fail = r => {
     const code = r && r.error;
@@ -66,7 +104,7 @@ export default function DeliveryPlanner() {
 
   const submitKey = e => { e.preventDefault(); const k = input.trim(); if (k) { setInput(""); setKey(k); } };
 
-  const resetForm = () => { setF(EMPTY); setQty({}); setTouched(false); setEditId(""); setErrs({}); };
+  const resetForm = () => { setF(EMPTY); setQty({}); setTouched(false); setEditId(""); setErrs({}); setSq(""); setIq(""); };
 
   const street = f.street === OTHER_STREET && f.streetOther.trim() ? `Other – ${f.streetOther.trim()}` : f.street;
   async function save() {
@@ -88,7 +126,9 @@ export default function DeliveryPlanner() {
 
   function edit(en) {
     const known = ZONES.some(z => z.streets.includes(en.street));
-    setF({ name: en.name, mobile: en.mobile, address: en.address, street: known ? en.street : OTHER_STREET, streetOther: known ? "" : en.street.replace(/^Other – /, "").replace(OTHER_STREET, "") });
+    const other = known ? "" : en.street.replace(/^Other – /, "").replace(OTHER_STREET, "");
+    setF({ name: en.name, mobile: en.mobile, address: en.address, street: known ? en.street : OTHER_STREET, streetOther: other });
+    setSq(known ? en.street : other); setIq("");
     const q = {}; en.items.forEach(i => { q[i.id] = i.quantity; });
     setQty(q); setCharge(en.deliveryCharge > 0 ? "yes" : "no"); setTouched(true); setEditId(en.id); setErrs({}); setNotice("");
     window.scrollTo({ top: 0, behavior: "smooth" });
@@ -116,8 +156,6 @@ export default function DeliveryPlanner() {
     } catch (e) { setError("Could not create the Word document."); }
     setExporting(false);
   }
-
-  const lineHint = l => (l.kind === "kg" ? `₹${l.price}/kg${l.q250 ? ` · 250 gm ₹${l.q250}` : ""}${l.min ? ` · min ${l.min} kg` : ""}` : `₹${l.price} each`);
 
   return (
     <div className="dp">
@@ -166,28 +204,26 @@ export default function DeliveryPlanner() {
             {errs.address && <div className="dp-err">{errs.address}</div>}
 
             <label htmlFor="dp-street">Street (zone) *</label>
-            <select id="dp-street" value={f.street} onChange={e => { setF({ ...f, street: e.target.value }); clearErr("street"); }}>
-              <option value="">Select street…</option>
-              {ZONES.map(z => (
-                <optgroup key={z.id} label={z.id}>{z.streets.map(s => <option key={s} value={s}>{s}</option>)}</optgroup>
-              ))}
-              <optgroup label="Not in the list"><option value={OTHER_STREET}>{OTHER_STREET}</option></optgroup>
-            </select>
-            {f.street && <small className="dp-zone">Zone: <b>{f.street === OTHER_STREET ? UNASSIGNED : zoneOfStreet(f.street)}</b></small>}
-            {f.street === OTHER_STREET && <input value={f.streetOther} onChange={up("streetOther")} placeholder="Street / area name (optional)" aria-label="Street or area name" />}
+            <Combo id="dp-street" value={sq} onChange={typeStreet} options={streetOptions} onPick={pickStreet} placeholder="Type a street or zone, e.g. siva, thaika, zone 2" invalid={!!errs.street} emptyText="No street found" />
+            {f.street && <small className="dp-zone">Zone: <b>{f.street === OTHER_STREET ? UNASSIGNED : zoneOfStreet(f.street)}</b>{f.street === OTHER_STREET ? " (street not in the list)" : ""}</small>}
             {errs.street && <div className="dp-err">{errs.street}</div>}
 
-            <label>Items *</label>
+            <label htmlFor="dp-itemq">Items * <small className="dp-hint">type a name (Tamil or English) and press Enter / tap to add</small></label>
+            <Combo id="dp-itemq" value={iq} onChange={setIq} options={itemOptions} onPick={pickItem} placeholder="Type an item, e.g. brain, மூளை, beef" invalid={!!errs.items} emptyText="No item found" />
             <div className="dp-items">
-              {LINES.map(l => {
+              {!addedLines.length && <div className="dp-none">No items added yet.</div>}
+              {addedLines.map(l => {
                 const q = qty[l.id] || 0;
                 return (
-                  <div className={"dp-item" + (q ? " on" : "")} key={l.id}>
+                  <div className="dp-item on" key={l.id}>
                     <div className="dp-iname"><b>{l.name}</b><small>{lineHint(l)}</small></div>
-                    <div className="dp-qty">
-                      <button type="button" aria-label={`Decrease ${l.name}`} onClick={() => { setQty({ ...qty, [l.id]: decQty(l, q) }); clearErr("items"); }}>−</button>
-                      <span>{q ? fmtQty(l, q) : "0"}</span>
-                      <button type="button" aria-label={`Increase ${l.name}`} onClick={() => { setQty({ ...qty, [l.id]: incQty(l, q) }); clearErr("items"); }}>+</button>
+                    <div className="dp-ctl">
+                      <div className="dp-qty">
+                        <button type="button" aria-label={`Decrease ${l.name}`} onClick={() => setLineQty(l, decQty(l, q))}>−</button>
+                        <span>{fmtQty(l, q)}</span>
+                        <button type="button" aria-label={`Increase ${l.name}`} onClick={() => setLineQty(l, incQty(l, q))}>+</button>
+                      </div>
+                      <button type="button" className="dp-rm" aria-label={`Remove ${l.name}`} onClick={() => setLineQty(l, 0)}>✕</button>
                     </div>
                   </div>
                 );
