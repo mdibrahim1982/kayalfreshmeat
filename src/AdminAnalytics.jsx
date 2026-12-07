@@ -1,6 +1,7 @@
 import { useState, useEffect, useCallback } from "react";
 import { fetchStats, adminCall } from "./analytics.js";
 import { toCsv, PLATFORMS, buildTaggedLink } from "./analyticsUtils.js";
+import { getAdminKey, setAdminKey } from "./adminSession.js";
 import "./admin.css";
 
 const RESET_TODAY = "RESET TODAY";
@@ -24,7 +25,8 @@ function download(name, text) {
 
 export default function AdminAnalytics() {
   // The admin key lives in memory only: it is never put in the URL, storage or the bundle.
-  const [key, setKey] = useState("");
+  const [key, setKeyState] = useState(getAdminKey());
+  const setKey = k => { setAdminKey(k); setKeyState(k); }; // shared in memory with the delivery planner
   const [input, setInput] = useState("");
   const [data, setData] = useState(null);
   const [loading, setLoading] = useState(false);
@@ -106,7 +108,7 @@ export default function AdminAnalytics() {
     <div className="adm">
       <div className="adm-head">
         <h1>📊 Visitor Activity Monitor</h1>
-        <a href="#" className="adm-link">← Shop</a>
+        <span style={{ display: "flex", gap: 14 }}><a href="#delivery" className="adm-link">🚚 Delivery planner</a><a href="#" className="adm-link">← Shop</a></span>
       </div>
 
       {!key && (

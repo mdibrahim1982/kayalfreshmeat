@@ -16,7 +16,7 @@ const photoFor = id => Object.entries(photos).find(([p]) => p.split("/").pop().s
 // Optional: Google Apps Script URL that silently saves every order (see README)
 const ORDER_ENDPOINT = import.meta.env.VITE_ORDER_ENDPOINT;
 // Delivery charge: a flat ₹20 is added when the order value is below ₹500
-const DELIVERY_CHARGE = 20, FREE_DELIVERY_FROM = 500;
+export const DELIVERY_CHARGE = 20, FREE_DELIVERY_FROM = 500;
 
 // Ordering window: the shop is closed from Saturday 9 pm till Sunday 11.59 am (Indian Standard Time)
 const isDeliveryClosed = (d = new Date()) => {
@@ -40,7 +40,7 @@ const FIELD_ORDER = ["name", "mobile", "address", "area", "landmark"];
 // Google Maps turn-by-turn navigation link for the delivery person, built from the shared GPS coordinates
 const navUrl = (lat, lng) => `https://www.google.com/maps/dir/?api=1&destination=${lat},${lng}&travelmode=driving`;
 
-const PRODUCTS = [
+export const PRODUCTS = [
   { id: "beef", name: "பீஃப்", kind: "kg", price: 450, q250: 115 },
   { id: "thanikari", name: "தனி கறி", kind: "kg", price: 500 },
   { id: "kottu", name: "கொத்துக்கறி", kind: "kg", price: 500 },
@@ -58,13 +58,13 @@ const PRODUCTS = [
     { id: "tail-l", label: "பெரியது", price: 300 } ] },
 ];
 
-const LINES = PRODUCTS.flatMap(p => p.variants
+export const LINES = PRODUCTS.flatMap(p => p.variants
   ? p.variants.map(v => ({ id: v.id, pid: p.id, name: v.label ? `${p.name} – ${v.label}` : p.name, price: v.price, kind: "unit", unit: v.unit || "பீஸ்" }))
   : [{ id: p.id, pid: p.id, name: p.name, price: p.price, kind: p.kind, unit: p.unit || "கிலோ", q250: p.q250, min: p.min, step: p.step }]);
 
 // fmtQty(line, q)    -> Tamil text, used in the WhatsApp message and the sheet (what the shop owner reads)
 // fmtQty(line, q, t) -> text in the customer's language, used on screen
-const fmtQty = (l, q, t) => {
+export const fmtQty = (l, q, t) => {
   const kgW = t ? t("unitKg") : "கிலோ", gW = t ? t("unitG") : "கிராம்";
   if (l.kind !== "kg") return `${q} ${t && l.unit === "பீஸ்" ? t(q === 1 ? "unitPc" : "unitPcs") : l.unit}`;
   const g = Math.round(q * 1000), kg = Math.floor(g / 1000), rem = g % 1000;
