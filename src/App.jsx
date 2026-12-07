@@ -9,6 +9,7 @@ import QRCode from "qrcode";
 import qrImg from "./assets/gpay-qr.png";
 import gpayIcon from "./assets/gpay-icon.png";
 
+
 // Real photos: drop files named <id>.jpg / .png / .webp into src/assets/products/
 const photos = import.meta.glob("./assets/products/*.{jpg,jpeg,png,webp}", { eager: true, import: "default" });
 const photoFor = id => Object.entries(photos).find(([p]) => p.split("/").pop().split(".")[0] === id)?.[1];
