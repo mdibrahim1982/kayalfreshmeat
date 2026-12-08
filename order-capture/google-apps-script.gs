@@ -38,8 +38,8 @@ function json_(o) { return ContentService.createTextOutput(JSON.stringify(o)).se
 function norm_(s) { return String(s === null || s === undefined ? "" : s).replace(/\s+/g, " ").trim().toLowerCase(); }
 
 // ---------- Orders ----------
-function ordersColumns_(sh) {
-  if (sh.getLastRow() === 0) { sh.appendRow(ORDER_FIELDS.map(function (f) { return f[1]; })); }
+function ordersColumns_(sh, readOnly) {
+  if (sh.getLastRow() === 0 && !readOnly) { sh.appendRow(ORDER_FIELDS.map(function (f) { return f[1]; })); }
   // Header cells are compared trimmed, with odd spaces (e.g. non-breaking) turned into normal ones
   var headers = sh.getRange(1, 1, 1, Math.max(sh.getLastColumn(), 1)).getValues()[0].map(function (h) {
     return String(h).replace(/[\s\u00a0]+/g, " ").trim();
@@ -50,7 +50,7 @@ function ordersColumns_(sh) {
       if (f[2].test(headers[i])) { cols[f[0]] = i + 1; break; }
     }
     // Columns that must never be missing are added once if the sheet has no matching header
-    if (!cols[f[0]] && (f[0] === "itemDetails" || f[0] === "name" || f[0] === "time")) {
+    if (!readOnly && !cols[f[0]] && (f[0] === "itemDetails" || f[0] === "name" || f[0] === "time")) {
       var c = sh.getLastColumn() + 1;
       sh.getRange(1, c).setValue(f[1]);
       cols[f[0]] = c;
@@ -598,12 +598,224 @@ function resetAll_() {
   return { success: true };
 }
 
+// ---------- Delivery plan (manual orders entered by the shop for delivery planning) ----------
+// Sheet "Delivery Plan" (created automatically). Admin only: uses the same ANALYTICS_ADMIN_KEY and the same
+// separate lock as the analytics. It never touches the Orders / Products sheets.
+var DELIVERY_SHEET = "Delivery Plan";
+var DELIVERY_HEADERS = ["ID", "Delivery Date", "Zone", "Street", "Customer Name", "Mobile", "Address", "Items", "Items Value", "Delivery Charge", "Total", "Item Details", "Created At", "Updated At"];
+var DP = { id: 1, date: 2, zone: 3, street: 4, name: 5, mobile: 6, address: 7, items: 8, subtotal: 9, charge: 10, total: 11, details: 12, created: 13, updated: 14 };
+var DELIVERY_ZONES = ["Zone 1", "Zone 2", "Zone 3", "Unassigned"];
+var DP_FORMATS = ["@", "@", "@", "@", "@", "@", "@", "@", "0", "0", "0", "@", "@", "@"];
+
+function deliverySheet_() {
+  var ss = SpreadsheetApp.getActiveSpreadsheet();
+  var sh = ss.getSheetByName(DELIVERY_SHEET);
+  if (!sh) {
+    sh = ss.insertSheet(DELIVERY_SHEET);
+    sh.getRange(1, 1, 1, DELIVERY_HEADERS.length).setValues([DELIVERY_HEADERS]).setFontWeight("bold");
+    sh.setFrozenRows(1);
+  }
+  return sh;
+}
+
+function deliveryEntry_(r) {
+  var items = [];
+  try { items = JSON.parse(r[DP.details - 1] || "[]"); } catch (e) { items = []; }
+  return {
+    id: String(r[DP.id - 1]), deliveryDate: dayKey_(r[DP.date - 1]), zone: String(r[DP.zone - 1]), street: String(r[DP.street - 1]),
+    name: String(r[DP.name - 1]), mobile: String(r[DP.mobile - 1]), address: String(r[DP.address - 1]), items: items,
+    subtotal: Number(r[DP.subtotal - 1]) || 0, deliveryCharge: Number(r[DP.charge - 1]) || 0, total: Number(r[DP.total - 1]) || 0,
+    createdAt: String(r[DP.created - 1])
+  };
+}
+
+// Entries of one delivery date (if d.date is given) plus the list of dates that have entries
+function deliveryList_(d) {
+  var sh = deliverySheet_(), last = lastRowInCol_(sh, DP.id), entries = [], counts = {};
+  if (last >= 2) {
+    sh.getRange(2, 1, last - 1, DELIVERY_HEADERS.length).getValues().forEach(function (r) {
+      if (String(r[0]) === "") { return; }
+      var e = deliveryEntry_(r);
+      counts[e.deliveryDate] = (counts[e.deliveryDate] || 0) + 1;
+      if (!d.date || e.deliveryDate === String(d.date)) { entries.push(e); }
+    });
+  }
+  var dates = Object.keys(counts).sort().reverse().map(function (k) { return { date: k, count: counts[k] }; });
+  return { success: true, entries: entries, dates: dates };
+}
+
+function deliveryValid_(d) {
+  var e = d.entry || {};
+  var name = clean_(e.name, 80), street = clean_(e.street, 80), address = clean_(e.address, 300);
+  var mobile = String(e.mobile || "").replace(/\s/g, "");
+  if (!name) { return { error: "Customer name is required." }; }
+  if (!/^[6-9]\d{9}$/.test(mobile)) { return { error: "Mobile must be a valid 10-digit number." }; }
+  if (!address) { return { error: "Address is required." }; }
+  if (!street) { return { error: "Street is required." }; }
+  if (DELIVERY_ZONES.indexOf(e.zone) < 0) { return { error: "Zone is not valid." }; }
+  var date = String(e.deliveryDate || "");
+  var t = /^\d{4}-\d{2}-\d{2}$/.test(date) ? new Date(date + "T00:00:00Z") : null;
+  if (!t || isNaN(t.getTime()) || t.toISOString().substring(0, 10) !== date) { return { error: "Delivery date is not valid." }; }
+  if (!Array.isArray(e.items) || e.items.length < 1 || e.items.length > 40) { return { error: "Add at least one item." }; }
+  var items = [], subtotal = 0, bad = false;
+  e.items.forEach(function (it) {
+    var q = Number(it.quantity), a = Number(it.amount), nm = clean_(it.name, 80);
+    if (!nm || !(q > 0 && q <= 1000) || !(a >= 0 && a <= 100000) || a !== Math.round(a)) { bad = true; return; }
+    items.push({ id: clean_(it.id, 40), name: nm, quantity: q, qtyText: clean_(it.qtyText, 40), amount: a });
+    subtotal += a;
+  });
+  if (bad) { return { error: "An item is not valid." }; }
+  var charge = Number(e.deliveryCharge) || 0;
+  if (!(charge >= 0 && charge <= 500) || charge !== Math.round(charge)) { return { error: "Delivery charge is not valid." }; }
+  return { ok: { id: String(e.id || ""), date: date, zone: e.zone, street: street, name: name, mobile: mobile, address: address, items: items, subtotal: subtotal, charge: charge, total: subtotal + charge } };
+}
+
+// Adds a new entry, or replaces the entry with the same ID
+function deliverySave_(d) {
+  var v = deliveryValid_(d);
+  if (v.error) { return { success: false, error: v.error }; }
+  var x = v.ok, sh = deliverySheet_(), last = lastRowInCol_(sh, DP.id);
+  var row = x.id ? findRow_(sh, DP.id, last, x.id) : 0;
+  var now = Utilities.formatDate(new Date(), ANALYTICS_TZ, "yyyy-MM-dd HH:mm:ss");
+  var created = row ? String(sh.getRange(row, DP.created).getValue()) : now;
+  var id = row ? x.id : "D" + Utilities.formatDate(new Date(), ANALYTICS_TZ, "yyMMddHHmmss") + Math.floor(Math.random() * 900 + 100);
+  var itemsText = x.items.map(function (i) { return i.name + ": " + i.qtyText + " - Rs." + i.amount; }).join("\n");
+  var values = [id, x.date, x.zone, x.street, x.name, x.mobile, x.address, itemsText, x.subtotal, x.charge, x.total, JSON.stringify(x.items), created, now];
+  var target = row || Math.max(last, 1) + 1;
+  ensureRows_(sh, target);
+  var rng = sh.getRange(target, 1, 1, DELIVERY_HEADERS.length);
+  rng.setNumberFormats([DP_FORMATS]);
+  rng.setValues([values]);
+  return { success: true, entry: deliveryEntry_(values) };
+}
+
+function deliveryDelete_(d) {
+  var sh = deliverySheet_(), last = lastRowInCol_(sh, DP.id);
+  var row = findRow_(sh, DP.id, last, String(d.id || ""));
+  if (!row) { return { success: false, error: "not_found" }; }
+  sh.deleteRow(row);
+  return { success: true };
+}
+
+// ---------- Delivery planner: website orders from the "Orders" sheet (read-only) ----------
+// The planner reads the Orders sheet; it never writes to it. Street assignments made by hand in the planner are kept in
+// their own small sheet, "Delivery Street Map" (Order No | Street | Zone | Updated At).
+var STREET_MAP_SHEET = "Delivery Street Map";
+var TA_MONTHS = ["ஜனவரி", "பிப்ரவரி", "மார்ச்", "ஏப்ரல்", "மே", "ஜூன்", "ஜூலை", "ஆகஸ்ட்", "செப்டம்பர்", "அக்டோபர்", "நவம்பர்", "டிசம்பர்"];
+var EN_MONTHS = ["jan", "feb", "mar", "apr", "may", "jun", "jul", "aug", "sep", "oct", "nov", "dec"];
+
+function isoDay_(y, m, d) {
+  var t = new Date(Date.UTC(y, m - 1, d));
+  if (isNaN(t.getTime()) || t.getUTCFullYear() !== y || t.getUTCMonth() !== m - 1 || t.getUTCDate() !== d) { return ""; }
+  return y + "-" + ("0" + m).slice(-2) + "-" + ("0" + d).slice(-2);
+}
+
+// The "Delivery" column holds the date as text, e.g. "ஞாயிற்றுக்கிழமை, 13 டிசம்பர் 2026" or "Sunday, 13 December 2026" -> "2026-12-13".
+// If it cannot be read, the delivery Sunday is the first Sunday after the day the order was created.
+function orderDeliveryDate_(deliveryText, created) {
+  if (deliveryText instanceof Date) { return dayKey_(deliveryText); }
+  var s = String(deliveryText === null || deliveryText === undefined ? "" : deliveryText).toLowerCase();
+  var m = /(\d{4})-(\d{2})-(\d{2})/.exec(s);
+  if (m) { var iso = isoDay_(Number(m[1]), Number(m[2]), Number(m[3])); if (iso) { return iso; } }
+  var nums = s.match(/\d+/g) || [], day = 0, year = 0, month = 0, i, j;
+  nums.forEach(function (n) { if (n.length === 4 && !year) { year = Number(n); } else if (n.length <= 2 && !day) { day = Number(n); } });
+  for (i = 0; i < 12 && !month; i++) {
+    if (s.indexOf(TA_MONTHS[i]) !== -1) { month = i + 1; }
+    else if (new RegExp("(^|[^a-z])" + EN_MONTHS[i]).test(s)) { month = i + 1; }
+  }
+  if (day && month && year) { var d1 = isoDay_(year, month, day); if (d1) { return d1; } }
+  var c = created instanceof Date ? dayKey_(created) : String(created || "").trim();
+  var cm = /^(\d{4})-(\d{2})-(\d{2})/.exec(c);
+  if (!cm && c) { var t = Date.parse(c); if (!isNaN(t)) { cm = /^(\d{4})-(\d{2})-(\d{2})/.exec(Utilities.formatDate(new Date(t), ANALYTICS_TZ, "yyyy-MM-dd")); } }
+  if (!cm) { return ""; }
+  var base = new Date(Date.UTC(Number(cm[1]), Number(cm[2]) - 1, Number(cm[3])));
+  var add = (7 - base.getUTCDay()) % 7 || 7;
+  base = new Date(base.getTime() + add * 86400000);
+  return isoDay_(base.getUTCFullYear(), base.getUTCMonth() + 1, base.getUTCDate());
+}
+
+function paymentOf_(status) {
+  var s = String(status || "");
+  if (/கேஷ்|cash|cod/i.test(s)) { return "COD"; }
+  if (/செலுத்தப்பட்டது|paid/i.test(s)) { return "Paid"; }
+  return "";
+}
+
+function streetMapSheet_(create) {
+  var ss = SpreadsheetApp.getActiveSpreadsheet();
+  var sh = ss.getSheetByName(STREET_MAP_SHEET);
+  if (!sh && create) {
+    sh = ss.insertSheet(STREET_MAP_SHEET);
+    sh.getRange(1, 1, 1, 4).setValues([["Order No", "Street", "Zone", "Updated At"]]).setFontWeight("bold");
+    sh.setFrozenRows(1);
+  }
+  return sh;
+}
+function streetOverrides_() {
+  var sh = streetMapSheet_(false), out = {};
+  if (!sh || sh.getLastRow() < 2) { return out; }
+  sh.getRange(2, 1, sh.getLastRow() - 1, 3).getValues().forEach(function (r) {
+    if (String(r[0]) !== "") { out[String(r[0])] = { street: String(r[1]), zone: String(r[2]) }; }
+  });
+  return out;
+}
+
+// Confirmed website orders (not "pending") for one delivery date, plus every delivery date that has orders
+function deliveryOrders_(d) {
+  var want = String(d.date || "");
+  var out = { success: true, orders: [], dates: [], overrides: streetOverrides_() };
+  var sh = SpreadsheetApp.getActiveSpreadsheet().getSheetByName(ORDERS_SHEET);
+  if (!sh || sh.getLastRow() < 2) { return out; }
+  var cols = ordersColumns_(sh, true), counts = {};
+  var rows = sh.getRange(2, 1, sh.getLastRow() - 1, sh.getLastColumn()).getValues();
+  function cell(r, k, max) { return cols[k] ? clean_(r[cols[k] - 1], max || 600) : ""; }
+  rows.forEach(function (r) {
+    var id = cols.orderId ? String(r[cols.orderId - 1]).trim() : "";
+    if (!id) { return; }
+    if (cols.status && isPending_(r[cols.status - 1])) { return; }
+    var day = orderDeliveryDate_(cols.delivery ? r[cols.delivery - 1] : "", cols.time ? r[cols.time - 1] : "");
+    if (day) { counts[day] = (counts[day] || 0) + 1; }
+    if (!want || day !== want) { return; }
+    var items = cols.items ? String(r[cols.items - 1]).replace(/\r/g, "").split("\n").map(function (l) { return clean_(l, 200); }).filter(String) : [];
+    out.orders.push({
+      orderId: clean_(id, 60), status: cell(r, "status", 60), payment: paymentOf_(cols.status ? r[cols.status - 1] : ""),
+      createdAt: cols.time ? (r[cols.time - 1] instanceof Date ? Utilities.formatDate(r[cols.time - 1], ANALYTICS_TZ, "yyyy-MM-dd HH:mm:ss") : clean_(r[cols.time - 1], 40)) : "",
+      name: cell(r, "name", 80), mobile: cell(r, "mobile", 20), alt: cell(r, "alt", 20), address: cell(r, "address", 400),
+      area: cell(r, "area", 80), landmark: cell(r, "landmark", 600), notes: cell(r, "notes", 400),
+      items: items, total: Number(String(cols.total ? r[cols.total - 1] : 0).replace(/[^\d.]/g, "")) || 0, deliveryDate: day
+    });
+  });
+  out.dates = Object.keys(counts).sort().reverse().map(function (k) { return { date: k, count: counts[k] }; });
+  return out;
+}
+
+// Saves (or clears, when street is empty) a hand-made street assignment for one website order
+function deliveryAssign_(d) {
+  var id = clean_(d.orderId, 60), street = clean_(d.street, 80), zone = String(d.zone || "");
+  if (!id) { return { success: false, error: "Order number is required." }; }
+  if (street && DELIVERY_ZONES.indexOf(zone) < 0) { return { success: false, error: "Zone is not valid." }; }
+  var sh = streetMapSheet_(true), last = lastRowInCol_(sh, 1), row = findRow_(sh, 1, last, id);
+  if (!street) { if (row) { sh.deleteRow(row); } return { success: true }; }
+  var now = Utilities.formatDate(new Date(), ANALYTICS_TZ, "yyyy-MM-dd HH:mm:ss");
+  var target = row || Math.max(last, 1) + 1;
+  ensureRows_(sh, target);
+  var rng = sh.getRange(target, 1, 1, 4);
+  rng.setNumberFormats([["@", "@", "@", "@"]]);
+  rng.setValues([[id, street, zone, now]]);
+  return { success: true };
+}
+
 function analyticsAdmin_(d) {
   var denied = analyticsAuth_(d);
   if (denied) { return denied; }
   switch (d.type) {
     case "analytics-stats": return analyticsStats_();
     case "analytics-export": return analyticsExport_(d);
+    case "delivery-list": return deliveryList_(d);
+    case "delivery-save": return deliverySave_(d);
+    case "delivery-delete": return deliveryDelete_(d);
+    case "delivery-orders": return deliveryOrders_(d);
+    case "delivery-assign": return deliveryAssign_(d);
     case "analytics-reset-today":
       if (d.confirm !== RESET_TODAY_PHRASE) { return { success: false, error: "confirmation_required" }; }
       return resetToday_();
@@ -621,7 +833,7 @@ function analyticsRoute_(e) {
   try { d = JSON.parse(e.postData.contents); } catch (err) { return null; }
   if (!d || typeof d.type !== "string") { return null; }
   var isTrack = d.type === "pageview";
-  if (!isTrack && d.type.indexOf("analytics-") !== 0) { return null; }
+  if (!isTrack && d.type.indexOf("analytics-") !== 0 && d.type.indexOf("delivery-") !== 0) { return null; }
   var lock = LockService.getDocumentLock();
   try {
     lock.waitLock(20000);
