@@ -29,7 +29,8 @@ var ORDER_FIELDS = [
   ["notes", "Notes", /note/i],
   ["items", "Items", /^items$/i],
   ["total", "Total", /^total/i],
-  ["itemDetails", "Item Details", /item\s*details/i]
+  ["itemDetails", "Item Details", /item\s*details/i],
+  ["homePickup", "Home Pickup", /home\s*pick/i] // "Yes" when the customer collects the order from home (no delivery charge)
 ];
 
 function isPending_(status) { return /நிலுவை|pending/i.test(String(status || "")); }
@@ -50,7 +51,7 @@ function ordersColumns_(sh, readOnly) {
       if (f[2].test(headers[i])) { cols[f[0]] = i + 1; break; }
     }
     // Columns that must never be missing are added once if the sheet has no matching header
-    if (!readOnly && !cols[f[0]] && (f[0] === "itemDetails" || f[0] === "name" || f[0] === "time")) {
+    if (!readOnly && !cols[f[0]] && (f[0] === "itemDetails" || f[0] === "name" || f[0] === "time" || f[0] === "homePickup")) {
       var c = sh.getLastColumn() + 1;
       sh.getRange(1, c).setValue(f[1]);
       cols[f[0]] = c;
@@ -604,7 +605,8 @@ function resetAll_() {
 var DELIVERY_SHEET = "Delivery Plan";
 var DELIVERY_HEADERS = ["ID", "Delivery Date", "Zone", "Street", "Customer Name", "Mobile", "Address", "Items", "Items Value", "Delivery Charge", "Total", "Item Details", "Created At", "Updated At"];
 var DP = { id: 1, date: 2, zone: 3, street: 4, name: 5, mobile: 6, address: 7, items: 8, subtotal: 9, charge: 10, total: 11, details: 12, created: 13, updated: 14 };
-var DELIVERY_ZONES = ["Zone 1", "Zone 2", "Zone 3", "Unassigned"];
+var DELIVERY_ZONES = ["Zone 1", "Zone 2", "Zone 3", "Home Pickup", "Unassigned"];
+var HOME_PICKUP = "Home Pickup";
 var DP_FORMATS = ["@", "@", "@", "@", "@", "@", "@", "@", "0", "0", "0", "@", "@", "@"];
 
 function deliverySheet_() {
@@ -651,7 +653,7 @@ function deliveryValid_(d) {
   if (!name) { return { error: "Customer name is required." }; }
   if (!/^[6-9]\d{9}$/.test(mobile)) { return { error: "Mobile must be a valid 10-digit number." }; }
   if (!address) { return { error: "Address is required." }; }
-  if (!street) { return { error: "Street is required." }; }
+  if (!street && e.zone !== HOME_PICKUP) { return { error: "Street is required." }; } // not needed for a home pickup
   if (DELIVERY_ZONES.indexOf(e.zone) < 0) { return { error: "Zone is not valid." }; }
   var date = String(e.deliveryDate || "");
   var t = /^\d{4}-\d{2}-\d{2}$/.test(date) ? new Date(date + "T00:00:00Z") : null;
@@ -763,7 +765,7 @@ function streetOverrides_() {
 // Confirmed website orders (not "pending") for one delivery date, plus every delivery date that has orders
 function deliveryOrders_(d) {
   var want = String(d.date || "");
-  var out = { success: true, orders: [], dates: [], overrides: streetOverrides_() };
+  var out = { success: true, orders: [], dates: [], overrides: streetOverrides_(), edits: orderEdits_() };
   var sh = SpreadsheetApp.getActiveSpreadsheet().getSheetByName(ORDERS_SHEET);
   if (!sh || sh.getLastRow() < 2) { return out; }
   var cols = ordersColumns_(sh, true), counts = {};
@@ -777,12 +779,16 @@ function deliveryOrders_(d) {
     if (day) { counts[day] = (counts[day] || 0) + 1; }
     if (!want || day !== want) { return; }
     var items = cols.items ? String(r[cols.items - 1]).replace(/\r/g, "").split("\n").map(function (l) { return clean_(l, 200); }).filter(String) : [];
+    var details = [];
+    try { details = JSON.parse(cols.itemDetails ? r[cols.itemDetails - 1] || "[]" : "[]"); } catch (e) { details = []; }
+    details = (details instanceof Array ? details : []).slice(0, 40).map(function (it) { return { id: clean_(it.id, 40), name: clean_(it.name, 80), quantity: Number(it.quantity) || 0 }; });
     out.orders.push({
       orderId: clean_(id, 60), status: cell(r, "status", 60), payment: paymentOf_(cols.status ? r[cols.status - 1] : ""),
       createdAt: cols.time ? (r[cols.time - 1] instanceof Date ? Utilities.formatDate(r[cols.time - 1], ANALYTICS_TZ, "yyyy-MM-dd HH:mm:ss") : clean_(r[cols.time - 1], 40)) : "",
       name: cell(r, "name", 80), mobile: cell(r, "mobile", 20), alt: cell(r, "alt", 20), address: cell(r, "address", 400),
       area: cell(r, "area", 80), landmark: cell(r, "landmark", 600), notes: cell(r, "notes", 400),
-      items: items, total: Number(String(cols.total ? r[cols.total - 1] : 0).replace(/[^\d.]/g, "")) || 0, deliveryDate: day
+      items: items, itemDetails: details, homePickup: /^(yes|y|true)/i.test(cell(r, "homePickup", 10)),
+      total: Number(String(cols.total ? r[cols.total - 1] : 0).replace(/[^\d.]/g, "")) || 0, deliveryDate: day
     });
   });
   out.dates = Object.keys(counts).sort().reverse().map(function (k) { return { date: k, count: counts[k] }; });
@@ -805,6 +811,62 @@ function deliveryAssign_(d) {
   return { success: true };
 }
 
+// ---------- Delivery planner: edits of website orders ----------
+// Editing a website order in the planner never changes the Orders sheet (stock counts and payment records stay as they
+// were). The edited version is kept in the sheet "Delivery Order Edits" (Order No | Edited Entry (JSON) | Updated At)
+// and is shown in the planner instead of the original. Delete the row (or press "Original" in the planner) to undo.
+var EDITS_SHEET = "Delivery Order Edits";
+function editsSheet_(create) {
+  var ss = SpreadsheetApp.getActiveSpreadsheet();
+  var sh = ss.getSheetByName(EDITS_SHEET);
+  if (!sh && create) {
+    sh = ss.insertSheet(EDITS_SHEET);
+    sh.getRange(1, 1, 1, 3).setValues([["Order No", "Edited Entry (JSON)", "Updated At"]]).setFontWeight("bold");
+    sh.setFrozenRows(1);
+  }
+  return sh;
+}
+function orderEdits_() {
+  var sh = editsSheet_(false), out = {};
+  if (!sh || sh.getLastRow() < 2) { return out; }
+  sh.getRange(2, 1, sh.getLastRow() - 1, 2).getValues().forEach(function (r) {
+    if (String(r[0]) === "") { return; }
+    try { out[String(r[0])] = JSON.parse(String(r[1])); } catch (e) { /* ignore a damaged row */ }
+  });
+  return out;
+}
+
+// Saves (or replaces) the edited version of one website order
+function deliveryOrderEdit_(d) {
+  var id = clean_(d.orderId, 60);
+  if (!id) { return { success: false, error: "Order number is required." }; }
+  var osh = SpreadsheetApp.getActiveSpreadsheet().getSheetByName(ORDERS_SHEET);
+  var ocols = osh && osh.getLastRow() > 1 ? ordersColumns_(osh, true) : {};
+  if (!ocols.orderId || !findRow_(osh, ocols.orderId, osh.getLastRow(), id)) { return { success: false, error: "not_found" }; }
+  var v = deliveryValid_({ entry: d.entry });
+  if (v.error) { return { success: false, error: v.error }; }
+  var x = v.ok;
+  var saved = { name: x.name, mobile: x.mobile, address: x.address, street: x.street, zone: x.zone, homePickup: x.zone === HOME_PICKUP,
+    items: x.items, subtotal: x.subtotal, deliveryCharge: x.charge, total: x.total };
+  var sh = editsSheet_(true), last = lastRowInCol_(sh, 1), row = findRow_(sh, 1, last, id);
+  var now = Utilities.formatDate(new Date(), ANALYTICS_TZ, "yyyy-MM-dd HH:mm:ss");
+  var target = row || Math.max(last, 1) + 1;
+  ensureRows_(sh, target);
+  var rng = sh.getRange(target, 1, 1, 3);
+  rng.setNumberFormats([["@", "@", "@"]]);
+  rng.setValues([[id, JSON.stringify(saved), now]]);
+  return { success: true };
+}
+
+// Back to the original website order
+function deliveryOrderReset_(d) {
+  var sh = editsSheet_(false);
+  if (!sh) { return { success: true }; }
+  var row = findRow_(sh, 1, lastRowInCol_(sh, 1), clean_(d.orderId, 60));
+  if (row) { sh.deleteRow(row); }
+  return { success: true };
+}
+
 function analyticsAdmin_(d) {
   var denied = analyticsAuth_(d);
   if (denied) { return denied; }
@@ -816,6 +878,8 @@ function analyticsAdmin_(d) {
     case "delivery-delete": return deliveryDelete_(d);
     case "delivery-orders": return deliveryOrders_(d);
     case "delivery-assign": return deliveryAssign_(d);
+    case "delivery-order-edit": return deliveryOrderEdit_(d);
+    case "delivery-order-reset": return deliveryOrderReset_(d);
     case "analytics-reset-today":
       if (d.confirm !== RESET_TODAY_PHRASE) { return { success: false, error: "confirmation_required" }; }
       return resetToday_();
