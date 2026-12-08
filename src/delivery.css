@@ -82,3 +82,7 @@
 .dp-assign{display:flex;gap:8px;align-items:flex-start;margin-top:8px}
 .dp-assign .dp-combo{flex:1}
 .dp-obody a{overflow-wrap:anywhere}
+
+/* edited website order */
+.dp-tag.edited{background:#efe3ff;color:#5b2a9e}
+.dp-charge input:disabled + *,.dp-radio input:disabled{opacity:.6}

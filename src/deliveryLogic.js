@@ -1,5 +1,5 @@
 // Pure helpers for the delivery planner (no React) - easy to test
-import { ZONE_ORDER, zoneOfStreet, streetRank, UNASSIGNED, STREET_ALIASES, STREET_OPTIONS } from "./zones.js";
+import { ZONE_ORDER, zoneOfStreet, streetRank, UNASSIGNED, HOME_PICKUP, STREET_ALIASES, STREET_OPTIONS } from "./zones.js";
 
 // Same price rules as the website: q250 = special price for exactly 250 gm
 export const amountFor = (line, q) => (line.q250 && q === 0.25 ? line.q250 : Math.round(line.price * q));
@@ -26,17 +26,18 @@ export function validateEntry(f, items) {
   if (!f.name.trim()) e.name = "Customer name is required.";
   if (!MOBILE_OK.test(f.mobile.trim())) e.mobile = "Enter a valid 10-digit mobile number.";
   if (!f.address.trim()) e.address = "Address is required.";
-  if (!f.street) e.street = "Select a street from the list (or choose the \"not in the list\" option).";
+  if (!f.street && f.pickup !== "yes") e.street = "Select a street from the list (or choose the \"not in the list\" option)."; // not needed for a home pickup
   if (!items.length) e.items = "Add at least one item.";
   return e;
 }
 
-// Group entries by zone (Zone 1, Zone 2, Zone 3, Unassigned).
+// Group entries by zone (Zone 1, Zone 2, Zone 3, Home Pickup, Unassigned). Home pickups are grouped together whatever their street.
 // Inside a zone the orders follow the ORDER OF THE STREET LIST in zones.js (not A-Z), then customer name:
 // e.g. an order from "Sivankovil street" comes before one from "Kaatuthaika street" however they were added.
 export function groupByZone(entries) {
   const map = {};
-  entries.forEach(en => { (map[en.zone || zoneOfStreet(en.street)] = map[en.zone || zoneOfStreet(en.street)] || []).push(en); });
+  const zoneOf = en => (en.homePickup || en.zone === HOME_PICKUP ? HOME_PICKUP : en.zone || zoneOfStreet(en.street));
+  entries.forEach(en => { (map[zoneOf(en)] = map[zoneOf(en)] || []).push(en); });
   const cmp = (a, b) => (streetRank(a.street) - streetRank(b.street)) || a.street.localeCompare(b.street) || a.name.localeCompare(b.name);
   return ZONE_ORDER.filter(z => map[z]).map(z => {
     const list = map[z].slice().sort(cmp);
@@ -140,29 +141,51 @@ export function composeAddress(o) {
 }
 
 // "பீஃப்: 1 கிலோ 500 கிராம் – ₹675" lines  ->  items + the delivery-charge line
-export function parseOrderItems(lines) {
-  const items = []; let deliveryCharge = 0;
+// details = the order's "Item Details" (same order as the text lines): gives each item its numeric quantity and product id
+export function parseOrderItems(lines, details) {
+  const items = []; let deliveryCharge = 0, di = 0;
+  const det = () => (Array.isArray(details) ? details[di++] : undefined) || {};
   (Array.isArray(lines) ? lines : String(lines || "").split("\n")).forEach(raw => {
     const line = String(raw).trim();
     if (!line) return;
     const m = /^(.*?)\s*:\s*(.*?)\s*[–—-]\s*₹\s*([\d,]+)\s*$/.exec(line);
     const charge = /^(டெலிவரி|delivery)/i.test(line) ? /₹\s*([\d,]+)/.exec(line) : null;
     if (charge) deliveryCharge += Number(charge[1].replace(/,/g, ""));
-    else if (m) items.push({ id: "", name: m[1], qtyText: m[2], amount: Number(m[3].replace(/,/g, "")), quantity: 0 });
-    else items.push({ id: "", name: line, qtyText: "", amount: 0, quantity: 0, text: line });
+    else if (m) { const d = det(); items.push({ id: "", name: m[1], qtyText: m[2], amount: Number(m[3].replace(/,/g, "")), quantity: Number(d.quantity) || 0, pid: d.id || "" }); }
+    else { const d = det(); items.push({ id: "", name: line, qtyText: "", amount: 0, quantity: Number(d.quantity) || 0, pid: d.id || "", text: line }); }
   });
   return { items, deliveryCharge };
 }
 
-// One website order (a row of the Orders sheet) in the same shape as a hand-entered delivery order
-export function websiteEntry(o, override) {
-  const picked = (override && override.street) || matchStreet(o.address) || matchStreet(o.landmark) || matchStreet(o.area) || "";
-  const { items, deliveryCharge } = parseOrderItems(o.items);
+// Which planner product line (the ids used by the + / - buttons) is this order item? By name, else by product when it has one line.
+export const lineForItem = (it, lines) =>
+  lines.find(l => norm(l.name) === norm(it.name)) ||
+  (it.pid && lines.filter(l => l.pid === it.pid).length === 1 ? lines.find(l => l.pid === it.pid) : null);
+
+// "1 கிலோ 500 கிராம்" -> 1.5, "250 கிராம்" -> 0.25, "2 பீஸ்" -> 2 (only used when the order has no numeric quantity)
+export function qtyFromText(text) {
+  let total = 0;
+  String(text || "").toLowerCase().replace(/(\d+(?:\.\d+)?)\s*([^\d\s,.]+)?/g, (_, n, unit = "") => {
+    total += /^(கிராம்|gm|g$|gram)/.test(unit) ? Number(n) / 1000 : Number(n);
+  });
+  return +total.toFixed(3);
+}
+
+// One website order (a row of the Orders sheet) in the same shape as a hand-entered delivery order.
+// override = street set by hand; edit = the order as edited in the planner (kept in "Delivery Order Edits")
+export function websiteEntry(o, override, edit) {
+  const picked = (edit && edit.street) || (override && override.street) || matchStreet(o.address) || matchStreet(o.landmark) || matchStreet(o.area) || "";
+  const parsed = parseOrderItems(o.items, o.itemDetails);
+  const pickup = edit ? !!edit.homePickup : !!o.homePickup;
+  const items = edit ? edit.items : parsed.items;
+  const deliveryCharge = edit ? edit.deliveryCharge : parsed.deliveryCharge;
+  const total = edit ? edit.total : (o.total || items.reduce((s, i) => s + i.amount, 0) + deliveryCharge);
   return {
     id: "W" + o.orderId, source: "website", orderId: o.orderId, deliveryDate: o.deliveryDate,
-    name: o.name, mobile: o.mobile, alt: o.alt, address: composeAddress(o), landmark: o.landmark, notes: o.notes,
-    street: picked, zone: picked ? zoneOfStreet(picked) : UNASSIGNED, streetFrom: override && override.street ? "assigned" : picked ? "auto" : "none",
-    items, deliveryCharge, total: o.total || items.reduce((s, i) => s + i.amount, 0) + deliveryCharge,
-    subtotal: (o.total || 0) - deliveryCharge, payment: o.payment || "", status: o.status, createdAt: o.createdAt,
+    name: edit ? edit.name : o.name, mobile: edit ? edit.mobile : o.mobile, alt: o.alt, address: edit ? edit.address : composeAddress(o), landmark: o.landmark, notes: o.notes,
+    street: picked, zone: pickup ? HOME_PICKUP : picked ? zoneOfStreet(picked) : UNASSIGNED, homePickup: pickup, edited: !!edit,
+    streetFrom: (edit && edit.street) || (override && override.street) ? "assigned" : picked ? "auto" : "none",
+    items, deliveryCharge, total, subtotal: edit ? edit.subtotal : (o.total || 0) - deliveryCharge,
+    payment: o.payment || "", status: o.status, createdAt: o.createdAt,
   };
 }

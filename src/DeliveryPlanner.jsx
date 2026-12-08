@@ -2,10 +2,10 @@ import { useState, useEffect, useCallback, useMemo } from "react";
 import { adminCall } from "./analytics.js";
 import { getAdminKey, setAdminKey } from "./adminSession.js";
 import { LINES, fmtQty, DELIVERY_CHARGE, FREE_DELIVERY_FROM } from "./App.jsx"; // same products and prices as the website
-import { ZONES, STREET_OPTIONS, OTHER_STREET, UNASSIGNED, zoneOfStreet } from "./zones.js";
+import { ZONES, STREET_OPTIONS, OTHER_STREET, UNASSIGNED, HOME_PICKUP, zoneOfStreet } from "./zones.js";
 import { PRODUCT_EN } from "./i18n.jsx";
 import Combo from "./Combo.jsx";
-import { buildItems, sumItems, incQty, decQty, chargeSuggested, validateEntry, groupByZone, nextSundayISO, longDate, filterOptions, norm, websiteEntry, isUrl } from "./deliveryLogic.js";
+import { buildItems, sumItems, incQty, decQty, chargeSuggested, validateEntry, groupByZone, nextSundayISO, longDate, filterOptions, norm, websiteEntry, isUrl, lineForItem, qtyFromText } from "./deliveryLogic.js";
 import "./delivery.css";
 
 const lineHint = l => (l.kind === "kg" ? `₹${l.price}/kg${l.q250 ? ` · 250 gm ₹${l.q250}` : ""}${l.min ? ` · min ${l.min} kg` : ""}` : `₹${l.price} each`);
@@ -14,7 +14,7 @@ const englishName = l => { const en = PRODUCT_EN[l.pid]; if (!en) return ""; con
 const ITEM_BASE = LINES.map(l => ({ key: l.id, line: l, label: l.name, en: englishName(l) }));
 
 const rupee = n => `₹${Number(n || 0).toLocaleString("en-IN")}`;
-const EMPTY = { name: "", mobile: "", address: "", street: "", streetOther: "" };
+const EMPTY = { name: "", mobile: "", address: "", street: "", streetOther: "", pickup: "no" }; // pickup "yes" = home pickup
 const ERRORS = {
   unauthorized: "Wrong admin key.",
   not_configured: "Admin key is not set. Add ANALYTICS_ADMIN_KEY in Apps Script > Project Settings > Script properties.",
@@ -46,6 +46,7 @@ export default function DeliveryPlanner() {
   const [dates, setDates] = useState([]);
   const [webOrders, setWebOrders] = useState([]);   // confirmed website orders (Orders sheet) for the chosen date
   const [overrides, setOverrides] = useState({});    // streets assigned by hand: { orderNo: { street, zone } }
+  const [edits, setEdits] = useState({});            // website orders edited in the planner: { orderNo: edited entry }
   const [warn, setWarn] = useState("");
   const [assignFor, setAssignFor] = useState("");    // id of the website order whose street is being chosen
   const [aq, setAq] = useState("");
@@ -59,19 +60,23 @@ export default function DeliveryPlanner() {
   const [charge, setCharge] = useState("no");
   const [touched, setTouched] = useState(false);
   const [editId, setEditId] = useState("");
+  const [editWebId, setEditWebId] = useState(""); // order no of the website order being edited ("" = a hand-entered order)
+  const [editDate, setEditDate] = useState("");
+  const [legacy, setLegacy] = useState([]);        // items of an edited order that are not in the product list any more
+  const [orig, setOrig] = useState({});            // original quantity + amount per line: the price is kept while the quantity is unchanged
   const [errs, setErrs] = useState({});
   const [saving, setSaving] = useState(false);
   const [exporting, setExporting] = useState(false);
   const [sq, setSq] = useState(""); // text typed in the street autocomplete
   const [iq, setIq] = useState(""); // text typed in the item autocomplete
 
-  const items = useMemo(() => buildItems(LINES, qty, fmtQty), [qty]);
+  const items = useMemo(() => buildItems(LINES, qty, fmtQty).map(i => (orig[i.id] && orig[i.id].quantity === i.quantity ? { ...i, amount: orig[i.id].amount } : i)).concat(legacy), [qty, orig, legacy]);
   const subtotal = sumItems(items);
   // Suggested from the website rule until the admin picks Yes / No manually (no extra render, so no flicker)
-  const chargeOn = touched ? charge : (chargeSuggested(subtotal, FREE_DELIVERY_FROM) ? "yes" : "no");
+  const chargeOn = f.pickup === "yes" ? "no" : touched ? charge : (chargeSuggested(subtotal, FREE_DELIVERY_FROM) ? "yes" : "no"); // home pickup: no charge
   const deliveryCharge = chargeOn === "yes" ? DELIVERY_CHARGE : 0;
   const total = subtotal + deliveryCharge;
-  const webEntries = useMemo(() => webOrders.map(o => websiteEntry(o, overrides[o.orderId])), [webOrders, overrides]);
+  const webEntries = useMemo(() => webOrders.map(o => websiteEntry(o, overrides[o.orderId], edits[o.orderId])), [webOrders, overrides, edits]);
   const allEntries = useMemo(() => [...entries, ...webEntries], [entries, webEntries]);
   const groups = useMemo(() => groupByZone(allEntries), [allEntries]);
   const clearErr = k => { if (errs[k]) setErrs({ ...errs, [k]: undefined }); }; // a message disappears as soon as the field is corrected
@@ -108,7 +113,7 @@ export default function DeliveryPlanner() {
 
   const fail = r => {
     const code = r && r.error;
-    if (code === "unauthorized" || code === "not_configured" || code === "too_many_attempts") { setKey(""); setEntries([]); setWebOrders([]); }
+    if (code === "unauthorized" || code === "not_configured" || code === "too_many_attempts") { setKey(""); setEntries([]); setWebOrders([]); setEdits({}); }
     setError(ERRORS[code] || (r && r.error) || "Something went wrong. Please try again.");
   };
 
@@ -122,7 +127,7 @@ export default function DeliveryPlanner() {
       if (authFail(b)) { fail(b); setLoading(false); return; }
       const problems = [];
       if (a && a.success) setEntries(a.entries); else { setEntries([]); problems.push("Hand-entered orders: " + (ERRORS[a && a.error] || (a && a.error) || "could not be loaded")); }
-      if (b && b.success) { setWebOrders(b.orders); setOverrides(b.overrides || {}); } else { setWebOrders([]); setOverrides({}); problems.push("Website orders: " + (ERRORS[b && b.error] || (b && b.error) || "could not be loaded")); }
+      if (b && b.success) { setWebOrders(b.orders); setOverrides(b.overrides || {}); setEdits(b.edits || {}); } else { setWebOrders([]); setOverrides({}); setEdits({}); problems.push("Website orders: " + (ERRORS[b && b.error] || (b && b.error) || "could not be loaded")); }
       setDates(mergeDates(a && a.success ? a.dates : [], b && b.success ? b.dates : []));
       if (problems.length) setWarn(problems.join(" "));
     } catch (e) { setError("Could not reach the server. Check your connection and try again."); }
@@ -134,7 +139,7 @@ export default function DeliveryPlanner() {
 
   const submitKey = e => { e.preventDefault(); const k = input.trim(); if (k) { setInput(""); setKey(k); } };
 
-  const resetForm = () => { setF(EMPTY); setQty({}); setTouched(false); setEditId(""); setErrs({}); setSq(""); setIq(""); };
+  const resetForm = () => { setF(EMPTY); setQty({}); setTouched(false); setEditId(""); setEditWebId(""); setEditDate(""); setLegacy([]); setOrig({}); setErrs({}); setSq(""); setIq(""); };
 
   const street = f.street === OTHER_STREET && f.streetOther.trim() ? `Other – ${f.streetOther.trim()}` : f.street;
   async function save() {
@@ -144,24 +149,49 @@ export default function DeliveryPlanner() {
     setSaving(true); setError(""); setNotice("");
     try {
       const entry = {
-        id: editId || undefined, deliveryDate: date, zone: f.street === OTHER_STREET ? UNASSIGNED : zoneOfStreet(f.street), street,
+        id: editWebId ? undefined : editId || undefined, deliveryDate: editWebId ? editDate : date,
+        zone: f.pickup === "yes" ? HOME_PICKUP : f.street === OTHER_STREET ? UNASSIGNED : zoneOfStreet(f.street), street,
         name: f.name.trim(), mobile: f.mobile.trim(), address: f.address.trim(), items, deliveryCharge,
       };
-      const r = await adminCall("delivery-save", key, { entry });
+      // a website order is never changed in the Orders sheet: its edited version is stored separately
+      const r = editWebId ? await adminCall("delivery-order-edit", key, { orderId: editWebId, entry }) : await adminCall("delivery-save", key, { entry });
       if (!r.success) fail(r);
       else { setNotice(editId ? "Order updated." : "Order added."); resetForm(); setShowForm(false); await load(key, date); }
     } catch (err) { setError("Could not save. Check your connection and try again."); }
     setSaving(false);
   }
 
+  // Opens the order form with an order (hand-entered or website) to change
   function edit(en) {
+    const isWeb = en.source === "website";
     const known = ZONES.some(z => z.streets.includes(en.street));
-    const other = known ? "" : en.street.replace(/^Other – /, "").replace(OTHER_STREET, "");
-    setF({ name: en.name, mobile: en.mobile, address: en.address, street: known ? en.street : OTHER_STREET, streetOther: other });
+    const hasStreet = !!en.street;
+    const other = known || !hasStreet ? "" : en.street.replace(/^Other – /, "").replace(OTHER_STREET, "");
+    setF({ name: en.name, mobile: en.mobile, address: en.address, street: known ? en.street : hasStreet ? OTHER_STREET : "", streetOther: other, pickup: en.homePickup || en.zone === HOME_PICKUP ? "yes" : "no" });
     setSq(known ? en.street : other); setIq("");
-    const q = {}; en.items.forEach(i => { q[i.id] = i.quantity; });
-    setQty(q); setCharge(en.deliveryCharge > 0 ? "yes" : "no"); setTouched(true); setEditId(en.id); setErrs({}); setNotice(""); setShowForm(true);
+    const q = {}, o = {}, rest = [];
+    en.items.forEach(i => {
+      const l = i.id ? LINES.find(x => x.id === i.id) : isWeb ? lineForItem(i, LINES) : null;
+      const quantity = i.quantity > 0 ? i.quantity : qtyFromText(i.qtyText);
+      if (l && quantity > 0) { q[l.id] = +((q[l.id] || 0) + quantity).toFixed(3); o[l.id] = { quantity: q[l.id], amount: (o[l.id] ? o[l.id].amount : 0) + i.amount }; }
+      else rest.push({ id: "", name: i.name, quantity: quantity > 0 ? quantity : 1, qtyText: i.qtyText, amount: i.amount }); // not in the product list: kept as it is
+    });
+    setQty(q); setOrig(o); setLegacy(rest);
+    setCharge(en.deliveryCharge > 0 ? "yes" : "no"); setTouched(true); setEditId(en.id); setEditWebId(isWeb ? en.orderId : ""); setEditDate(en.deliveryDate || date);
+    setErrs({});
+    setNotice(isWeb ? `Editing website order #${en.orderId}. Your changes are kept in the planner only; the Orders sheet and the stock counts are not changed.` : "");
+    setShowForm(true);
     window.scrollTo({ top: 0, behavior: "smooth" });
+  }
+
+  // Back to the original website order (removes the planner's edited version)
+  async function resetEdit(en) {
+    if (!window.confirm(`Discard your changes to the order of ${en.name} and show the original website order?`)) return;
+    setError(""); setNotice("");
+    try {
+      const r = await adminCall("delivery-order-reset", key, { orderId: en.orderId });
+      if (!r.success) fail(r); else { setNotice(`${en.name}: original website order restored.`); if (editId === en.id) resetForm(); await load(key, date); }
+    } catch (err) { setError("Could not restore the original. Please try again."); }
   }
 
   // Choose (or clear, when o is null) the street of a website order; saved in the "Delivery Street Map" sheet
@@ -234,7 +264,7 @@ export default function DeliveryPlanner() {
           </button>
           {showForm && (
             <>
-              <h2 className="dp-h">{editId ? "Edit order" : "New order"}</h2>
+              <h2 className="dp-h">{editId ? (editWebId ? `Edit website order #${editWebId}` : "Edit order") : "New order"}</h2>
             <div className="dp-card dp-form">
               <label htmlFor="dp-name">Customer name *</label>
               <input id="dp-name" value={f.name} onChange={up("name")} autoComplete="off" />
@@ -248,7 +278,7 @@ export default function DeliveryPlanner() {
               <textarea id="dp-address" rows={2} value={f.address} onChange={up("address")} placeholder="House / door no., landmark" />
               {errs.address && <div className="dp-err">{errs.address}</div>}
 
-              <label htmlFor="dp-street">Street (zone) *</label>
+              <label htmlFor="dp-street">{f.pickup === "yes" ? "Street (optional for a home pickup)" : "Street (zone) *"}</label>
               <Combo id="dp-street" value={sq} onChange={typeStreet} options={streetOptions} onPick={pickStreet} placeholder="Type a street or zone, e.g. siva, thaika, zone 2" invalid={!!errs.street} emptyText="No street found" />
               {f.street && <small className="dp-zone">Zone: <b>{f.street === OTHER_STREET ? UNASSIGNED : zoneOfStreet(f.street)}</b>{f.street === OTHER_STREET ? " (street not in the list)" : ""}</small>}
               {errs.street && <div className="dp-err">{errs.street}</div>}
@@ -256,7 +286,7 @@ export default function DeliveryPlanner() {
               <label htmlFor="dp-itemq">Items * <small className="dp-hint">type a name (Tamil or English) and press Enter / tap to add</small></label>
               <Combo id="dp-itemq" value={iq} onChange={setIq} options={itemOptions} onPick={pickItem} placeholder="Type an item, e.g. brain, மூளை, beef" invalid={!!errs.items} emptyText="No item found" />
               <div className="dp-items">
-                {!addedLines.length && <div className="dp-none">No items added yet.</div>}
+                {!addedLines.length && !legacy.length && <div className="dp-none">No items added yet.</div>}
                 {addedLines.map(l => {
                   const q = qty[l.id] || 0;
                   return (
@@ -273,16 +303,33 @@ export default function DeliveryPlanner() {
                     </div>
                   );
                 })}
+                {legacy.map((it, k) => (
+                  <div className="dp-item on" key={`old-${k}`}>
+                    <div className="dp-iname"><b>{it.name}</b><small>{it.qtyText} · {rupee(it.amount)} · not in the product list (kept as ordered)</small></div>
+                    <div className="dp-ctl"><button type="button" className="dp-rm" aria-label={`Remove ${it.name}`} onClick={() => setLegacy(legacy.filter((_, i) => i !== k))}>✕</button></div>
+                  </div>
+                ))}
               </div>
               {errs.items && <div className="dp-err">{errs.items}</div>}
 
               <fieldset className="dp-charge">
+                <legend>Is Home pickup?</legend>
+                <label className={"dp-radio" + (f.pickup === "yes" ? " on" : "")}>
+                  <input type="radio" name="dp-pickup" checked={f.pickup === "yes"} onChange={() => setF({ ...f, pickup: "yes" })} /> Yes
+                </label>
+                <label className={"dp-radio" + (f.pickup !== "yes" ? " on" : "")}>
+                  <input type="radio" name="dp-pickup" checked={f.pickup !== "yes"} onChange={() => setF({ ...f, pickup: "no" })} /> No
+                </label>
+                <small>Home pickup orders are listed under "Home Pickup", whatever the street, and have no delivery charge.</small>
+              </fieldset>
+
+              <fieldset className="dp-charge">
                 <legend>Delivery charge applicable?</legend>
                 <label className={"dp-radio" + (chargeOn === "yes" ? " on" : "")}>
-                  <input type="radio" name="dp-charge" checked={chargeOn === "yes"} onChange={() => { setCharge("yes"); setTouched(true); }} /> Yes (+{rupee(DELIVERY_CHARGE)})
+                  <input type="radio" name="dp-charge" disabled={f.pickup === "yes"} checked={chargeOn === "yes"} onChange={() => { setCharge("yes"); setTouched(true); }} /> Yes (+{rupee(DELIVERY_CHARGE)})
                 </label>
                 <label className={"dp-radio" + (chargeOn === "no" ? " on" : "")}>
-                  <input type="radio" name="dp-charge" checked={chargeOn === "no"} onChange={() => { setCharge("no"); setTouched(true); }} /> No
+                  <input type="radio" name="dp-charge" disabled={f.pickup === "yes"} checked={chargeOn === "no"} onChange={() => { setCharge("no"); setTouched(true); }} /> No
                 </label>
                 <small>Website rule: {rupee(DELIVERY_CHARGE)} when the items are worth less than {rupee(FREE_DELIVERY_FROM)}. This is only a suggestion; choose what applies.</small>
               </fieldset>
@@ -315,7 +362,7 @@ export default function DeliveryPlanner() {
           {!groups.length && !loading && <div className="dp-card">No orders for this date yet.</div>}
           {groups.map(g => (
             <section className="dp-zonecard" key={g.zone}>
-              <header><b>{g.zone === UNASSIGNED ? "Unassigned" : g.zone}</b><span>{g.count} {g.count === 1 ? "order" : "orders"} · {rupee(g.total)}</span></header>
+              <header><b>{g.zone === UNASSIGNED ? "Unassigned" : g.zone === HOME_PICKUP ? "🏠 Home Pickup" : g.zone}</b><span>{g.count} {g.count === 1 ? "order" : "orders"} · {rupee(g.total)}</span></header>
               {g.entries.map((en, i) => (
                 <article className="dp-order" key={en.id}>
                   <div className="dp-onum">{i + 1}</div>
@@ -324,10 +371,11 @@ export default function DeliveryPlanner() {
                       <b>{en.name}</b> · <a href={`tel:+91${en.mobile}`}>{en.mobile}</a>
                       {en.alt && <> · Alt <a href={`tel:+91${en.alt}`}>{en.alt}</a></>}{" "}
                       <span className={"dp-tag " + (en.source === "website" ? "web" : "man")}>{en.source === "website" ? "Website" : "Manual"}</span>
+                      {en.edited && <span className="dp-tag edited">Edited</span>}
                       {en.payment && <span className={"dp-tag pay " + en.payment.toLowerCase()}>{en.payment === "COD" ? "COD – collect" : "Paid"}</span>}
                     </div>
                     <div className="dp-addr">
-                      {en.street ? <b>{en.street}</b> : <b className="dp-nostreet">Street not identified</b>}
+                      {en.street ? <b>{en.street}</b> : en.homePickup || en.zone === HOME_PICKUP ? <b>Home pickup</b> : <b className="dp-nostreet">Street not identified</b>}
                       {en.streetFrom === "assigned" && <small className="dp-assigned"> (set by hand)</small>} — {withLinks(en.address)}
                     </div>
                     <ul>{en.items.map((it, k) => <li key={k}>{itemText(it)}{it.amount > 0 && <span> ({rupee(it.amount)})</span>}</li>)}</ul>
@@ -343,8 +391,10 @@ export default function DeliveryPlanner() {
                   <div className="dp-oact">
                     {en.source === "website" ? (
                       <>
-                        <button className={"btn sm" + (en.streetFrom === "none" ? "" : " ghost")} onClick={() => { setAssignFor(assignFor === en.id ? "" : en.id); setAq(""); }} aria-label={`Set street for ${en.name}`}>📍 Street</button>
-                        {en.streetFrom === "assigned" && <button className="btn ghost sm" onClick={() => assign(en, null)} aria-label={`Use automatic street for ${en.name}`}>↺ Auto</button>}
+                        <button className="btn ghost sm" onClick={() => edit(en)} aria-label={`Edit ${en.name}`}>✎ Edit</button>
+                        <button className={"btn sm" + (en.streetFrom === "none" && !en.homePickup ? "" : " ghost")} onClick={() => { setAssignFor(assignFor === en.id ? "" : en.id); setAq(""); }} aria-label={`Set street for ${en.name}`}>📍 Street</button>
+                        {en.streetFrom === "assigned" && !en.edited && <button className="btn ghost sm" onClick={() => assign(en, null)} aria-label={`Use automatic street for ${en.name}`}>↺ Auto</button>}
+                        {en.edited && <button className="btn ghost sm" onClick={() => resetEdit(en)} aria-label={`Restore the original order of ${en.name}`}>↺ Original</button>}
                       </>
                     ) : (
                       <>

@@ -5,6 +5,7 @@ import {
   BorderStyle, ShadingType, Footer, PageNumber, HeadingLevel, VerticalAlign, TabStopType,
 } from "docx";
 import { groupByZone, longDate } from "./deliveryLogic.js";
+import { HOME_PICKUP } from "./zones.js";
 
 const GREEN = "14532D", RED = "C4161C", GREY = "808080", HEAD_FILL = "E8F3EA";
 // Tamil product names need a complex-script font; Nirmala UI ships with Windows, Latha is the fallback
@@ -43,7 +44,7 @@ function zoneTable(entries) {
       cell(COLS[0], [para(String(i + 1), { alignment: AlignmentType.CENTER })]),
       cell(COLS[1], [para([run(e.name, { bold: true })]), para([run(e.mobile)]), ...(e.alt ? [para([run(`Alt: ${e.alt}`)])] : [])]),
       cell(COLS[2], [
-        para([e.street ? run(e.street, { bold: true }) : run("(street not identified)", { bold: true, color: RED })]),
+        para([e.street ? run(e.street, { bold: true }) : e.homePickup || e.zone === HOME_PICKUP ? run("Home pickup", { bold: true }) : run("(street not identified)", { bold: true, color: RED })]),
         para(e.address),
         ...(e.notes ? [para([run(`Note: ${e.notes}`, { italics: true })])] : []),
       ]),
@@ -76,7 +77,7 @@ function summaryTable(groups) {
   return new Table({ width: { size: W.reduce((a, b) => a + b, 0), type: WidthType.DXA }, columnWidths: W, rows: [head, ...body, tot] });
 }
 
-const zoneLabel = z => (z === "Unassigned" ? "Unassigned (street not in the zone list)" : z);
+const zoneLabel = z => (z === "Unassigned" ? "Unassigned (street not in the zone list)" : z === HOME_PICKUP ? "Home Pickup (customer collects from home)" : z);
 
 // entries: [{ name, mobile, address, street, zone, items:[{name, qtyText, amount}], deliveryCharge, total }]
 export function deliveryDocument({ entries, date, shop = "KAYAL FRESH MEAT" }) {

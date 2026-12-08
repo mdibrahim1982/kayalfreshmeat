@@ -217,6 +217,7 @@ export default function App() {
   const [orderId, setOrderId] = useState("");
   const [payMobile, setPayMobile] = useState("");
   const [payMode, setPayMode] = useState(saved.payMode === "cod" ? "cod" : "online"); // "online" (GPay/PhonePe QR) or "cod"
+  const [homePickup, setHomePickup] = useState("no"); // "yes" = the customer collects the order from home: no delivery charge
   const fieldRefs = useRef({});
   const [done, setDone] = useState(false);
   const [confirming, setConfirming] = useState(false); // "order is being confirmed" overlay
@@ -249,7 +250,7 @@ export default function App() {
   const setQ = (id, q) => setCart(c => ({ ...c, [id]: q }));
   const items = LINES.filter(l => cart[l.id] > 0).map(l => ({ ...l, q: cart[l.id], amt: l.q250 && cart[l.id] === 0.25 ? l.q250 : Math.round(l.price * cart[l.id]) }));
   const subtotal = items.reduce((s, i) => s + i.amt, 0);
-  const deliveryCharge = subtotal > 0 && subtotal < FREE_DELIVERY_FROM ? DELIVERY_CHARGE : 0;
+  const deliveryCharge = homePickup !== "yes" && subtotal > 0 && subtotal < FREE_DELIVERY_FROM ? DELIVERY_CHARGE : 0; // no charge for home pickup
   const total = subtotal + deliveryCharge; // payable amount (QR, WhatsApp message and Orders sheet all use this)
   useEffect(() => { if (sheet && items.length === 0) setSheet(false); }, [sheet, items.length]);
 
@@ -451,6 +452,7 @@ const postOrder = async (status) => {
       status,
       payMobile: payMode === "cod" ? "" : payMobile,
       payMode,
+      homePickup: homePickup === "yes" ? "Yes" : "No",
       time: new Date().toISOString(),
       delivery: sunStr,
       name: f.name,
@@ -531,7 +533,8 @@ const next = async () => {
   const msg = () => [
     `*புதிய முன்பதிவு – ${SHOP}*`,
     `ஆர்டர் எண்: #${orderId}`,
-    `டெலிவரி: ${sunStr} (காலை 9.30 – 11.30)`, "",
+    `டெலிவரி: ${sunStr} (காலை 9.30 – 11.30)`,
+    homePickup === "yes" ? "🏠 *ஹோம் பிக்அப்* – டெலிவரி இல்லை (நேரில் வந்து எடுத்துக்கொள்கிறேன்)" : false, "",
     "*பொருட்கள்*",
     ...items.map(i => `• ${i.name}: ${fmtQty(i, i.q)} – ₹${i.amt}`),
     deliveryCharge ? `• டெலிவரி கட்டணம்: ₹${deliveryCharge}` : false,
@@ -581,6 +584,7 @@ const next = async () => {
     setStep(1);
     setPaid(false);
     setPayMobile("");
+    setHomePickup("no");
     setWaBlocked(false);
     setLoc(null);       // a new order starts without the previous order's shared location
     setLocMsg("");
@@ -912,6 +916,18 @@ const next = async () => {
                   </label>
                 </div>
                 {payMode === "cod" && <div className="codnote">{t("codNote", { total })}</div>}
+                <label>{t("pickupQ")}</label>
+                <div className="pmeth" role="radiogroup" aria-label={t("pickupQ")}>
+                  <label className={homePickup === "yes" ? "on" : ""}>
+                    <input type="radio" name="pickup" value="yes" checked={homePickup === "yes"} onChange={() => setHomePickup("yes")} />
+                    <span>{t("pickupYes")}</span>
+                  </label>
+                  <label className={homePickup === "no" ? "on" : ""}>
+                    <input type="radio" name="pickup" value="no" checked={homePickup === "no"} onChange={() => setHomePickup("no")} />
+                    <span>{t("pickupNo")}</span>
+                  </label>
+                </div>
+                {homePickup === "yes" && <div className="codnote">{t("pickupNote")}</div>}
                 <button className="btn big" disabled={loading} onClick={payMode === "cod" ? placeCod : next}>{loading ? <><span className="spin" /> {t("loadingBtn")}</> : payMode === "cod" ? t("placeOrder") : t("nextPay")}</button>
               </>
             ) : (
