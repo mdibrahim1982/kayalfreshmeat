@@ -31,6 +31,9 @@ export function validateEntry(f, items) {
   return e;
 }
 
+// When an order was placed ("2026-12-02 10:15:00", IST) as a number; unknown times sort last
+const createdMs = t => { const ms = Date.parse(String(t || "").trim().replace(" ", "T")); return Number.isNaN(ms) ? Infinity : ms; };
+
 // Group entries by zone (Zone 1, Zone 2, Zone 3, Home Pickup, Unassigned). Home pickups are grouped together whatever their street.
 // Inside a zone the orders follow the ORDER OF THE STREET LIST in zones.js (not A-Z), then customer name:
 // e.g. an order from "Sivankovil street" comes before one from "Kaatuthaika street" however they were added.
@@ -38,7 +41,7 @@ export function groupByZone(entries) {
   const map = {};
   const zoneOf = en => (en.homePickup || en.zone === HOME_PICKUP ? HOME_PICKUP : en.zone || zoneOfStreet(en.street));
   entries.forEach(en => { (map[zoneOf(en)] = map[zoneOf(en)] || []).push(en); });
-  const cmp = (a, b) => (streetRank(a.street) - streetRank(b.street)) || a.street.localeCompare(b.street) || a.name.localeCompare(b.name);
+  const cmp = (a, b) => (streetRank(a.street) - streetRank(b.street)) || a.street.localeCompare(b.street) || (createdMs(a.createdAt) - createdMs(b.createdAt) || 0) || a.name.localeCompare(b.name);
   return ZONE_ORDER.filter(z => map[z]).map(z => {
     const list = map[z].slice().sort(cmp);
     return { zone: z, entries: list, count: list.length, total: list.reduce((s, x) => s + x.total, 0), charges: list.reduce((s, x) => s + (x.deliveryCharge || 0), 0) };
@@ -112,6 +115,47 @@ function editDistance(a, b, max) {
   return prev[b.length];
 }
 
+// ---- Tamil -> English: a simple transliteration plus a "sounds-like" key --------------------------
+// Tamil addresses ("சிவன்கோவில் தெரு") are written out in English letters, then both the text and the street names are
+// reduced to a rough pronunciation key, so spelling differences (th/t, d/t, k/g, aa/a, oo/u, double letters ...) do not matter.
+const TA_CONSONANT = { "க": "k", "ங": "n", "ச": "s", "ஞ": "n", "ட": "t", "ண": "n", "த": "th", "ந": "n", "ப": "p", "ம": "m", "ய": "y", "ர": "r", "ல": "l", "வ": "v", "ழ": "l", "ள": "l", "ற": "r", "ன": "n", "ஜ": "j", "ஷ": "sh", "ஸ": "s", "ஹ": "h", "ஶ": "sh" };
+const TA_VOWEL = { "அ": "a", "ஆ": "a", "இ": "i", "ஈ": "i", "உ": "u", "ஊ": "u", "எ": "e", "ஏ": "e", "ஐ": "ai", "ஒ": "o", "ஓ": "o", "ஔ": "au" };
+const TA_SIGN = { "ா": "a", "ி": "i", "ீ": "i", "ு": "u", "ூ": "u", "ெ": "e", "ே": "e", "ை": "ai", "ொ": "o", "ோ": "o", "ௌ": "au" };
+const TA_PULLI = "்";
+
+// Tamil letters -> English letters (long vowels are written short on purpose: "கோவில்" -> "kovil"); other characters are kept
+export function transliterateTamil(text) {
+  const s = String(text || "").normalize("NFC");
+  let out = "";
+  for (let i = 0; i < s.length; i++) {
+    const ch = s[i], next = s[i + 1];
+    if (TA_CONSONANT[ch] !== undefined) {
+      if (next === TA_PULLI) { out += TA_CONSONANT[ch]; i++; }                       // consonant without a vowel
+      else if (TA_SIGN[next] !== undefined) { out += TA_CONSONANT[ch] + TA_SIGN[next]; i++; }
+      else out += TA_CONSONANT[ch] + "a";                                              // inherent "a"
+    } else if (TA_VOWEL[ch] !== undefined) out += TA_VOWEL[ch];
+    else if (ch === "ஃ" || ch === TA_PULLI || TA_SIGN[ch] !== undefined) { /* stray sign: ignore */ }
+    else out += ch;
+  }
+  return out;
+}
+
+// "sounds-like" key of Tamil and / or English text: letters only, similar sounds merged
+export const phon = text => transliterateTamil(String(text || "").toLowerCase())
+  .toLowerCase().replace(/[^a-z]/g, "")
+  .replace(/zh/g, "l").replace(/th|dh/g, "t").replace(/kh|gh/g, "k").replace(/ph|bh/g, "p").replace(/sh|ch/g, "s")
+  .replace(/h/g, "").replace(/x/g, "ks")
+  .replace(/[dgqc]/g, m => ({ d: "t", g: "k", q: "k", c: "k" }[m])).replace(/[jz]/g, "s").replace(/[bf]/g, "p").replace(/w/g, "v")
+  .replace(/aa+/g, "a").replace(/ee+|ii+/g, "i").replace(/oo+|uu+/g, "u")
+  .replace(/(.)\1+/g, "$1");
+
+const stripGeneric = k => { const s = k.replace(GENERIC, ""); return s.length >= 3 ? s : k; };
+const PHON_KEYS = STREET_OPTIONS.map((o, idx) => {
+  const keys = new Set([o.street, ...(STREET_ALIASES[o.street] || [])].map(n => phon(stripGeneric(norm(n)))).filter(k => k.length >= 4));
+  return { street: o.street, zone: o.zone, idx, keys: [...keys] };
+});
+const HAS_TAMIL = /[\u0B80-\u0BFF]/;
+
 // Street named inside a piece of address text ("12/4 Sivan Kovil St., near mosque" -> "Sivankovil street"), or "".
 // The longest matching name wins ("Kaatuthaika street" beats "Thaika street" when both appear inside the text).
 export function matchStreet(text) {
@@ -124,6 +168,11 @@ export function matchStreet(text) {
   };
   STREET_KEYS.forEach(s => s.keys.forEach(k => { if (hay.includes(k)) consider(s, k.length, true); }));
   if (!best) STREET_KEYS.forEach(s => s.keys.forEach(k => { if (fuzzyIncludes(hay, k)) consider(s, k.length, false); }));
+  if (!best) { // Tamil (or oddly spelt) address: compare how it sounds
+    const ph = phon(text), minLen = HAS_TAMIL.test(String(text)) ? 4 : 5;
+    PHON_KEYS.forEach(s => s.keys.forEach(k => { if (k.length >= minLen && ph.includes(k)) consider(s, k.length, true); }));
+    if (!best) PHON_KEYS.forEach(s => s.keys.forEach(k => { if (fuzzyIncludes(ph, k)) consider(s, k.length, false); }));
+  }
   return best ? best.street : "";
 }
 

@@ -66,6 +66,7 @@ export default function DeliveryPlanner() {
   const [orig, setOrig] = useState({});            // original quantity + amount per line: the price is kept while the quantity is unchanged
   const [errs, setErrs] = useState({});
   const [saving, setSaving] = useState(false);
+  const [working, setWorking] = useState("");   // status message while an order / street is being saved (shown as a banner, buttons are locked)
   const [exporting, setExporting] = useState(false);
   const [sq, setSq] = useState(""); // text typed in the street autocomplete
   const [iq, setIq] = useState(""); // text typed in the item autocomplete
@@ -147,6 +148,7 @@ export default function DeliveryPlanner() {
     setErrs(e);
     if (Object.keys(e).length) return;
     setSaving(true); setError(""); setNotice("");
+    setWorking(editWebId ? "Saving your changes… please wait" : editId ? "Updating the order… please wait" : "Adding the order… please wait");
     try {
       const entry = {
         id: editWebId ? undefined : editId || undefined, deliveryDate: editWebId ? editDate : date,
@@ -156,9 +158,9 @@ export default function DeliveryPlanner() {
       // a website order is never changed in the Orders sheet: its edited version is stored separately
       const r = editWebId ? await adminCall("delivery-order-edit", key, { orderId: editWebId, entry }) : await adminCall("delivery-save", key, { entry });
       if (!r.success) fail(r);
-      else { setNotice(editId ? "Order updated." : "Order added."); resetForm(); setShowForm(false); await load(key, date); }
+      else { setNotice(editId ? "Order updated." : "Order added."); resetForm(); setShowForm(false); setWorking("Updating the order list…"); await load(key, date); }
     } catch (err) { setError("Could not save. Check your connection and try again."); }
-    setSaving(false);
+    setSaving(false); setWorking("");
   }
 
   // Opens the order form with an order (hand-entered or website) to change
@@ -187,30 +189,37 @@ export default function DeliveryPlanner() {
   // Back to the original website order (removes the planner's edited version)
   async function resetEdit(en) {
     if (!window.confirm(`Discard your changes to the order of ${en.name} and show the original website order?`)) return;
-    setError(""); setNotice("");
+    if (working) return;
+    setError(""); setNotice(""); setWorking(`Restoring the original order of ${en.name}… please wait`);
     try {
       const r = await adminCall("delivery-order-reset", key, { orderId: en.orderId });
-      if (!r.success) fail(r); else { setNotice(`${en.name}: original website order restored.`); if (editId === en.id) resetForm(); await load(key, date); }
+      if (!r.success) fail(r); else { setNotice(`${en.name}: original website order restored.`); if (editId === en.id) resetForm(); setWorking("Updating the order list…"); await load(key, date); }
     } catch (err) { setError("Could not restore the original. Please try again."); }
+    setWorking("");
   }
 
   // Choose (or clear, when o is null) the street of a website order; saved in the "Delivery Street Map" sheet
   async function assign(en, o) {
+    if (working) return;
     setError(""); setNotice("");
+    setWorking(o ? `Saving the street for ${en.name}… please wait` : `Restoring the automatic street for ${en.name}… please wait`);
     try {
       const r = await adminCall("delivery-assign", key, { orderId: en.orderId, street: o ? o.street : "", zone: o ? o.zone : "" });
       if (!r.success) fail(r);
-      else { setNotice(o ? `Street set for ${en.name}.` : `${en.name}: back to the automatic street.`); setAssignFor(""); setAq(""); await load(key, date); }
+      else { setNotice(o ? `Street set for ${en.name}.` : `${en.name}: back to the automatic street.`); setAssignFor(""); setAq(""); setWorking("Updating the order list…"); await load(key, date); }
     } catch (err) { setError("Could not save the street. Please try again."); }
+    setWorking("");
   }
 
   async function remove(en) {
     if (!window.confirm(`Delete the order of ${en.name}?`)) return;
-    setError(""); setNotice("");
+    if (working) return;
+    setError(""); setNotice(""); setWorking(`Deleting the order of ${en.name}… please wait`);
     try {
       const r = await adminCall("delivery-delete", key, { id: en.id });
-      if (!r.success) fail(r); else { setNotice("Order deleted."); if (editId === en.id) resetForm(); await load(key, date); }
+      if (!r.success) fail(r); else { setNotice("Order deleted."); if (editId === en.id) resetForm(); setWorking("Updating the order list…"); await load(key, date); }
     } catch (e) { setError("Could not delete. Please try again."); }
+    setWorking("");
   }
 
   async function downloadDoc() {
@@ -228,7 +237,7 @@ export default function DeliveryPlanner() {
   }
 
   return (
-    <div className="dp">
+    <div className={"dp" + (working ? " dp-busy" : "")} aria-busy={working ? "true" : undefined}>
       <div className="dp-head">
         <h1>🚚 Delivery Planner</h1>
         <span className="dp-links"><a href="#admin">📊 Analytics</a><a href="#">← Shop</a></span>
@@ -245,6 +254,7 @@ export default function DeliveryPlanner() {
 
       {error && <div className="dp-error" role="alert">{error}</div>}
       {notice && <div className="dp-ok" role="status">{notice}</div>}
+      {working && <div className="dp-working" role="status" aria-live="polite"><span className="dp-spin" aria-hidden="true" />{working}</div>}
 
       {key && (
         <>
