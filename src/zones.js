@@ -1,7 +1,7 @@
 // Delivery zones and their streets (from "Kaayal Zones.txt"). Edit here to add or rename a street.
 export const ZONES = [
   { id: "Zone 1", streets: [
-    "Sivankovil street", "Kaatuthaika street", "Bakar Aalim colony", "Akbarsha Nagar", "Marutuvar street",
+    "Sivankovil street", "Kaatuthaika street", "Bakar Aalim colony", "Akbarsha Nagar", "Marutuvar street", "GH road",
     "Pudukadai street", "Thaika street", "Moghudoom street", "Eb office street", "Melapalli street",
     "L.F Road", "BSNL Exchange",
   ] },
