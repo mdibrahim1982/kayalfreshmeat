@@ -9,6 +9,8 @@ import { groupByZone, longDate } from "./deliveryLogic.js";
 const GREEN = "14532D", RED = "C4161C", GREY = "808080", HEAD_FILL = "E8F3EA";
 // Tamil product names need a complex-script font; Nirmala UI ships with Windows, Latha is the fallback
 const FONT = { ascii: "Calibri", hAnsi: "Calibri", eastAsia: "Calibri", cs: "Nirmala UI" };
+// "பீஃப் – 1 கிலோ (₹450)"; website orders may carry a plain text line instead
+const itemLine = it => it.text || `${it.name}${it.qtyText ? ` – ${it.qtyText}` : ""}${it.amount ? ` (${rupee(it.amount)})` : ""}`;
 const rupee = n => `₹${Number(n || 0).toLocaleString("en-IN")}`;
 
 const run = (text, o = {}) => new TextRun({ text, font: FONT, size: 21, ...o });
@@ -39,11 +41,18 @@ function zoneTable(entries) {
     cantSplit: true,
     children: [
       cell(COLS[0], [para(String(i + 1), { alignment: AlignmentType.CENTER })]),
-      cell(COLS[1], [para([run(e.name, { bold: true })]), para([run(e.mobile)])]),
-      cell(COLS[2], [para([run(e.street, { bold: true })]), para(e.address)]),
-      cell(COLS[3], e.items.map(it => para(`${it.name} – ${it.qtyText} (${rupee(it.amount)})`))),
+      cell(COLS[1], [para([run(e.name, { bold: true })]), para([run(e.mobile)]), ...(e.alt ? [para([run(`Alt: ${e.alt}`)])] : [])]),
+      cell(COLS[2], [
+        para([e.street ? run(e.street, { bold: true }) : run("(street not identified)", { bold: true, color: RED })]),
+        para(e.address),
+        ...(e.notes ? [para([run(`Note: ${e.notes}`, { italics: true })])] : []),
+      ]),
+      cell(COLS[3], e.items.map(it => para(itemLine(it)))),
       cell(COLS[4], [para(e.deliveryCharge ? rupee(e.deliveryCharge) : "–", { alignment: AlignmentType.RIGHT })]),
-      cell(COLS[5], [para([run(rupee(e.total), { bold: true })], { alignment: AlignmentType.RIGHT })]),
+      cell(COLS[5], [
+        para([run(rupee(e.total), { bold: true })], { alignment: AlignmentType.RIGHT }),
+        ...(e.payment ? [para([run(e.payment === "COD" ? "COD – collect" : "Paid", { size: 17, bold: e.payment === "COD", color: e.payment === "COD" ? RED : GREY })], { alignment: AlignmentType.RIGHT })] : []),
+      ]),
       cell(COLS[6], [para([run("☐", { font: "Segoe UI Symbol", size: 28 })], { alignment: AlignmentType.CENTER })], { verticalAlign: VerticalAlign.CENTER }),
     ],
   }));

@@ -5,7 +5,7 @@ import { LINES, fmtQty, DELIVERY_CHARGE, FREE_DELIVERY_FROM } from "./App.jsx"; 
 import { ZONES, STREET_OPTIONS, OTHER_STREET, UNASSIGNED, zoneOfStreet } from "./zones.js";
 import { PRODUCT_EN } from "./i18n.jsx";
 import Combo from "./Combo.jsx";
-import { buildItems, sumItems, incQty, decQty, chargeSuggested, validateEntry, groupByZone, nextSundayISO, longDate, filterOptions, norm } from "./deliveryLogic.js";
+import { buildItems, sumItems, incQty, decQty, chargeSuggested, validateEntry, groupByZone, nextSundayISO, longDate, filterOptions, norm, websiteEntry, isUrl } from "./deliveryLogic.js";
 import "./delivery.css";
 
 const lineHint = l => (l.kind === "kg" ? `₹${l.price}/kg${l.q250 ? ` · 250 gm ₹${l.q250}` : ""}${l.min ? ` · min ${l.min} kg` : ""}` : `₹${l.price} each`);
@@ -21,6 +21,20 @@ const ERRORS = {
   too_many_attempts: "Too many wrong attempts. Please wait 10 minutes and try again.",
   no_endpoint: "VITE_ORDER_ENDPOINT is not configured for this build.",
   not_found: "That order no longer exists.",
+  unknown_action: "The Apps Script is out of date. Paste the latest google-apps-script.gs and create a new deployment version.",
+};
+
+// Street choices for assigning a website order by hand (no "not in the list" option here)
+const streetChoices = q => {
+  const all = STREET_OPTIONS.map(o => ({ key: o.street, label: o.street, badge: o.zone, group: q.trim() ? undefined : o.zone, street: o.street, zone: o.zone }));
+  return q.trim() ? filterOptions(all, q, o => [o.street, o.zone]) : all;
+};
+// Text with web links turned into clickable links (the landmark column often holds a Google Maps link)
+const withLinks = text => String(text || "").split(/(https?:\/\/\S+)/i).map((p, i) => (isUrl(p) ? <a key={i} href={p} target="_blank" rel="noreferrer">📍 map link</a> : p));
+const itemText = it => it.text || `${it.name}${it.qtyText ? ` – ${it.qtyText}` : ""}`;
+const mergeDates = (...lists) => {
+  const m = {}; lists.forEach(l => (l || []).forEach(d => { m[d.date] = (m[d.date] || 0) + d.count; }));
+  return Object.keys(m).sort().reverse().map(date => ({ date, count: m[date] }));
 };
 
 export default function DeliveryPlanner() {
@@ -30,6 +44,12 @@ export default function DeliveryPlanner() {
   const [date, setDate] = useState(nextSundayISO());
   const [entries, setEntries] = useState([]);
   const [dates, setDates] = useState([]);
+  const [webOrders, setWebOrders] = useState([]);   // confirmed website orders (Orders sheet) for the chosen date
+  const [overrides, setOverrides] = useState({});    // streets assigned by hand: { orderNo: { street, zone } }
+  const [warn, setWarn] = useState("");
+  const [assignFor, setAssignFor] = useState("");    // id of the website order whose street is being chosen
+  const [aq, setAq] = useState("");
+  const [showForm, setShowForm] = useState(false); // the hand-entered order form is folded away until needed
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState("");
   const [notice, setNotice] = useState("");
@@ -51,7 +71,9 @@ export default function DeliveryPlanner() {
   const chargeOn = touched ? charge : (chargeSuggested(subtotal, FREE_DELIVERY_FROM) ? "yes" : "no");
   const deliveryCharge = chargeOn === "yes" ? DELIVERY_CHARGE : 0;
   const total = subtotal + deliveryCharge;
-  const groups = useMemo(() => groupByZone(entries), [entries]);
+  const webEntries = useMemo(() => webOrders.map(o => websiteEntry(o, overrides[o.orderId])), [webOrders, overrides]);
+  const allEntries = useMemo(() => [...entries, ...webEntries], [entries, webEntries]);
+  const groups = useMemo(() => groupByZone(allEntries), [allEntries]);
   const clearErr = k => { if (errs[k]) setErrs({ ...errs, [k]: undefined }); }; // a message disappears as soon as the field is corrected
   const up = k => e => { setF({ ...f, [k]: e.target.value }); clearErr(k); };
 
@@ -86,15 +108,23 @@ export default function DeliveryPlanner() {
 
   const fail = r => {
     const code = r && r.error;
-    if (code === "unauthorized" || code === "not_configured" || code === "too_many_attempts") { setKey(""); setEntries([]); }
+    if (code === "unauthorized" || code === "not_configured" || code === "too_many_attempts") { setKey(""); setEntries([]); setWebOrders([]); }
     setError(ERRORS[code] || (r && r.error) || "Something went wrong. Please try again.");
   };
 
+  // Loads hand-entered orders ("Delivery Plan" sheet) and website orders ("Orders" sheet) for the date
   const load = useCallback(async (k, d) => {
-    setLoading(true); setError("");
+    setLoading(true); setError(""); setWarn("");
     try {
-      const r = await adminCall("delivery-list", k, { date: d });
-      if (r && r.success) { setEntries(r.entries); setDates(r.dates); } else fail(r);
+      const [a, b] = await Promise.all([adminCall("delivery-list", k, { date: d }), adminCall("delivery-orders", k, { date: d })]);
+      const authFail = r => r && (r.error === "unauthorized" || r.error === "not_configured" || r.error === "too_many_attempts");
+      if (authFail(a)) { fail(a); setLoading(false); return; }
+      if (authFail(b)) { fail(b); setLoading(false); return; }
+      const problems = [];
+      if (a && a.success) setEntries(a.entries); else { setEntries([]); problems.push("Hand-entered orders: " + (ERRORS[a && a.error] || (a && a.error) || "could not be loaded")); }
+      if (b && b.success) { setWebOrders(b.orders); setOverrides(b.overrides || {}); } else { setWebOrders([]); setOverrides({}); problems.push("Website orders: " + (ERRORS[b && b.error] || (b && b.error) || "could not be loaded")); }
+      setDates(mergeDates(a && a.success ? a.dates : [], b && b.success ? b.dates : []));
+      if (problems.length) setWarn(problems.join(" "));
     } catch (e) { setError("Could not reach the server. Check your connection and try again."); }
     setLoading(false);
   }, []);
@@ -119,7 +149,7 @@ export default function DeliveryPlanner() {
       };
       const r = await adminCall("delivery-save", key, { entry });
       if (!r.success) fail(r);
-      else { setNotice(editId ? "Order updated." : "Order added."); resetForm(); await load(key, date); }
+      else { setNotice(editId ? "Order updated." : "Order added."); resetForm(); setShowForm(false); await load(key, date); }
     } catch (err) { setError("Could not save. Check your connection and try again."); }
     setSaving(false);
   }
@@ -130,8 +160,18 @@ export default function DeliveryPlanner() {
     setF({ name: en.name, mobile: en.mobile, address: en.address, street: known ? en.street : OTHER_STREET, streetOther: other });
     setSq(known ? en.street : other); setIq("");
     const q = {}; en.items.forEach(i => { q[i.id] = i.quantity; });
-    setQty(q); setCharge(en.deliveryCharge > 0 ? "yes" : "no"); setTouched(true); setEditId(en.id); setErrs({}); setNotice("");
+    setQty(q); setCharge(en.deliveryCharge > 0 ? "yes" : "no"); setTouched(true); setEditId(en.id); setErrs({}); setNotice(""); setShowForm(true);
     window.scrollTo({ top: 0, behavior: "smooth" });
+  }
+
+  // Choose (or clear, when o is null) the street of a website order; saved in the "Delivery Street Map" sheet
+  async function assign(en, o) {
+    setError(""); setNotice("");
+    try {
+      const r = await adminCall("delivery-assign", key, { orderId: en.orderId, street: o ? o.street : "", zone: o ? o.zone : "" });
+      if (!r.success) fail(r);
+      else { setNotice(o ? `Street set for ${en.name}.` : `${en.name}: back to the automatic street.`); setAssignFor(""); setAq(""); await load(key, date); }
+    } catch (err) { setError("Could not save the street. Please try again."); }
   }
 
   async function remove(en) {
@@ -144,11 +184,11 @@ export default function DeliveryPlanner() {
   }
 
   async function downloadDoc() {
-    if (!entries.length) { setError("There are no orders for this date to export."); return; }
+    if (!allEntries.length) { setError("There are no orders for this date to export."); return; }
     setExporting(true); setError("");
     try {
       const { deliveryDocBlob } = await import("./deliveryDoc.js"); // loaded only now
-      const blob = await deliveryDocBlob({ entries, date });
+      const blob = await deliveryDocBlob({ entries: allEntries, date });
       const url = URL.createObjectURL(blob);
       const a = document.createElement("a");
       a.href = url; a.download = `kayal-delivery-plan-${date}.docx`; document.body.appendChild(a); a.click(); a.remove();
@@ -189,80 +229,89 @@ export default function DeliveryPlanner() {
             )}
           </div>
 
-          <h2 className="dp-h">{editId ? "Edit order" : "New order"}</h2>
-          <div className="dp-card dp-form">
-            <label htmlFor="dp-name">Customer name *</label>
-            <input id="dp-name" value={f.name} onChange={up("name")} autoComplete="off" />
-            {errs.name && <div className="dp-err">{errs.name}</div>}
+          <button type="button" className={"btn sm" + (showForm ? " ghost" : "")} style={{ margin: "14px 0 4px" }} onClick={() => setShowForm(v => !v)} aria-expanded={showForm}>
+            {showForm ? "− Hide the order form" : "＋ Add a hand-entered order (phone / WhatsApp)"}
+          </button>
+          {showForm && (
+            <>
+              <h2 className="dp-h">{editId ? "Edit order" : "New order"}</h2>
+            <div className="dp-card dp-form">
+              <label htmlFor="dp-name">Customer name *</label>
+              <input id="dp-name" value={f.name} onChange={up("name")} autoComplete="off" />
+              {errs.name && <div className="dp-err">{errs.name}</div>}
 
-            <label htmlFor="dp-mobile">Mobile *</label>
-            <input id="dp-mobile" value={f.mobile} onChange={e => { setF({ ...f, mobile: e.target.value.replace(/\D/g, "").slice(0, 10) }); clearErr("mobile"); }} inputMode="numeric" autoComplete="off" />
-            {errs.mobile && <div className="dp-err">{errs.mobile}</div>}
+              <label htmlFor="dp-mobile">Mobile *</label>
+              <input id="dp-mobile" value={f.mobile} onChange={e => { setF({ ...f, mobile: e.target.value.replace(/\D/g, "").slice(0, 10) }); clearErr("mobile"); }} inputMode="numeric" autoComplete="off" />
+              {errs.mobile && <div className="dp-err">{errs.mobile}</div>}
 
-            <label htmlFor="dp-address">Address *</label>
-            <textarea id="dp-address" rows={2} value={f.address} onChange={up("address")} placeholder="House / door no., landmark" />
-            {errs.address && <div className="dp-err">{errs.address}</div>}
+              <label htmlFor="dp-address">Address *</label>
+              <textarea id="dp-address" rows={2} value={f.address} onChange={up("address")} placeholder="House / door no., landmark" />
+              {errs.address && <div className="dp-err">{errs.address}</div>}
 
-            <label htmlFor="dp-street">Street (zone) *</label>
-            <Combo id="dp-street" value={sq} onChange={typeStreet} options={streetOptions} onPick={pickStreet} placeholder="Type a street or zone, e.g. siva, thaika, zone 2" invalid={!!errs.street} emptyText="No street found" />
-            {f.street && <small className="dp-zone">Zone: <b>{f.street === OTHER_STREET ? UNASSIGNED : zoneOfStreet(f.street)}</b>{f.street === OTHER_STREET ? " (street not in the list)" : ""}</small>}
-            {errs.street && <div className="dp-err">{errs.street}</div>}
+              <label htmlFor="dp-street">Street (zone) *</label>
+              <Combo id="dp-street" value={sq} onChange={typeStreet} options={streetOptions} onPick={pickStreet} placeholder="Type a street or zone, e.g. siva, thaika, zone 2" invalid={!!errs.street} emptyText="No street found" />
+              {f.street && <small className="dp-zone">Zone: <b>{f.street === OTHER_STREET ? UNASSIGNED : zoneOfStreet(f.street)}</b>{f.street === OTHER_STREET ? " (street not in the list)" : ""}</small>}
+              {errs.street && <div className="dp-err">{errs.street}</div>}
 
-            <label htmlFor="dp-itemq">Items * <small className="dp-hint">type a name (Tamil or English) and press Enter / tap to add</small></label>
-            <Combo id="dp-itemq" value={iq} onChange={setIq} options={itemOptions} onPick={pickItem} placeholder="Type an item, e.g. brain, மூளை, beef" invalid={!!errs.items} emptyText="No item found" />
-            <div className="dp-items">
-              {!addedLines.length && <div className="dp-none">No items added yet.</div>}
-              {addedLines.map(l => {
-                const q = qty[l.id] || 0;
-                return (
-                  <div className="dp-item on" key={l.id}>
-                    <div className="dp-iname"><b>{l.name}</b><small>{lineHint(l)}</small></div>
-                    <div className="dp-ctl">
-                      <div className="dp-qty">
-                        <button type="button" aria-label={`Decrease ${l.name}`} onClick={() => setLineQty(l, decQty(l, q))}>−</button>
-                        <span>{fmtQty(l, q)}</span>
-                        <button type="button" aria-label={`Increase ${l.name}`} onClick={() => setLineQty(l, incQty(l, q))}>+</button>
+              <label htmlFor="dp-itemq">Items * <small className="dp-hint">type a name (Tamil or English) and press Enter / tap to add</small></label>
+              <Combo id="dp-itemq" value={iq} onChange={setIq} options={itemOptions} onPick={pickItem} placeholder="Type an item, e.g. brain, மூளை, beef" invalid={!!errs.items} emptyText="No item found" />
+              <div className="dp-items">
+                {!addedLines.length && <div className="dp-none">No items added yet.</div>}
+                {addedLines.map(l => {
+                  const q = qty[l.id] || 0;
+                  return (
+                    <div className="dp-item on" key={l.id}>
+                      <div className="dp-iname"><b>{l.name}</b><small>{lineHint(l)}</small></div>
+                      <div className="dp-ctl">
+                        <div className="dp-qty">
+                          <button type="button" aria-label={`Decrease ${l.name}`} onClick={() => setLineQty(l, decQty(l, q))}>−</button>
+                          <span>{fmtQty(l, q)}</span>
+                          <button type="button" aria-label={`Increase ${l.name}`} onClick={() => setLineQty(l, incQty(l, q))}>+</button>
+                        </div>
+                        <button type="button" className="dp-rm" aria-label={`Remove ${l.name}`} onClick={() => setLineQty(l, 0)}>✕</button>
                       </div>
-                      <button type="button" className="dp-rm" aria-label={`Remove ${l.name}`} onClick={() => setLineQty(l, 0)}>✕</button>
                     </div>
-                  </div>
-                );
-              })}
-            </div>
-            {errs.items && <div className="dp-err">{errs.items}</div>}
+                  );
+                })}
+              </div>
+              {errs.items && <div className="dp-err">{errs.items}</div>}
 
-            <fieldset className="dp-charge">
-              <legend>Delivery charge applicable?</legend>
-              <label className={"dp-radio" + (chargeOn === "yes" ? " on" : "")}>
-                <input type="radio" name="dp-charge" checked={chargeOn === "yes"} onChange={() => { setCharge("yes"); setTouched(true); }} /> Yes (+{rupee(DELIVERY_CHARGE)})
-              </label>
-              <label className={"dp-radio" + (chargeOn === "no" ? " on" : "")}>
-                <input type="radio" name="dp-charge" checked={chargeOn === "no"} onChange={() => { setCharge("no"); setTouched(true); }} /> No
-              </label>
-              <small>Website rule: {rupee(DELIVERY_CHARGE)} when the items are worth less than {rupee(FREE_DELIVERY_FROM)}. This is only a suggestion; choose what applies.</small>
-            </fieldset>
+              <fieldset className="dp-charge">
+                <legend>Delivery charge applicable?</legend>
+                <label className={"dp-radio" + (chargeOn === "yes" ? " on" : "")}>
+                  <input type="radio" name="dp-charge" checked={chargeOn === "yes"} onChange={() => { setCharge("yes"); setTouched(true); }} /> Yes (+{rupee(DELIVERY_CHARGE)})
+                </label>
+                <label className={"dp-radio" + (chargeOn === "no" ? " on" : "")}>
+                  <input type="radio" name="dp-charge" checked={chargeOn === "no"} onChange={() => { setCharge("no"); setTouched(true); }} /> No
+                </label>
+                <small>Website rule: {rupee(DELIVERY_CHARGE)} when the items are worth less than {rupee(FREE_DELIVERY_FROM)}. This is only a suggestion; choose what applies.</small>
+              </fieldset>
 
-            <div className="dp-sum">
-              <div><span>Items value</span><span>{rupee(subtotal)}</span></div>
-              <div><span>Delivery charge</span><span>{rupee(deliveryCharge)}</span></div>
-              <div className="t"><span>Total</span><span>{rupee(total)}</span></div>
-            </div>
+              <div className="dp-sum">
+                <div><span>Items value</span><span>{rupee(subtotal)}</span></div>
+                <div><span>Delivery charge</span><span>{rupee(deliveryCharge)}</span></div>
+                <div className="t"><span>Total</span><span>{rupee(total)}</span></div>
+              </div>
 
-            <div className="dp-actions">
-              <button className="btn" type="button" disabled={saving} onClick={save}>{saving ? "Saving…" : editId ? "Save changes" : "Add order"}</button>
-              {(editId || subtotal > 0 || f.name) && <button className="btn ghost" type="button" disabled={saving} onClick={resetForm}>{editId ? "Cancel edit" : "Clear form"}</button>}
+              <div className="dp-actions">
+                <button className="btn" type="button" disabled={saving} onClick={save}>{saving ? "Saving…" : editId ? "Save changes" : "Add order"}</button>
+                {(editId || subtotal > 0 || f.name) && <button className="btn ghost" type="button" disabled={saving} onClick={() => { resetForm(); if (editId) setShowForm(false); }}>{editId ? "Cancel edit" : "Clear form"}</button>}
+              </div>
             </div>
-          </div>
+            </>
+          )}
 
           <div className="dp-listhead">
-            <h2 className="dp-h">Orders by zone <small>({entries.length} · {rupee(groups.reduce((s, g) => s + g.total, 0))})</small></h2>
+            <h2 className="dp-h">Orders by zone <small>({allEntries.length} · {rupee(groups.reduce((s, g) => s + g.total, 0))})</small></h2>
             <span>
               <button className="btn ghost sm" onClick={() => load(key, date)} disabled={loading}>{loading ? "Loading…" : "↻ Refresh"}</button>{" "}
-              <button className="btn sm" onClick={downloadDoc} disabled={exporting || !entries.length}>{exporting ? "Preparing…" : "⬇ Download Word (.docx)"}</button>{" "}
-              <button className="btn ghost sm" onClick={() => { setKey(""); setEntries([]); setNotice(""); resetForm(); }}>Sign out</button>
+              <button className="btn sm" onClick={downloadDoc} disabled={exporting || !allEntries.length}>{exporting ? "Preparing…" : "⬇ Download Word (.docx)"}</button>{" "}
+              <button className="btn ghost sm" onClick={() => { setKey(""); setEntries([]); setWebOrders([]); setNotice(""); resetForm(); }}>Sign out</button>
             </span>
           </div>
 
+          {warn && <div className="dp-error" role="alert">{warn}</div>}
+          <div className="dp-source">{webEntries.length} website order{webEntries.length === 1 ? "" : "s"} (Orders sheet) · {entries.length} hand-entered. Streets are read from each order's address, with the landmark added to it.</div>
           {!groups.length && !loading && <div className="dp-card">No orders for this date yet.</div>}
           {groups.map(g => (
             <section className="dp-zonecard" key={g.zone}>
@@ -271,14 +320,38 @@ export default function DeliveryPlanner() {
                 <article className="dp-order" key={en.id}>
                   <div className="dp-onum">{i + 1}</div>
                   <div className="dp-obody">
-                    <div><b>{en.name}</b> · <a href={`tel:+91${en.mobile}`}>{en.mobile}</a></div>
-                    <div className="dp-addr"><b>{en.street}</b> — {en.address}</div>
-                    <ul>{en.items.map((it, k) => <li key={k}>{it.name} – {it.qtyText} <span>({rupee(it.amount)})</span></li>)}</ul>
+                    <div>
+                      <b>{en.name}</b> · <a href={`tel:+91${en.mobile}`}>{en.mobile}</a>
+                      {en.alt && <> · Alt <a href={`tel:+91${en.alt}`}>{en.alt}</a></>}{" "}
+                      <span className={"dp-tag " + (en.source === "website" ? "web" : "man")}>{en.source === "website" ? "Website" : "Manual"}</span>
+                      {en.payment && <span className={"dp-tag pay " + en.payment.toLowerCase()}>{en.payment === "COD" ? "COD – collect" : "Paid"}</span>}
+                    </div>
+                    <div className="dp-addr">
+                      {en.street ? <b>{en.street}</b> : <b className="dp-nostreet">Street not identified</b>}
+                      {en.streetFrom === "assigned" && <small className="dp-assigned"> (set by hand)</small>} — {withLinks(en.address)}
+                    </div>
+                    <ul>{en.items.map((it, k) => <li key={k}>{itemText(it)}{it.amount > 0 && <span> ({rupee(it.amount)})</span>}</li>)}</ul>
+                    {en.notes && <div className="dp-note">📝 {en.notes}</div>}
                     <div className="dp-ototal">{rupee(en.total)}{en.deliveryCharge > 0 && <small> (incl. {rupee(en.deliveryCharge)} delivery)</small>}</div>
+                    {assignFor === en.id && (
+                      <div className="dp-assign">
+                        <Combo id={`dp-assign-${en.id}`} value={aq} onChange={setAq} options={streetChoices(aq)} onPick={o => assign(en, o)} placeholder="Type the street, e.g. siva, thaika, zone 2" emptyText="No street found" />
+                        <button className="btn ghost sm" onClick={() => { setAssignFor(""); setAq(""); }}>Cancel</button>
+                      </div>
+                    )}
                   </div>
                   <div className="dp-oact">
-                    <button className="btn ghost sm" onClick={() => edit(en)} aria-label={`Edit ${en.name}`}>✎ Edit</button>
-                    <button className="btn danger sm" onClick={() => remove(en)} aria-label={`Delete ${en.name}`}>🗑</button>
+                    {en.source === "website" ? (
+                      <>
+                        <button className={"btn sm" + (en.streetFrom === "none" ? "" : " ghost")} onClick={() => { setAssignFor(assignFor === en.id ? "" : en.id); setAq(""); }} aria-label={`Set street for ${en.name}`}>📍 Street</button>
+                        {en.streetFrom === "assigned" && <button className="btn ghost sm" onClick={() => assign(en, null)} aria-label={`Use automatic street for ${en.name}`}>↺ Auto</button>}
+                      </>
+                    ) : (
+                      <>
+                        <button className="btn ghost sm" onClick={() => edit(en)} aria-label={`Edit ${en.name}`}>✎ Edit</button>
+                        <button className="btn danger sm" onClick={() => remove(en)} aria-label={`Delete ${en.name}`}>🗑</button>
+                      </>
+                    )}
                   </div>
                 </article>
               ))}

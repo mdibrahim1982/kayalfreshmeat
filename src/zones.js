@@ -36,3 +36,44 @@ export const streetRank = street => {
 
 // Flat list for the street autocomplete, in the same order as the zone lists above
 export const STREET_OPTIONS = ZONES.flatMap(z => z.streets.map(street => ({ street, zone: z.id })));
+
+// Other spellings customers use when typing an address (English letters, lower case; spaces / dots are ignored).
+// Used to find the street inside an order's address. Add more here when you see an address that was not recognised.
+export const STREET_ALIASES = {
+  "Sivankovil street": ["sivankoil", "sivankovil", "சிவன்கோவில்", "சிவன்கோயில்"],
+  "Kaatuthaika street": ["kaatuthaika", "kattuthaika", "kaatuthaikka", "kattuthaikka"],
+  "Bakar Aalim colony": ["bakaraalim", "bakaralim", "bakar alim"],
+  "Akbarsha Nagar": ["akbarsha", "akbarshah", "akbarsa"],
+  "Marutuvar street": ["marutuvar", "maruthuvar", "maruthuvarstreet"],
+  "Pudukadai street": ["pudukadai", "pudukkadai", "pudukkadaistreet"],
+  "Thaika street": ["thaika", "thaikka", "taika", "taikka"],
+  "Moghudoom street": ["moghudoom", "mogudoom", "mohudoom", "mogdoom"],
+  "Eb office street": ["eboffice", "ebstreet", "ebofficestreet"],
+  "Melapalli street": ["melapalli", "melapalli", "melapally", "melepalli"],
+  "L.F Road": ["lfroad", "lfrd"],
+  "BSNL Exchange": ["bsnl"],
+  "Muhydeen street": ["muhydeen", "muhiyadeen", "muhyideen", "muhiyideen", "mohideen"],
+  "Cross / Kurukku street": ["kurukku", "kurukkustreet"],
+  "Aarampalli street": ["aarampalli", "arampalli", "aarampally"],
+  "Sudukkai street (up to Jalalliyah)": ["sudukkai", "sudukai", "sudukkaistreet"],
+  "Seppukodanjaan street": ["seppukodanjaan", "seppukodanjan", "seppukodan"],
+  "Kutukkal street": ["kutukkal", "kutukal", "kuttukkal"],
+  "Mahalara nagar": ["mahalara", "mahalaranagar", "mahalra"],
+  "Jailaani palli": ["jailaani", "jailani", "jylani"],
+  "Komaan middle street": ["komaan", "komaanmiddle", "koman middle"],
+  "Nainar street": ["nainar", "nainarstreet"],
+  "Keelanainar street": ["keelanainar", "keelainainar", "keelanainarstreet"],
+  "Haaji appa taikka street": ["haajiappa", "hajiappa", "haajiappataikka", "hajiappataika"],
+  "Customs road": ["customs", "customsroad"],
+  "Deevu street": ["deevu", "dheevu", "deevustreet"],
+  "Beach road": ["beachroad", "beachrd"],
+  "Solukaar street": ["solukaar", "solukar", "solugar"],
+  "Kochiyaar street": ["kochiyaar", "kochiyar", "kochiar"],
+  "Sulaimaan nagar": ["sulaimaan", "sulaiman", "sulaimannagar"],
+  "Mangalavaadi": ["mangalavaadi", "mangalavadi", "mangalavaadhi"],
+  "Maricarpalli street": ["maricarpalli", "maricarpally", "marikarpalli"],
+  "Appapalli street": ["appapalli", "appapally"],
+  "K.M.T": ["kmt"],
+  "Qaydae Millath nagar": ["qaydae", "qaidemillath", "qaydemillath", "kaidemillath", "millath"],
+  "K.T.M street": ["ktm", "ktmstreet"],
+};

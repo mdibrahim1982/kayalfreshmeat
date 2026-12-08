@@ -68,3 +68,17 @@
 .dp-ctl{display:flex;align-items:center;gap:6px;flex:none}
 .dp-rm{border:0;background:none;color:var(--red);font-size:1.1rem;font-weight:800;cursor:pointer;padding:6px}
 @media(max-width:420px){.dp-item{flex-wrap:wrap}.dp-ctl{width:100%;justify-content:space-between}.dp-qty span{min-width:80px}}
+
+/* website orders (Orders sheet) */
+.dp-source{color:var(--mute);font-size:.82rem;margin:2px 2px 8px}
+.dp-warn,.dp-error a{color:inherit}
+.dp-tag{display:inline-block;font-size:.68rem;font-weight:800;border-radius:999px;padding:1px 8px;margin-left:4px;vertical-align:1px;color:#fff;background:var(--green)}
+.dp-tag.man{background:#6b5a52}
+.dp-tag.pay.cod{background:#e08a00}
+.dp-tag.pay.paid{background:#1f7a3d}
+.dp-nostreet{color:var(--red)}
+.dp-assigned{color:var(--mute);font-weight:400}
+.dp-note{color:var(--ink);background:#fff7d6;border-radius:8px;padding:3px 8px;margin:4px 0;font-size:.84rem}
+.dp-assign{display:flex;gap:8px;align-items:flex-start;margin-top:8px}
+.dp-assign .dp-combo{flex:1}
+.dp-obody a{overflow-wrap:anywhere}

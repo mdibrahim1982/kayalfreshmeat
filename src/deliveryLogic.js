@@ -1,5 +1,5 @@
 // Pure helpers for the delivery planner (no React) - easy to test
-import { ZONE_ORDER, zoneOfStreet, streetRank } from "./zones.js";
+import { ZONE_ORDER, zoneOfStreet, streetRank, UNASSIGNED, STREET_ALIASES, STREET_OPTIONS } from "./zones.js";
 
 // Same price rules as the website: q250 = special price for exactly 250 gm
 export const amountFor = (line, q) => (line.q250 && q === 0.25 ? line.q250 : Math.round(line.price * q));
@@ -73,4 +73,96 @@ export function filterOptions(options, query, haystacks) {
     if (best >= 0) hits.push({ o, best, idx });
   });
   return hits.sort((a, b) => a.best - b.best || a.idx - b.idx).map(h => h.o);
+}
+
+// ---- Website orders (the "Orders" sheet) --------------------------------------------------
+const GENERIC = /(street|road|st|rd)$/;
+// All search keys of every street: its own name (without "street" / "road") plus the aliases in zones.js
+// ("street" / "road" are dropped from a key unless that would leave fewer than 3 letters, e.g. "lfroad")
+const keyOf = t => { const k = norm(t); const s = k.replace(GENERIC, ""); return s.length >= 3 ? s : k; };
+const STREET_KEYS = STREET_OPTIONS.map((o, idx) => {
+  const keys = new Set([keyOf(o.street), ...(STREET_ALIASES[o.street] || []).map(keyOf)].filter(k => k.length >= 3));
+  return { street: o.street, zone: o.zone, idx, keys: [...keys] };
+});
+
+// Is `key` inside `hay`, allowing one wrong / missing / extra letter (only for keys of 7+ letters)?
+function fuzzyIncludes(hay, key) {
+  if (key.length < 7 || GENERIC.test(key)) return false; // short or "...street" keys are too weak for fuzzy matching
+  for (let len = key.length - 1; len <= key.length + 1; len++) {
+    for (let i = 0; i + len <= hay.length; i++) {
+      if (editDistance(hay.slice(i, i + len), key, 1) <= 1) return true;
+    }
+  }
+  return false;
+}
+function editDistance(a, b, max) {
+  if (Math.abs(a.length - b.length) > max) return max + 1;
+  let prev = Array.from({ length: b.length + 1 }, (_, j) => j);
+  for (let i = 1; i <= a.length; i++) {
+    const cur = [i];
+    let rowMin = i;
+    for (let j = 1; j <= b.length; j++) {
+      cur[j] = Math.min(prev[j] + 1, cur[j - 1] + 1, prev[j - 1] + (a[i - 1] === b[j - 1] ? 0 : 1));
+      if (cur[j] < rowMin) rowMin = cur[j];
+    }
+    if (rowMin > max) return max + 1;
+    prev = cur;
+  }
+  return prev[b.length];
+}
+
+// Street named inside a piece of address text ("12/4 Sivan Kovil St., near mosque" -> "Sivankovil street"), or "".
+// The longest matching name wins ("Kaatuthaika street" beats "Thaika street" when both appear inside the text).
+export function matchStreet(text) {
+  const hay = norm(text);
+  if (!hay) return "";
+  let best = null;
+  const consider = (s, len, exact) => {
+    const score = (exact ? 1000 : 0) + len;
+    if (!best || score > best.score) best = { street: s.street, score };
+  };
+  STREET_KEYS.forEach(s => s.keys.forEach(k => { if (hay.includes(k)) consider(s, k.length, true); }));
+  if (!best) STREET_KEYS.forEach(s => s.keys.forEach(k => { if (fuzzyIncludes(hay, k)) consider(s, k.length, false); }));
+  return best ? best.street : "";
+}
+
+const URL_RE = /https?:\/\/\S+/i;
+export const isUrl = s => URL_RE.test(String(s || ""));
+const DEFAULT_AREA = new Set(["காயல்பட்டணம்", "kayalpattinam", "kayalpatnam", "kayalpatinam", "காயல்பட்டினம்"].map(norm));
+
+// "12, Main lane" + landmark "near mosque / https://maps..." + area (only when it is not the default town)
+export function composeAddress(o) {
+  const parts = [];
+  const add = t => { const v = String(t || "").trim(); if (v && !parts.some(p => norm(p).includes(norm(v)))) parts.push(v); };
+  add(o.address); add(o.landmark);
+  if (o.area && !DEFAULT_AREA.has(norm(o.area))) add(o.area);
+  return parts.join(", ");
+}
+
+// "பீஃப்: 1 கிலோ 500 கிராம் – ₹675" lines  ->  items + the delivery-charge line
+export function parseOrderItems(lines) {
+  const items = []; let deliveryCharge = 0;
+  (Array.isArray(lines) ? lines : String(lines || "").split("\n")).forEach(raw => {
+    const line = String(raw).trim();
+    if (!line) return;
+    const m = /^(.*?)\s*:\s*(.*?)\s*[–—-]\s*₹\s*([\d,]+)\s*$/.exec(line);
+    const charge = /^(டெலிவரி|delivery)/i.test(line) ? /₹\s*([\d,]+)/.exec(line) : null;
+    if (charge) deliveryCharge += Number(charge[1].replace(/,/g, ""));
+    else if (m) items.push({ id: "", name: m[1], qtyText: m[2], amount: Number(m[3].replace(/,/g, "")), quantity: 0 });
+    else items.push({ id: "", name: line, qtyText: "", amount: 0, quantity: 0, text: line });
+  });
+  return { items, deliveryCharge };
+}
+
+// One website order (a row of the Orders sheet) in the same shape as a hand-entered delivery order
+export function websiteEntry(o, override) {
+  const picked = (override && override.street) || matchStreet(o.address) || matchStreet(o.landmark) || matchStreet(o.area) || "";
+  const { items, deliveryCharge } = parseOrderItems(o.items);
+  return {
+    id: "W" + o.orderId, source: "website", orderId: o.orderId, deliveryDate: o.deliveryDate,
+    name: o.name, mobile: o.mobile, alt: o.alt, address: composeAddress(o), landmark: o.landmark, notes: o.notes,
+    street: picked, zone: picked ? zoneOfStreet(picked) : UNASSIGNED, streetFrom: override && override.street ? "assigned" : picked ? "auto" : "none",
+    items, deliveryCharge, total: o.total || items.reduce((s, i) => s + i.amount, 0) + deliveryCharge,
+    subtotal: (o.total || 0) - deliveryCharge, payment: o.payment || "", status: o.status, createdAt: o.createdAt,
+  };
 }
