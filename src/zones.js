@@ -6,7 +6,7 @@ export const ZONES = [
     "L.F Road", "BSNL Exchange",
   ] },
   { id: "Zone 2", streets: [
-    "Muhydeen street", "Cross Street", "Aarampalli street", "Sadukkai street (up to Jalalliyah)",
+    "Muhydeen street", "Cross Street", "Aarampalli street", "Saduckai street (up to Jalalliyah)",
     "Seppukodanjaan street", "Kutukkal street", "Sethu Raja Street", "Mahalara nagar", "Jailaani palli", "Komaan middle street",
     "Nainar street", "Keelanainar street",
   ] },
