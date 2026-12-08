@@ -12,7 +12,7 @@ export const ZONES = [
   ] },
   { id: "Zone 3", streets: [
     "Haaji appa taikka street", "Customs road", "Deevu street", "karpudayar palli", "Beach road", "Solukaar street",
-    "Kochiyaar street", "Sulaimaan nagar", "Mangalavaadi", "Maricarpalli street", "Appapalli street",
+    "Kochiyaar street", "Sulaimaan nagar", "Mangalavaadi", "Maricarpalli street", "Appapalli street","Sinna Nesavu street", 
     "K.M.T", "Qaydae Millath nagar", "K.T.M street",
   ] },
 ];
