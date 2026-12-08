@@ -94,3 +94,12 @@ For planning deliveries: enter an order (customer name, mobile, address, street/
 - **Storage:** a new `Delivery Plan` sheet (created automatically) through the same Apps Script. It uses the same `ANALYTICS_ADMIN_KEY` as the analytics page and never touches `Orders` / `Products`. Paste the updated `order-capture/google-apps-script.gs` and create a new deployment version.
 - **Word export:** "Download Word (.docx)" gives a landscape A4 document: a summary page, then one page per zone (sorted by street) with a tick box per order. Needs `npm install` once (adds the `docx` package; it is only loaded when you press the button).
 - Orders are saved per delivery date (default: next Sunday). Pick another date to see / print it.
+
+## Delivery planner: website orders in "Orders by zone"
+`/#delivery` now fills **Orders by zone** from the **Orders** sheet (read-only) for the chosen delivery date, together with any hand-entered orders.
+- **Which orders:** confirmed orders only (status not "pending"). The delivery date is read from the Orders sheet's `Delivery` column (Tamil or English date text); if it cannot be read, the first Sunday after `Created At` is used.
+- **Street / zone:** found from the `Address` column (then `Landmark`, then `Area`) by matching the streets in `src/zones.js`; spelling variants and small typos are tolerated. Add more spellings to `STREET_ALIASES` in `src/zones.js`. An address that is not recognised goes to **Unassigned** ("Street not identified").
+- **Address shown/printed:** `Address` + `Landmark` (a Google Maps link becomes a clickable map link) + `Area` when it is not the default town. `Alt Mobile`, `Notes`, the item lines, the delivery charge, the total and **COD / Paid** (from the status) are shown too.
+- **Fix a street by hand:** tap **📍 Street** on an order and type the street. It is saved in a small sheet, `Delivery Street Map`; **↺ Auto** goes back to the automatic match. The Orders sheet is never changed.
+- **Order inside a zone** follows the street order in `src/zones.js` (Sivankovil street before Kaatuthaika street, ...).
+- **Apps Script:** paste the latest `order-capture/google-apps-script.gs` (it also contains the hand-entered "Delivery Plan" functions) and create a new deployment version. Until then the planner shows "The Apps Script is out of date".
