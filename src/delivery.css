@@ -116,3 +116,13 @@
 .dp-totals .dp-parts{display:flex;flex-wrap:wrap;gap:4px 12px;margin-top:3px;font-size:.82rem;font-weight:400;color:var(--mute)}
 .dp-totals .dp-grouprow td{background:#f2fbea;font-weight:700;color:var(--green)}
 .dp-totals .dp-grouprow td small,.dp-totals .dp-grouprow .dp-parts{color:var(--mute)}
+
+.dp-order.new{background:#fff1c9;border-left:6px solid #e8590c;box-shadow:inset 0 0 0 2px #ffb347;cursor:pointer}
+.dp-tag.newtag{background:#e8590c;margin:0 6px 0 0;animation:dpPulse 1.4s ease-in-out infinite}
+@keyframes dpPulse{50%{opacity:.55}}
+.dp-newbadge{display:inline-block;margin-left:6px;padding:0 7px;border-radius:999px;background:#e8590c;color:#fff;font-size:.72rem;font-weight:800}
+.dp-newbar{display:flex;flex-wrap:wrap;align-items:center;gap:8px 12px;background:#fff1c9;border:2px solid #e8590c;border-radius:12px;padding:8px 12px;margin:8px 0;color:#7a2e00}
+.dp-newbar .btn{margin-left:auto}
+.dp-totals .dp-childrow td{font-weight:500;padding-left:22px;background:#fbfdf8}
+.dp-totals .dp-childrow td:first-child{color:#444}
+@media (prefers-reduced-motion:reduce){.dp-tag.newtag{animation:none}}

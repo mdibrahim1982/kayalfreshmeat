@@ -1,11 +1,11 @@
-import { useState, useEffect, useCallback, useMemo } from "react";
+import { useState, useEffect, useCallback, useMemo, useRef } from "react";
 import { adminCall } from "./analytics.js";
 import { getAdminKey, setAdminKey } from "./adminSession.js";
 import { LINES, fmtQty, DELIVERY_CHARGE, FREE_DELIVERY_FROM } from "./App.jsx"; // same products and prices as the website
 import { ZONES, STREET_OPTIONS, OTHER_STREET, UNASSIGNED, HOME_PICKUP, zoneOfStreet } from "./zones.js";
 import { PRODUCT_EN } from "./i18n.jsx";
 import Combo from "./Combo.jsx";
-import { buildItems, sumItems, incQty, decQty, chargeSuggested, validateEntry, groupByZone, nextSundayISO, longDate, filterOptions, norm, websiteEntry, isUrl, lineForItem, qtyFromText, itemTotals, groupCurry } from "./deliveryLogic.js";
+import { buildItems, sumItems, incQty, decQty, chargeSuggested, validateEntry, groupByZone, nextSundayISO, longDate, filterOptions, norm, websiteEntry, isUrl, lineForItem, qtyFromText, itemTotals, groupCurry, isNewOrder } from "./deliveryLogic.js";
 import Stickers from "./Stickers.jsx";
 import "./delivery.css";
 
@@ -16,7 +16,14 @@ const ITEM_BASE = LINES.map(l => ({ key: l.id, line: l, label: l.name, en: engli
 
 const rupee = n => `₹${Number(n || 0).toLocaleString("en-IN")}`;
 const EMPTY = { name: "", mobile: "", address: "", street: "", streetOther: "", pickup: "no", payment: "COD" }; // pickup "yes" = home pickup; payment "COD" = collect cash on delivery
-const tabLabel = t => (t === HOME_PICKUP ? "🏠 Home Pickup" : t);
+const TOTALS_TAB = "__totals";
+const tabLabel = t => (t === HOME_PICKUP ? "🏠 Home Pickup" : t === TOTALS_TAB ? "📦 Item totals" : t);
+// Which website orders have been viewed is remembered in this browser only (never sent anywhere)
+const SEEN_KEY = "kfm-seen-orders", SINCE_KEY = "kfm-seen-since";
+const readSeen = () => { try { return JSON.parse(localStorage.getItem(SEEN_KEY) || "{}") || {}; } catch (e) { return {}; } };
+const readSince = () => { // first time the planner is opened in this browser: older orders are not "new"
+  try { const v = Number(localStorage.getItem(SINCE_KEY)); if (v > 0) return v; const n = Date.now() + 19800000; localStorage.setItem(SINCE_KEY, String(n)); return n; } catch (e) { return Date.now() + 19800000; }
+};
 // "12 கிலோ 750 கிராம்" / "9 பீஸ்" for a supplier-list row (rows of old products are shown as ordered)
 const qtyLabel = t => (t.line ? fmtQty(t.line, t.quantity) : t.kind === "kg" ? `${t.quantity} கிலோ` : `${t.quantity} பீஸ்`);
 async function copyText(text) {
@@ -76,7 +83,8 @@ export default function DeliveryPlanner() {
   const [orig, setOrig] = useState({});            // original quantity + amount per line: the price is kept while the quantity is unchanged
   const [errs, setErrs] = useState({});
   const [saving, setSaving] = useState(false);
-  const [showTotals, setShowTotals] = useState(false);     // item totals for the supplier
+  const [seen, setSeen] = useState(readSeen);          // website orders already viewed
+  const [since] = useState(readSince);
   const [showStickers, setShowStickers] = useState(false);   // 3.5 x 3.5 cm packing-box stickers
   const [working, setWorking] = useState("");   // status message while an order / street is being saved (shown as a banner, buttons are locked)
   const [exporting, setExporting] = useState(false);
@@ -95,9 +103,19 @@ export default function DeliveryPlanner() {
   // One tab per group (Home Pickup is the default view); "All" shows every group again
   const [tab, setTab] = useState(HOME_PICKUP);
   const byZone = useMemo(() => Object.fromEntries(groups.map(g => [g.zone, g])), [groups]);
-  const tabs = useMemo(() => [HOME_PICKUP, ...ZONES.map(z => z.id), ...(byZone[UNASSIGNED] ? [UNASSIGNED] : []), "All"], [byZone]);
+  const tabs = useMemo(() => [HOME_PICKUP, ...ZONES.map(z => z.id), ...(byZone[UNASSIGNED] ? [UNASSIGNED] : []), "All", TOTALS_TAB], [byZone]);
   const activeTab = tabs.includes(tab) ? tab : HOME_PICKUP;
-  const shown = activeTab === "All" ? groups : byZone[activeTab] ? [byZone[activeTab]] : [];
+  const shown = activeTab === TOTALS_TAB ? [] : activeTab === "All" ? groups : byZone[activeTab] ? [byZone[activeTab]] : [];
+  const isNew = en => isNewOrder(en, seen, since);
+  const newCount = useMemo(() => allEntries.filter(en => isNewOrder(en, seen, since)).length, [allEntries, seen, since]);
+  const newIn = t => allEntries.filter(en => isNewOrder(en, seen, since) && (t === "All" || groups.find(g => g.zone === t)?.entries.includes(en))).length;
+  const markSeen = ids => setSeen(prev => {
+    if (!ids.some(id => !prev[id])) return prev;
+    const n = { ...prev }; ids.forEach(id => { n[id] = 1; });
+    const keep = Object.keys(n).slice(-1500); const out = {}; keep.forEach(k => { out[k] = 1; }); // keep the list short
+    try { localStorage.setItem(SEEN_KEY, JSON.stringify(out)); } catch (e) { /* private mode: only for this visit */ }
+    return out;
+  });
   // everything ordered for this delivery day (all groups), added up per item
   const totals = useMemo(() => groupCurry(itemTotals(allEntries, LINES), allEntries, LINES), [allEntries]);
   const totalsText = useMemo(() => `Kayal Fresh Meat – items needed for ${longDate(date)}\n\n` + totals.map(t => `${t.name} – ${qtyLabel(t)}` + (t.parts ? t.parts.map(x => `\n   • ${x.name} – ${qtyLabel(x)}`).join("") : "")).join("\n"), [totals, date]);
@@ -140,23 +158,32 @@ export default function DeliveryPlanner() {
   };
 
   // Loads hand-entered orders ("Delivery Plan" sheet) and website orders ("Orders" sheet) for the date
-  const load = useCallback(async (k, d) => {
-    setLoading(true); setError(""); setWarn("");
+  const load = useCallback(async (k, d, quiet) => {
+    if (!quiet) { setLoading(true); setError(""); setWarn(""); }
     try {
       const [a, b] = await Promise.all([adminCall("delivery-list", k, { date: d }), adminCall("delivery-orders", k, { date: d })]);
       const authFail = r => r && (r.error === "unauthorized" || r.error === "not_configured" || r.error === "too_many_attempts");
       if (authFail(a)) { fail(a); setLoading(false); return; }
       if (authFail(b)) { fail(b); setLoading(false); return; }
+      if (quiet && !(a && a.success) && !(b && b.success)) return; // a failed background refresh keeps what is on screen
       const problems = [];
       if (a && a.success) setEntries(a.entries); else { setEntries([]); problems.push("Hand-entered orders: " + (ERRORS[a && a.error] || (a && a.error) || "could not be loaded")); }
       if (b && b.success) { setWebOrders(b.orders); setOverrides(b.overrides || {}); setEdits(b.edits || {}); } else { setWebOrders([]); setOverrides({}); setEdits({}); problems.push("Website orders: " + (ERRORS[b && b.error] || (b && b.error) || "could not be loaded")); }
       setDates(mergeDates(a && a.success ? a.dates : [], b && b.success ? b.dates : []));
-      if (problems.length) setWarn(problems.join(" "));
-    } catch (e) { setError("Could not reach the server. Check your connection and try again."); }
+      if (problems.length && !quiet) setWarn(problems.join(" "));
+    } catch (e) { if (!quiet) setError("Could not reach the server. Check your connection and try again."); }
     setLoading(false);
   }, []);
 
   useEffect(() => { if (key) load(key, date); }, [key, date, load]);
+  // New website orders show up by themselves: quiet refresh every minute while the page is open and visible and nothing is being saved
+  const busy = useRef(false);
+  busy.current = !!(working || saving || exporting);
+  useEffect(() => {
+    if (!key) return undefined;
+    const id = setInterval(() => { if (!document.hidden && !busy.current) load(key, date, true); }, 60000);
+    return () => clearInterval(id);
+  }, [key, date, load]);
   useEffect(() => { const t = document.title; document.title = "Delivery Planner"; return () => { document.title = t; }; }, []);
 
   const submitKey = e => { e.preventDefault(); const k = input.trim(); if (k) { setInput(""); setKey(k); } };
@@ -395,7 +422,6 @@ export default function DeliveryPlanner() {
               <button className="btn ghost sm" onClick={() => load(key, date)} disabled={loading}>{loading ? "Loading…" : "↻ Refresh"}</button>{" "}
               <button className={"btn ghost sm" + (exporting ? " on" : "")} onClick={downloadDoc} disabled={exporting || !allEntries.length}>{exporting ? "Preparing…" : "⬇ Download Word (.docx)"}</button>{" "}
               <button className={"btn ghost sm" + (showStickers ? " on" : "")} onClick={() => setShowStickers(v => !v)} disabled={!allEntries.length} aria-pressed={showStickers}>🏷 Stickers (3.5 cm)</button>{" "}
-              <button className={"btn ghost sm" + (showTotals ? " on" : "")} onClick={() => setShowTotals(v => !v)} disabled={!allEntries.length} aria-expanded={showTotals}>📦 Item totals</button>{" "}
               <button className="btn ghost sm" onClick={() => { setKey(""); setEntries([]); setWebOrders([]); setNotice(""); resetForm(); }}>Sign out</button>
             </span>
           </div>
@@ -404,16 +430,16 @@ export default function DeliveryPlanner() {
           <div className="dp-source">{webEntries.length} website order{webEntries.length === 1 ? "" : "s"} (Orders sheet) · {entries.length} hand-entered. Streets are read from each order's address, with the landmark added to it.</div>
           {!groups.length && !loading && <div className="dp-card">No orders for this date yet.</div>}
           {showStickers && <Stickers entries={groups.flatMap(g => g.entries)} dateLabel={longDate(date)} onClose={() => setShowStickers(false)} />}
-          {showTotals && groups.length > 0 && (
+          {activeTab === TOTALS_TAB && groups.length > 0 && (
             <section className="dp-card dp-totals" aria-label="Item totals for the supplier">
               <h3>📦 Items needed · {longDate(date)}</h3>
               <table>
                 <thead><tr><th>Item</th><th>Total</th></tr></thead>
                 <tbody>
-                  {totals.map(t => (
-                    <tr key={t.key} className={t.group ? "dp-grouprow" : undefined}>
-                      <td>{t.name}</td>
-                      <td><b>{qtyLabel(t)}</b>{t.kind === "kg" && <small> ({t.quantity} kg)</small>}<small className="dp-ords"> · {t.orders} order{t.orders === 1 ? "" : "s"}</small>{t.parts && <div className="dp-parts">{t.parts.map(x => <span key={x.key}>{x.name}: {qtyLabel(x)}</span>)}</div>}</td>
+                  {totals.flatMap(t => [t, ...(t.parts || [])]).map(t => (
+                    <tr key={(t.child ? "c-" : "") + t.key} className={t.group ? "dp-grouprow" : t.child ? "dp-childrow" : undefined}>
+                      <td>{t.child ? "↳ " : ""}{t.name}</td>
+                      <td><b>{qtyLabel(t)}</b>{t.kind === "kg" && <small> ({t.quantity} kg)</small>}<small className="dp-ords"> · {t.orders} order{t.orders === 1 ? "" : "s"}</small></td>
                     </tr>
                   ))}
                 </tbody>
@@ -425,25 +451,31 @@ export default function DeliveryPlanner() {
               </div>
             </section>
           )}
+          {newCount > 0 && (
+            <div className="dp-newbar" role="status">
+              🔔 <b>{newCount} new order{newCount === 1 ? "" : "s"}</b> – tap an order to mark it as seen.
+              <button className="btn ghost sm" onClick={() => markSeen(allEntries.filter(isNew).map(en => en.orderId))}>Mark all as seen</button>
+            </div>
+          )}
           {groups.length > 0 && (
             <div className="dp-tabs" role="tablist" aria-label="Order groups">
               {tabs.map(t => (
                 <button key={t} type="button" role="tab" aria-selected={activeTab === t} className={"dp-tab" + (activeTab === t ? " on" : "") + (t === UNASSIGNED ? " warn" : "")} onClick={() => setTab(t)}>
-                  {t === "All" ? "All" : t === UNASSIGNED ? "Unassigned" : tabLabel(t)}<span className="n">{t === "All" ? allEntries.length : byZone[t] ? byZone[t].count : 0}</span>
+                  {t === "All" ? "All" : t === UNASSIGNED ? "Unassigned" : tabLabel(t)}<span className="n">{t === "All" ? allEntries.length : t === TOTALS_TAB ? totals.filter(x => !x.child).length : byZone[t] ? byZone[t].count : 0}</span>{t !== TOTALS_TAB && newIn(t) > 0 && <span className="dp-newbadge" title="New orders">{newIn(t)} new</span>}
                 </button>
               ))}
             </div>
           )}
-          {groups.length > 0 && !shown.length && <div className="dp-card">No orders in {tabLabel(activeTab)} for this date.</div>}
+          {groups.length > 0 && activeTab !== TOTALS_TAB && !shown.length && <div className="dp-card">No orders in {tabLabel(activeTab)} for this date.</div>}
           {shown.map(g => (
             <section className="dp-zonecard" key={g.zone}>
               <header><b>{g.zone === UNASSIGNED ? "Unassigned" : g.zone === HOME_PICKUP ? "🏠 Home Pickup" : g.zone}</b><span>{g.count} {g.count === 1 ? "order" : "orders"} · {rupee(g.total)}</span></header>
               {g.entries.map((en, i) => (
-                <article className="dp-order" key={en.id}>
+                <article className={"dp-order" + (isNew(en) ? " new" : "")} key={en.id} onClick={() => isNew(en) && markSeen([en.orderId])}>
                   <div className="dp-onum">{i + 1}</div>
                   <div className="dp-obody">
                     <div>
-                      <b>{en.name}</b> · <a href={`tel:+91${en.mobile}`}>{en.mobile}</a>
+                      {isNew(en) && <span className="dp-tag newtag">NEW</span>}<b>{en.name}</b> · <a href={`tel:+91${en.mobile}`}>{en.mobile}</a>
                       {en.alt && <> · Alt <a href={`tel:+91${en.alt}`}>{en.alt}</a></>}{" "}
                       <span className={"dp-tag " + (en.source === "website" ? "web" : "man")}>{en.source === "website" ? "Website" : "Manual"}</span>
                       {en.edited && <span className="dp-tag edited">Edited</span>}

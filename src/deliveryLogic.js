@@ -292,7 +292,7 @@ export function groupCurry(rows, entries, lines) {
   const group = {
     key: "curry-total", name: CURRY_NAME, group: true, line: null, kind: "kg",
     quantity: +mine.reduce((s, r) => s + r.quantity, 0).toFixed(3), orders: orderIds.size,
-    parts: CURRY_IDS.map(id => mine.find(r => r.key === id)).filter(Boolean).map(r => ({ key: r.key, name: (lineOf(r.key) || r).name, quantity: r.quantity, kind: "kg" })),
+    parts: CURRY_IDS.map(id => mine.find(r => r.key === id)).filter(Boolean).map(r => ({ key: r.key, name: (lineOf(r.key) || r).name, line: lineOf(r.key) || null, quantity: r.quantity, orders: r.orders, kind: "kg", child: true })),
   };
   const out = []; let placed = false;
   rows.forEach(r => { if (isCurry(r)) { if (!placed) { out.push(group); placed = true; } } else out.push(r); });
@@ -323,3 +323,10 @@ export function stickerParts(en) {
     pay: en.payment === "COD" ? "COD" : en.payment === "Paid" ? "PAID" : "", part: i + 1, total: parts.length,
   }));
 }
+
+// ---- New orders: a website order is "new" when it was placed after the planner was first opened in this browser and has not been viewed yet ----
+export const isNewOrder = (en, seen, since) => {
+  if (en.source !== "website" || seen[en.orderId]) return false;
+  const ms = createdMs(en.createdAt);
+  return Number.isFinite(ms) && ms > since;
+};

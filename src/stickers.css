@@ -31,3 +31,13 @@
   .stk-page:last-child{break-after:auto;page-break-after:auto}
   .stk-pages.single .stk-page{width:35mm;height:35mm;display:block}
 }
+
+/* Phones: show the stickers in as many 35 mm columns as fit (no sideways scrolling) and let the control bar scroll away */
+@media screen and (max-width:760px){
+  .stk-portal{padding:6px;-webkit-overflow-scrolling:touch}
+  .stk-controls{position:static}
+  .stk-actions{margin-left:0;flex-basis:100%}
+  .stk-pages{overflow-x:visible}
+  .stk-page{grid-template-columns:repeat(auto-fill,35mm);width:auto;min-width:0;justify-content:center;gap:2mm;padding:3mm}
+  .stk-pages.single .stk-page{grid-template-columns:35mm;width:auto;justify-content:center}
+}
