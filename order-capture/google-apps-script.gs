@@ -918,6 +918,41 @@ function deliveryOrderReset_(d) {
   return { success: true };
 }
 
+// ---------- Store closure ("Close the store" switch in the Delivery Planner) ----------
+// Kept in Script Properties as {closed, date, message}. The store is closed for every delivery date up to and including `date`,
+// so it re-opens by itself once the next delivery date is later than the chosen date.
+var STORE_PROP = "STORE_CLOSURE";
+function storeClosure_() {
+  try {
+    var c = JSON.parse(PropertiesService.getScriptProperties().getProperty(STORE_PROP) || "null");
+    if (c && c.closed && /^\d{4}-\d{2}-\d{2}$/.test(String(c.date))) { return { closed: true, date: String(c.date), message: String(c.message || "") }; }
+  } catch (e) { /* treat as open */ }
+  return { closed: false, date: "", message: "" };
+}
+// Next Sunday (the next delivery day) as YYYY-MM-DD, in Indian time - same rule as the website
+function nextDeliveryISO_() {
+  var ist = new Date(Date.now() + 19800000);
+  var add = (7 - ist.getUTCDay()) % 7 || 7;
+  var d = new Date(Date.UTC(ist.getUTCFullYear(), ist.getUTCMonth(), ist.getUTCDate() + add));
+  return d.toISOString().substring(0, 10);
+}
+function storeIsClosed_() {
+  var c = storeClosure_();
+  return c.closed && nextDeliveryISO_() <= c.date;
+}
+function storeStatus_(d) {
+  var c = storeClosure_();
+  return { success: true, closed: c.closed, date: c.date, message: c.message, active: c.closed && nextDeliveryISO_() <= c.date, nextDelivery: nextDeliveryISO_() };
+}
+function storeSet_(d) {
+  var props = PropertiesService.getScriptProperties();
+  if (!d.closed) { props.deleteProperty(STORE_PROP); return storeStatus_(); }
+  var date = String(d.date || "");
+  if (!/^\d{4}-\d{2}-\d{2}$/.test(date)) { return { success: false, error: "invalid_date" }; }
+  props.setProperty(STORE_PROP, JSON.stringify({ closed: true, date: date, message: clean_(d.message, 300) }));
+  return storeStatus_();
+}
+
 function analyticsAdmin_(d) {
   var denied = analyticsAuth_(d);
   if (denied) { return denied; }
@@ -931,6 +966,8 @@ function analyticsAdmin_(d) {
     case "delivery-assign": return deliveryAssign_(d);
     case "delivery-order-edit": return deliveryOrderEdit_(d);
     case "delivery-order-reset": return deliveryOrderReset_(d);
+    case "delivery-store-get": return storeStatus_(d);
+    case "delivery-store-set": return storeSet_(d);
     case "analytics-reset-today":
       if (d.confirm !== RESET_TODAY_PHRASE) { return { success: false, error: "confirmation_required" }; }
       return resetToday_();
@@ -967,6 +1004,8 @@ function doPost(e) {
   // Website analytics is handled first, with its own lock; the order code below is unchanged
   var analytics = analyticsRoute_(e);
   if (analytics) { return analytics; }
+  // The store is closed for this delivery date: nothing is saved and the website shows the closing message
+  if (storeIsClosed_()) { var cl = storeClosure_(); return json_({ success: false, error: "store_closed", message: cl.message, date: cl.date }); }
   var lock = LockService.getScriptLock();
   lock.waitLock(20000);
   try {
@@ -985,7 +1024,7 @@ function doPost(e) {
 
 // Stock levels for the website (JSONP: ?callback=name)
 function doGet(e) {
-  var out = { success: true, products: [] };
+  var out = { success: true, products: [], store: { closed: storeIsClosed_(), date: storeClosure_().date, message: storeClosure_().message } };
   try {
     var p = productsInfo_();
     if (p && p.sh.getLastRow() > 1) {
