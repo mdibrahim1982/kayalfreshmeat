@@ -41,6 +41,32 @@ const ERRORS = {
   unknown_action: "The Apps Script is out of date. Paste the latest google-apps-script.gs and create a new deployment version.",
 };
 
+// Tab row with ◀ ▶ arrows (shown only when the tabs do not all fit); swiping still works too
+function TabScroller({ children, dep, active }) {
+  const ref = useRef(null);
+  const [can, setCan] = useState({ l: false, r: false });
+  const update = useCallback(() => {
+    const el = ref.current;
+    if (el) setCan({ l: el.scrollLeft > 4, r: el.scrollLeft + el.clientWidth < el.scrollWidth - 4 });
+  }, []);
+  useEffect(() => {
+    update();
+    const el = ref.current;
+    const on = el.querySelector('[aria-selected="true"]');
+    if (on) el.scrollLeft = Math.max(0, on.offsetLeft - (el.clientWidth - on.offsetWidth) / 2); // keep the chosen tab in view (sideways only)
+    window.addEventListener("resize", update);
+    return () => window.removeEventListener("resize", update);
+  }, [dep, active, update]);
+  const go = dir => ref.current && ref.current.scrollBy({ left: dir * Math.max(120, ref.current.clientWidth * 0.7), behavior: "smooth" });
+  return (
+    <div className="dp-tabwrap">
+      <button type="button" className="dp-arrow" onClick={() => go(-1)} disabled={!can.l} aria-label="Scroll tabs left">◀</button>
+      <div className="dp-tabs" role="tablist" aria-label="Order groups" ref={ref} onScroll={update}>{children}</div>
+      <button type="button" className="dp-arrow" onClick={() => go(1)} disabled={!can.r} aria-label="Scroll tabs right">▶</button>
+    </div>
+  );
+}
+
 // Street choices for assigning a website order by hand (no "not in the list" option here)
 const streetChoices = q => {
   const all = STREET_OPTIONS.map(o => ({ key: o.street, label: o.street, badge: o.zone, group: q.trim() ? undefined : o.zone, street: o.street, zone: o.zone }));
@@ -486,13 +512,13 @@ export default function DeliveryPlanner() {
             </div>
           )}
           {groups.length > 0 && (
-            <div className="dp-tabs" role="tablist" aria-label="Order groups">
+            <TabScroller dep={tabs.length + ":" + allEntries.length} active={activeTab}>
               {tabs.map(t => (
                 <button key={t} type="button" role="tab" aria-selected={activeTab === t} className={"dp-tab" + (activeTab === t ? " on" : "") + (t === UNASSIGNED ? " warn" : "")} onClick={() => setTab(t)}>
                   {t === "All" ? "All" : t === UNASSIGNED ? "Unassigned" : tabLabel(t)}<span className="n">{t === "All" ? allEntries.length : t === TOTALS_TAB ? totals.filter(x => !x.child).length : byZone[t] ? byZone[t].count : 0}</span>{t !== TOTALS_TAB && newIn(t) > 0 && <span className="dp-newbadge" title="New orders">{newIn(t)} new</span>}
                 </button>
               ))}
-            </div>
+            </TabScroller>
           )}
           {activeTab === TOTALS_TAB && groups.length > 0 && (
             <section className="dp-card dp-totals" aria-label="Item totals for the supplier">
