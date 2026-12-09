@@ -34,7 +34,7 @@ export function validateEntry(f, items) {
 // When an order was placed ("2026-12-02 10:15:00", IST) as a number; unknown times sort last
 const createdMs = t => { const ms = Date.parse(String(t || "").trim().replace(" ", "T")); return Number.isNaN(ms) ? Infinity : ms; };
 
-// Group entries by zone (Zone 1, Zone 2, Zone 3, Home Pickup, Unassigned). Home pickups are grouped together whatever their street.
+// Group entries by zone (Home Pickup first, then Zone 1, Zone 2, Zone 3, Unassigned). Home pickups are grouped together whatever their street.
 // Inside a zone the orders follow the ORDER OF THE STREET LIST in zones.js (not A-Z), then customer name:
 // e.g. an order from "Sivankovil street" comes before one from "Kaatuthaika street" however they were added.
 export function groupByZone(entries) {
@@ -235,6 +235,6 @@ export function websiteEntry(o, override, edit) {
     street: picked, zone: pickup ? HOME_PICKUP : picked ? zoneOfStreet(picked) : UNASSIGNED, homePickup: pickup, edited: !!edit,
     streetFrom: (edit && edit.street) || (override && override.street) ? "assigned" : picked ? "auto" : "none",
     items, deliveryCharge, total, subtotal: edit ? edit.subtotal : (o.total || 0) - deliveryCharge,
-    payment: o.payment || "", status: o.status, createdAt: o.createdAt,
+    payment: (edit && edit.payment) || o.payment || "", status: o.status, createdAt: o.createdAt,
   };
 }

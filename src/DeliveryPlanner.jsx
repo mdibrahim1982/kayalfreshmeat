@@ -14,7 +14,8 @@ const englishName = l => { const en = PRODUCT_EN[l.pid]; if (!en) return ""; con
 const ITEM_BASE = LINES.map(l => ({ key: l.id, line: l, label: l.name, en: englishName(l) }));
 
 const rupee = n => `₹${Number(n || 0).toLocaleString("en-IN")}`;
-const EMPTY = { name: "", mobile: "", address: "", street: "", streetOther: "", pickup: "no" }; // pickup "yes" = home pickup
+const EMPTY = { name: "", mobile: "", address: "", street: "", streetOther: "", pickup: "no", payment: "COD" }; // pickup "yes" = home pickup; payment "COD" = collect cash on delivery
+const tabLabel = t => (t === HOME_PICKUP ? "🏠 Home Pickup" : t);
 const ERRORS = {
   unauthorized: "Wrong admin key.",
   not_configured: "Admin key is not set. Add ANALYTICS_ADMIN_KEY in Apps Script > Project Settings > Script properties.",
@@ -80,6 +81,12 @@ export default function DeliveryPlanner() {
   const webEntries = useMemo(() => webOrders.map(o => websiteEntry(o, overrides[o.orderId], edits[o.orderId])), [webOrders, overrides, edits]);
   const allEntries = useMemo(() => [...entries, ...webEntries], [entries, webEntries]);
   const groups = useMemo(() => groupByZone(allEntries), [allEntries]);
+  // One tab per group (Home Pickup is the default view); "All" shows every group again
+  const [tab, setTab] = useState(HOME_PICKUP);
+  const byZone = useMemo(() => Object.fromEntries(groups.map(g => [g.zone, g])), [groups]);
+  const tabs = useMemo(() => [HOME_PICKUP, ...ZONES.map(z => z.id), ...(byZone[UNASSIGNED] ? [UNASSIGNED] : []), "All"], [byZone]);
+  const activeTab = tabs.includes(tab) ? tab : HOME_PICKUP;
+  const shown = activeTab === "All" ? groups : byZone[activeTab] ? [byZone[activeTab]] : [];
   const clearErr = k => { if (errs[k]) setErrs({ ...errs, [k]: undefined }); }; // a message disappears as soon as the field is corrected
   const up = k => e => { setF({ ...f, [k]: e.target.value }); clearErr(k); };
 
@@ -153,12 +160,12 @@ export default function DeliveryPlanner() {
       const entry = {
         id: editWebId ? undefined : editId || undefined, deliveryDate: editWebId ? editDate : date,
         zone: f.pickup === "yes" ? HOME_PICKUP : f.street === OTHER_STREET ? UNASSIGNED : zoneOfStreet(f.street), street,
-        name: f.name.trim(), mobile: f.mobile.trim(), address: f.address.trim(), items, deliveryCharge,
+        name: f.name.trim(), mobile: f.mobile.trim(), address: f.address.trim(), items, deliveryCharge, payment: f.payment === "Paid" ? "Paid" : "COD",
       };
       // a website order is never changed in the Orders sheet: its edited version is stored separately
       const r = editWebId ? await adminCall("delivery-order-edit", key, { orderId: editWebId, entry }) : await adminCall("delivery-save", key, { entry });
       if (!r.success) fail(r);
-      else { setNotice(editId ? "Order updated." : "Order added."); resetForm(); setShowForm(false); setWorking("Updating the order list…"); await load(key, date); }
+      else { setNotice(`${editId ? "Order updated" : "Order added"} (${tabLabel(entry.zone)}).`); resetForm(); setShowForm(false); setWorking("Updating the order list…"); await load(key, date); }
     } catch (err) { setError("Could not save. Check your connection and try again."); }
     setSaving(false); setWorking("");
   }
@@ -169,7 +176,7 @@ export default function DeliveryPlanner() {
     const known = ZONES.some(z => z.streets.includes(en.street));
     const hasStreet = !!en.street;
     const other = known || !hasStreet ? "" : en.street.replace(/^Other – /, "").replace(OTHER_STREET, "");
-    setF({ name: en.name, mobile: en.mobile, address: en.address, street: known ? en.street : hasStreet ? OTHER_STREET : "", streetOther: other, pickup: en.homePickup || en.zone === HOME_PICKUP ? "yes" : "no" });
+    setF({ name: en.name, mobile: en.mobile, address: en.address, street: known ? en.street : hasStreet ? OTHER_STREET : "", streetOther: other, pickup: en.homePickup || en.zone === HOME_PICKUP ? "yes" : "no", payment: en.payment === "Paid" ? "Paid" : "COD" });
     setSq(known ? en.street : other); setIq("");
     const q = {}, o = {}, rest = [];
     en.items.forEach(i => {
@@ -206,7 +213,7 @@ export default function DeliveryPlanner() {
     try {
       const r = await adminCall("delivery-assign", key, { orderId: en.orderId, street: o ? o.street : "", zone: o ? o.zone : "" });
       if (!r.success) fail(r);
-      else { setNotice(o ? `Street set for ${en.name}.` : `${en.name}: back to the automatic street.`); setAssignFor(""); setAq(""); setWorking("Updating the order list…"); await load(key, date); }
+      else { setNotice(o ? `Street set for ${en.name} (${o.zone}).` : `${en.name}: back to the automatic street.`); setAssignFor(""); setAq(""); setWorking("Updating the order list…"); await load(key, date); }
     } catch (err) { setError("Could not save the street. Please try again."); }
     setWorking("");
   }
@@ -323,6 +330,16 @@ export default function DeliveryPlanner() {
               {errs.items && <div className="dp-err">{errs.items}</div>}
 
               <fieldset className="dp-charge">
+                <legend>Payment</legend>
+                <label className={"dp-radio" + (f.payment !== "Paid" ? " on" : "")}>
+                  <input type="radio" name="dp-payment" checked={f.payment !== "Paid"} onChange={() => setF({ ...f, payment: "COD" })} /> COD – collect
+                </label>
+                <label className={"dp-radio" + (f.payment === "Paid" ? " on" : "")}>
+                  <input type="radio" name="dp-payment" checked={f.payment === "Paid"} onChange={() => setF({ ...f, payment: "Paid" })} /> Already paid
+                </label>
+              </fieldset>
+
+              <fieldset className="dp-charge">
                 <legend>Is Home pickup?</legend>
                 <label className={"dp-radio" + (f.pickup === "yes" ? " on" : "")}>
                   <input type="radio" name="dp-pickup" checked={f.pickup === "yes"} onChange={() => setF({ ...f, pickup: "yes" })} /> Yes
@@ -370,7 +387,17 @@ export default function DeliveryPlanner() {
           {warn && <div className="dp-error" role="alert">{warn}</div>}
           <div className="dp-source">{webEntries.length} website order{webEntries.length === 1 ? "" : "s"} (Orders sheet) · {entries.length} hand-entered. Streets are read from each order's address, with the landmark added to it.</div>
           {!groups.length && !loading && <div className="dp-card">No orders for this date yet.</div>}
-          {groups.map(g => (
+          {groups.length > 0 && (
+            <div className="dp-tabs" role="tablist" aria-label="Order groups">
+              {tabs.map(t => (
+                <button key={t} type="button" role="tab" aria-selected={activeTab === t} className={"dp-tab" + (activeTab === t ? " on" : "") + (t === UNASSIGNED ? " warn" : "")} onClick={() => setTab(t)}>
+                  {t === "All" ? "All" : t === UNASSIGNED ? "Unassigned" : tabLabel(t)}<span className="n">{t === "All" ? allEntries.length : byZone[t] ? byZone[t].count : 0}</span>
+                </button>
+              ))}
+            </div>
+          )}
+          {groups.length > 0 && !shown.length && <div className="dp-card">No orders in {tabLabel(activeTab)} for this date.</div>}
+          {shown.map(g => (
             <section className="dp-zonecard" key={g.zone}>
               <header><b>{g.zone === UNASSIGNED ? "Unassigned" : g.zone === HOME_PICKUP ? "🏠 Home Pickup" : g.zone}</b><span>{g.count} {g.count === 1 ? "order" : "orders"} · {rupee(g.total)}</span></header>
               {g.entries.map((en, i) => (
@@ -382,7 +409,7 @@ export default function DeliveryPlanner() {
                       {en.alt && <> · Alt <a href={`tel:+91${en.alt}`}>{en.alt}</a></>}{" "}
                       <span className={"dp-tag " + (en.source === "website" ? "web" : "man")}>{en.source === "website" ? "Website" : "Manual"}</span>
                       {en.edited && <span className="dp-tag edited">Edited</span>}
-                      {en.payment && <span className={"dp-tag pay " + en.payment.toLowerCase()}>{en.payment === "COD" ? "COD – collect" : "Paid"}</span>}
+                      {en.payment ? <span className={"dp-tag pay " + en.payment.toLowerCase()}>{en.payment === "COD" ? "COD – collect" : "Paid"}</span> : en.status ? <span className="dp-tag pay unknown" title="Status in the Orders sheet (payment not recognised)">{en.status}</span> : null}
                     </div>
                     <div className="dp-addr">
                       {en.street ? <b>{en.street}</b> : en.homePickup || en.zone === HOME_PICKUP ? <b>Home pickup</b> : <b className="dp-nostreet">Street not identified</b>}
