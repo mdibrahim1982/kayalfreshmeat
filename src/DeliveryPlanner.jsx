@@ -88,6 +88,7 @@ export default function DeliveryPlanner() {
   const [stDate, setStDate] = useState("");
   const [stMsg, setStMsg] = useState("");
   const [stBusy, setStBusy] = useState(false);
+  const [stOpen, setStOpen] = useState(false);          // the store settings are folded away until needed
   const [seen, setSeen] = useState(readSeen);          // website orders already viewed
   const [since] = useState(readSince);
   const [showStickers, setShowStickers] = useState(false);   // 3.5 x 3.5 cm packing-box stickers
@@ -208,7 +209,7 @@ export default function DeliveryPlanner() {
     try {
       const r = await adminCall("delivery-store-set", key, { closed: close, date: stDate, message: stMsg.trim() });
       if (!r.success) fail(r);
-      else { setStore(r); setNotice(close ? `Store closed up to ${longDate(r.date)}. The website shows the message now.` : "Store re-opened. Customers can order again."); }
+      else { setStore(r); setStOpen(false); setNotice(close ? `Store closed up to ${longDate(r.date)}. The website shows the message now.` : "Store re-opened. Customers can order again."); }
     } catch (e) { setError("Could not save. Check your connection and try again."); }
     setStBusy(false);
   }
@@ -333,19 +334,26 @@ export default function DeliveryPlanner() {
 
       {key && (
         <>
-          <section className={"dp-card dp-store" + (store && store.active ? " closed" : "")} aria-label="Store open or closed">
-            <h3>{store && store.active ? "🔴 Store is CLOSED" : "🟢 Store is open"}</h3>
-            {!store && <p className="dp-hint">Loading… (if this stays, paste the latest google-apps-script.gs and deploy a new version.)</p>}
-            {store && store.active && <p className="dp-hint">Customers see the closing message and cannot order for deliveries up to <b>{longDate(store.date)}</b>. It opens again by itself after that date.</p>}
-            {store && store.closed && !store.active && <p className="dp-hint">The chosen closing date ({longDate(store.date)}) has passed, so the store is open again.</p>}
-            <label htmlFor="dp-stdate">Closed for deliveries up to (date)</label>
-            <input id="dp-stdate" type="date" value={stDate} onChange={e => setStDate(e.target.value)} />
-            <label htmlFor="dp-stmsg">Message for customers <small>(optional – leave empty to use the standard one)</small></label>
-            <textarea id="dp-stmsg" rows={2} maxLength={300} value={stMsg} onChange={e => setStMsg(e.target.value)} placeholder="Due to unforeseen circumstances, we shall resume operation/service by next week." />
-            <div className="dp-storebtns">
-              <button type="button" className="btn danger sm" disabled={stBusy || !store} onClick={() => saveStore(true)}>{stBusy ? "Saving…" : store && store.active ? "Update closing" : "Close the store"}</button>
-              {store && store.closed && <button type="button" className="btn sm" disabled={stBusy} onClick={() => saveStore(false)}>Re-open the store now</button>}
-            </div>
+          <section className={"dp-store" + (store && store.active ? " closed" : "")} aria-label="Store open or closed">
+            <button type="button" className="dp-storebar" onClick={() => setStOpen(v => !v)} aria-expanded={stOpen} aria-controls="dp-storebody">
+              <span>{!store ? "Store status…" : store.active ? <>🔴 <b>Store CLOSED</b> up to {longDate(store.date)}</> : <>🟢 <b>Store open</b></>}</span>
+              <span className="dp-storetoggle">{stOpen ? "Hide ▲" : store && store.active ? "Manage ▼" : "Close the store ▼"}</span>
+            </button>
+            {stOpen && (
+              <div className="dp-card dp-storebody" id="dp-storebody">
+                {!store && <p className="dp-hint">Loading… (if this stays, paste the latest google-apps-script.gs and deploy a new version.)</p>}
+                {store && store.active && <p className="dp-hint">Customers see the closing message and cannot order for deliveries up to <b>{longDate(store.date)}</b>. It opens again by itself after that date.</p>}
+                {store && store.closed && !store.active && <p className="dp-hint">The chosen closing date ({longDate(store.date)}) has passed, so the store is open again.</p>}
+                <label htmlFor="dp-stdate">Closed for deliveries up to (date)</label>
+                <input id="dp-stdate" type="date" value={stDate} onChange={e => setStDate(e.target.value)} />
+                <label htmlFor="dp-stmsg">Message for customers <small>(optional – leave empty to use the standard one)</small></label>
+                <textarea id="dp-stmsg" rows={2} maxLength={300} value={stMsg} onChange={e => setStMsg(e.target.value)} placeholder="Due to unforeseen circumstances, we shall resume operation/service by next week." />
+                <div className="dp-storebtns">
+                  <button type="button" className="btn danger sm" disabled={stBusy || !store} onClick={() => saveStore(true)}>{stBusy ? "Saving…" : store && store.active ? "Update closing" : "Close the store"}</button>
+                  {store && store.closed && <button type="button" className="btn sm" disabled={stBusy} onClick={() => saveStore(false)}>Re-open the store now</button>}
+                </div>
+              </div>
+            )}
           </section>
           <div className="dp-card dp-date">
             <label htmlFor="dp-date">Delivery date</label>
