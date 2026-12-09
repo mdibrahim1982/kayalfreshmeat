@@ -5,7 +5,8 @@ import { LINES, fmtQty, DELIVERY_CHARGE, FREE_DELIVERY_FROM } from "./App.jsx"; 
 import { ZONES, STREET_OPTIONS, OTHER_STREET, UNASSIGNED, HOME_PICKUP, zoneOfStreet } from "./zones.js";
 import { PRODUCT_EN } from "./i18n.jsx";
 import Combo from "./Combo.jsx";
-import { buildItems, sumItems, incQty, decQty, chargeSuggested, validateEntry, groupByZone, nextSundayISO, longDate, filterOptions, norm, websiteEntry, isUrl, lineForItem, qtyFromText } from "./deliveryLogic.js";
+import { buildItems, sumItems, incQty, decQty, chargeSuggested, validateEntry, groupByZone, nextSundayISO, longDate, filterOptions, norm, websiteEntry, isUrl, lineForItem, qtyFromText, itemTotals } from "./deliveryLogic.js";
+import Stickers from "./Stickers.jsx";
 import "./delivery.css";
 
 const lineHint = l => (l.kind === "kg" ? `₹${l.price}/kg${l.q250 ? ` · 250 gm ₹${l.q250}` : ""}${l.min ? ` · min ${l.min} kg` : ""}` : `₹${l.price} each`);
@@ -16,6 +17,14 @@ const ITEM_BASE = LINES.map(l => ({ key: l.id, line: l, label: l.name, en: engli
 const rupee = n => `₹${Number(n || 0).toLocaleString("en-IN")}`;
 const EMPTY = { name: "", mobile: "", address: "", street: "", streetOther: "", pickup: "no", payment: "COD" }; // pickup "yes" = home pickup; payment "COD" = collect cash on delivery
 const tabLabel = t => (t === HOME_PICKUP ? "🏠 Home Pickup" : t);
+// "12 கிலோ 750 கிராம்" / "9 பீஸ்" for a supplier-list row (rows of old products are shown as ordered)
+const qtyLabel = t => (t.line ? fmtQty(t.line, t.quantity) : t.kind === "kg" ? `${t.quantity} கிலோ` : `${t.quantity} பீஸ்`);
+async function copyText(text) {
+  try { await navigator.clipboard.writeText(text); return true; } catch (e) {
+    const ta = document.createElement("textarea"); ta.value = text; ta.style.position = "fixed"; ta.style.opacity = "0"; document.body.appendChild(ta); ta.select();
+    let ok = false; try { ok = document.execCommand("copy"); } catch (err) { ok = false; } document.body.removeChild(ta); return ok;
+  }
+}
 const ERRORS = {
   unauthorized: "Wrong admin key.",
   not_configured: "Admin key is not set. Add ANALYTICS_ADMIN_KEY in Apps Script > Project Settings > Script properties.",
@@ -67,6 +76,8 @@ export default function DeliveryPlanner() {
   const [orig, setOrig] = useState({});            // original quantity + amount per line: the price is kept while the quantity is unchanged
   const [errs, setErrs] = useState({});
   const [saving, setSaving] = useState(false);
+  const [showTotals, setShowTotals] = useState(false);     // item totals for the supplier
+  const [showStickers, setShowStickers] = useState(false);   // 3.5 x 3.5 cm packing-box stickers
   const [working, setWorking] = useState("");   // status message while an order / street is being saved (shown as a banner, buttons are locked)
   const [exporting, setExporting] = useState(false);
   const [sq, setSq] = useState(""); // text typed in the street autocomplete
@@ -87,6 +98,9 @@ export default function DeliveryPlanner() {
   const tabs = useMemo(() => [HOME_PICKUP, ...ZONES.map(z => z.id), ...(byZone[UNASSIGNED] ? [UNASSIGNED] : []), "All"], [byZone]);
   const activeTab = tabs.includes(tab) ? tab : HOME_PICKUP;
   const shown = activeTab === "All" ? groups : byZone[activeTab] ? [byZone[activeTab]] : [];
+  // everything ordered for this delivery day (all groups), added up per item
+  const totals = useMemo(() => itemTotals(allEntries, LINES), [allEntries]);
+  const totalsText = useMemo(() => `Kayal Fresh Meat – items needed for ${longDate(date)}\n\n` + totals.map(t => `${t.name} – ${qtyLabel(t)}`).join("\n"), [totals, date]);
   const clearErr = k => { if (errs[k]) setErrs({ ...errs, [k]: undefined }); }; // a message disappears as soon as the field is corrected
   const up = k => e => { setF({ ...f, [k]: e.target.value }); clearErr(k); };
 
@@ -165,7 +179,7 @@ export default function DeliveryPlanner() {
       // a website order is never changed in the Orders sheet: its edited version is stored separately
       const r = editWebId ? await adminCall("delivery-order-edit", key, { orderId: editWebId, entry }) : await adminCall("delivery-save", key, { entry });
       if (!r.success) fail(r);
-      else { setNotice(`${editId ? "Order updated" : "Order added"} (${tabLabel(entry.zone)}).`); resetForm(); setShowForm(false); setWorking("Updating the order list…"); await load(key, date); }
+      else { setNotice(`${editId ? "Order updated" : "Order added"} (${tabLabel(entry.zone)}).${r.stockUpdated ? " Products sheet updated." : ""}${(r.notFoundInProducts || []).length ? ` Not found in the Products sheet: ${r.notFoundInProducts.join(", ")}.` : ""}`); resetForm(); setShowForm(false); setWorking("Updating the order list…"); await load(key, date); }
     } catch (err) { setError("Could not save. Check your connection and try again."); }
     setSaving(false); setWorking("");
   }
@@ -224,7 +238,7 @@ export default function DeliveryPlanner() {
     setError(""); setNotice(""); setWorking(`Deleting the order of ${en.name}… please wait`);
     try {
       const r = await adminCall("delivery-delete", key, { id: en.id });
-      if (!r.success) fail(r); else { setNotice("Order deleted."); if (editId === en.id) resetForm(); setWorking("Updating the order list…"); await load(key, date); }
+      if (!r.success) fail(r); else { setNotice(`Order deleted.${r.stockUpdated ? " Products sheet updated." : ""}`); if (editId === en.id) resetForm(); setWorking("Updating the order list…"); await load(key, date); }
     } catch (e) { setError("Could not delete. Please try again."); }
     setWorking("");
   }
@@ -380,6 +394,8 @@ export default function DeliveryPlanner() {
             <span>
               <button className="btn ghost sm" onClick={() => load(key, date)} disabled={loading}>{loading ? "Loading…" : "↻ Refresh"}</button>{" "}
               <button className="btn sm" onClick={downloadDoc} disabled={exporting || !allEntries.length}>{exporting ? "Preparing…" : "⬇ Download Word (.docx)"}</button>{" "}
+              <button className="btn sm" onClick={() => setShowStickers(true)} disabled={!allEntries.length}>🏷 Stickers (3.5 cm)</button>{" "}
+              <button className="btn sm" onClick={() => setShowTotals(v => !v)} disabled={!allEntries.length} aria-expanded={showTotals}>📦 Item totals</button>{" "}
               <button className="btn ghost sm" onClick={() => { setKey(""); setEntries([]); setWebOrders([]); setNotice(""); resetForm(); }}>Sign out</button>
             </span>
           </div>
@@ -387,6 +403,28 @@ export default function DeliveryPlanner() {
           {warn && <div className="dp-error" role="alert">{warn}</div>}
           <div className="dp-source">{webEntries.length} website order{webEntries.length === 1 ? "" : "s"} (Orders sheet) · {entries.length} hand-entered. Streets are read from each order's address, with the landmark added to it.</div>
           {!groups.length && !loading && <div className="dp-card">No orders for this date yet.</div>}
+          {showStickers && <Stickers entries={groups.flatMap(g => g.entries)} dateLabel={longDate(date)} onClose={() => setShowStickers(false)} />}
+          {showTotals && groups.length > 0 && (
+            <section className="dp-card dp-totals" aria-label="Item totals for the supplier">
+              <h3>📦 Items needed · {longDate(date)}</h3>
+              <table>
+                <thead><tr><th>Item</th><th>Total</th></tr></thead>
+                <tbody>
+                  {totals.map(t => (
+                    <tr key={t.key}>
+                      <td>{t.name}</td>
+                      <td><b>{qtyLabel(t)}</b>{t.kind === "kg" && <small> ({t.quantity} kg)</small>}<small className="dp-ords"> · {t.orders} order{t.orders === 1 ? "" : "s"}</small></td>
+                    </tr>
+                  ))}
+                </tbody>
+              </table>
+              <p className="dp-hint">All {allEntries.length} orders of this date are included (website, hand-entered and home pickup).</p>
+              <div className="dp-totals-actions">
+                <button className="btn sm" onClick={async () => setNotice((await copyText(totalsText)) ? "Item list copied. Paste it in a message to the supplier." : "Could not copy. Select the list and copy it by hand.")}>📋 Copy list</button>{" "}
+                <a className="btn sm" href={`https://wa.me/?text=${encodeURIComponent(totalsText)}`} target="_blank" rel="noreferrer">Share on WhatsApp</a>
+              </div>
+            </section>
+          )}
           {groups.length > 0 && (
             <div className="dp-tabs" role="tablist" aria-label="Order groups">
               {tabs.map(t => (

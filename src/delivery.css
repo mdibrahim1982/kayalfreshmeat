@@ -103,3 +103,11 @@
 .dp-tab.warn{border-color:var(--red);color:var(--red)}
 .dp-tab.warn.on{background:var(--red);color:#fff}
 .dp-tag.pay.unknown{background:#eee;color:#555;border:1px dashed #999}
+
+/* item totals for the supplier */
+.dp-totals h3{margin:0 0 8px;font-size:1.05rem;color:var(--green)}
+.dp-totals table{width:100%;border-collapse:collapse}
+.dp-totals th{text-align:left;font-size:.78rem;text-transform:uppercase;letter-spacing:.04em;color:var(--mute);padding:4px 6px;border-bottom:2px solid #e6d9b0}
+.dp-totals td{padding:7px 6px;border-bottom:1px dashed #e6d9b0;vertical-align:top}
+.dp-totals td small{color:var(--mute);font-weight:400}
+.dp-totals-actions{margin-top:10px;display:flex;gap:8px;flex-wrap:wrap}

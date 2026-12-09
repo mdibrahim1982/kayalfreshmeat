@@ -31,8 +31,22 @@ export function validateEntry(f, items) {
   return e;
 }
 
-// When an order was placed ("2026-12-02 10:15:00", IST) as a number; unknown times sort last
-const createdMs = t => { const ms = Date.parse(String(t || "").trim().replace(" ", "T")); return Number.isNaN(ms) ? Infinity : ms; };
+// When an order was placed, as a number (Infinity = unknown, sorts last). Understands the sheet's "2026-12-02 10:15:00" (IST),
+// day-first dates typed or formatted by Sheets ("02/12/2026 10:15:00", "2-12-2026 10:15 PM") and ISO times with a Z / offset.
+export function createdMs(t) {
+  const s = String(t || "").trim();
+  if (!s) return Infinity;
+  if (/(Z|[+-]\d{2}:?\d{2})$/.test(s) && /\d{4}-\d{2}-\d{2}T/.test(s)) { const ms = Date.parse(s); return Number.isNaN(ms) ? Infinity : ms + 19800000; } // UTC -> IST wall clock
+  let y, mo, d, h = 0, mi = 0, se = 0, m = s.match(/^(\d{4})-(\d{1,2})-(\d{1,2})(?:[ T](\d{1,2}):(\d{2})(?::(\d{2}))?)?/);
+  if (m) { y = +m[1]; mo = +m[2]; d = +m[3]; h = +(m[4] || 0); mi = +(m[5] || 0); se = +(m[6] || 0); }
+  else if ((m = s.match(/^(\d{1,2})[/.-](\d{1,2})[/.-](\d{4})(?:[ ,T]+(\d{1,2}):(\d{2})(?::(\d{2}))?\s*([AaPp][Mm])?)?/))) {
+    d = +m[1]; mo = +m[2]; y = +m[3]; h = +(m[4] || 0); mi = +(m[5] || 0); se = +(m[6] || 0);
+    if (m[7]) h = (h % 12) + (/p/i.test(m[7]) ? 12 : 0);
+  }
+  if (y) return Date.UTC(y, mo - 1, d, h, mi, se);
+  const ms = Date.parse(s);
+  return Number.isNaN(ms) ? Infinity : ms;
+}
 
 // Group entries by zone (Home Pickup first, then Zone 1, Zone 2, Zone 3, Unassigned). Home pickups are grouped together whatever their street.
 // Inside a zone the orders follow the ORDER OF THE STREET LIST in zones.js (not A-Z), then customer name:
@@ -42,8 +56,10 @@ export function groupByZone(entries) {
   const zoneOf = en => (en.homePickup || en.zone === HOME_PICKUP ? HOME_PICKUP : en.zone || zoneOfStreet(en.street));
   entries.forEach(en => { (map[zoneOf(en)] = map[zoneOf(en)] || []).push(en); });
   const cmp = (a, b) => (streetRank(a.street) - streetRank(b.street)) || a.street.localeCompare(b.street) || (createdMs(a.createdAt) - createdMs(b.createdAt) || 0) || a.name.localeCompare(b.name);
+  // Home pickups have no street order to follow: whoever ordered first comes first
+  const cmpTime = (a, b) => (createdMs(a.createdAt) - createdMs(b.createdAt) || 0) || a.name.localeCompare(b.name);
   return ZONE_ORDER.filter(z => map[z]).map(z => {
-    const list = map[z].slice().sort(cmp);
+    const list = map[z].slice().sort(z === HOME_PICKUP ? cmpTime : cmp);
     return { zone: z, entries: list, count: list.length, total: list.reduce((s, x) => s + x.total, 0), charges: list.reduce((s, x) => s + (x.deliveryCharge || 0), 0) };
   });
 }
@@ -237,4 +253,46 @@ export function websiteEntry(o, override, edit) {
     items, deliveryCharge, total, subtotal: edit ? edit.subtotal : (o.total || 0) - deliveryCharge,
     payment: (edit && edit.payment) || o.payment || "", status: o.status, createdAt: o.createdAt,
   };
+}
+
+// ---- Supplier list: total quantity of every item over a set of orders --------------------------------
+// Items are matched to the product lines by id / name; anything else (an old product) is added up by name.
+export function itemTotals(entries, lines) {
+  const map = new Map();
+  entries.forEach(en => (en.items || []).forEach(it => {
+    const line = (it.id && lines.find(l => l.id === it.id)) || lineForItem(it, lines);
+    const qty = it.quantity > 0 ? it.quantity : qtyFromText(it.qtyText);
+    const kind = line ? line.kind : /கிலோ|கிராம்|kg|gm/i.test(String(it.qtyText)) ? "kg" : "piece";
+    const key = line ? line.id : "name:" + norm(it.name);
+    const row = map.get(key) || { key, name: line ? line.name : it.name, line: line || null, kind, quantity: 0, orders: 0 };
+    row.quantity = +(row.quantity + qty).toFixed(3); row.orders += 1;
+    map.set(key, row);
+  }));
+  const order = new Map(lines.map((l, i) => [l.id, i]));
+  return [...map.values()].filter(r => r.quantity > 0).sort((a, b) => (order.has(a.key) ? order.get(a.key) : 1e6) - (order.has(b.key) ? order.get(b.key) : 1e6) || a.name.localeCompare(b.name));
+}
+
+// ---- Packing-box stickers (35 x 35 mm) -------------------------------------------------------------
+// One sticker per order: name, the items and the amount. The item text gets the biggest font that fits (tier 0 = largest);
+// a long order continues on a second sticker ("1/2", "2/2"). cpl = characters per line, cap = lines that fit.
+const STICKER_TIERS = [{ cpl: 17, cap: 3 }, { cpl: 19, cap: 5 }, { cpl: 21, cap: 7 }, { cpl: 23, cap: 9 }];
+export function stickerParts(en) {
+  const lines = (en.items || []).map(i => `${String(i.name).trim()} ${String(i.qtyText || "").trim()}`.trim());
+  const longName = String(en.name || "").length > 17;        // a long name wraps onto 2 lines and uses one line of the space
+  const need = (l, t) => Math.max(1, Math.ceil(l.length / STICKER_TIERS[t].cpl));
+  const room = t => STICKER_TIERS[t].cap - (longName ? 1 : 0);
+  const fits = (ls, t) => ls.reduce((s, l) => s + need(l, t), 0) <= room(t);
+  const tierOf = ls => { const t = [0, 1, 2, 3].find(x => fits(ls, x)); return t === undefined ? 3 : t; };
+  const parts = [];
+  let cur = [], used = 0;
+  if (fits(lines, 3)) parts.push(lines);
+  else {
+    lines.forEach(l => { if (used + need(l, 3) > room(3) && cur.length) { parts.push(cur); cur = []; used = 0; } cur.push(l); used += need(l, 3); });
+    if (cur.length) parts.push(cur);
+  }
+  if (!parts.length) parts.push([]);
+  return parts.map((ls, i) => ({
+    name: en.name, longName, pickup: !!(en.homePickup || en.zone === HOME_PICKUP), lines: ls, tier: tierOf(ls), amount: en.total,
+    pay: en.payment === "COD" ? "COD" : en.payment === "Paid" ? "PAID" : "", part: i + 1, total: parts.length,
+  }));
 }
