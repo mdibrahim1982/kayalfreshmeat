@@ -1,18 +1,18 @@
 // Delivery zones and their streets (from "Kaayal Zones.txt"). Edit here to add or rename a street.
 export const ZONES = [
   { id: "Zone 1", streets: [
-    "Sivankovil street", "Kaatuthaika street", "Bakar Aalim colony", "Akbarsha Nagar", "Marutuvar street",
+    "Sivankovil street", "Kaatuthaika street", "Bakar Aalim colony", "Akbarsha Nagar", "GH road", "Marutuvar street",
     "Pudukadai street", "Thaika street", "Moghudoom street", "Eb office street", "Melapalli street",
     "L.F Road", "BSNL Exchange",
   ] },
   { id: "Zone 2", streets: [
-    "Muhydeen street", "Cross / Kurukku street", "Aarampalli street", "Sudukkai street (up to Jalalliyah)",
-    "Seppukodanjaan street", "Kutukkal street", "Mahalara nagar", "Jailaani palli", "Komaan middle street",
+    "Muhydeen street", "Cross street", "Aarampalli street", "Saduckai street",
+    "Seppukodanjaan street", "Kutukkal street", "Panchayat Road", "Sethu Raja Street", "Mahalara nagar", "Jailaani palli", "Komaan middle street",
     "Nainar street", "Keelanainar street",
   ] },
   { id: "Zone 3", streets: [
-    "Haaji appa taikka street", "Customs road", "Deevu street", "Beach road", "Solukaar street",
-    "Kochiyaar street", "Sulaimaan nagar", "Mangalavaadi", "Maricarpalli street", "Appapalli street",
+    "Haaji appa taikka street", "Customs road", "Deevu street", "karpudayar palli", "Beach road", "Solukaar street",
+    "Kochiyaar street", "Sulaimaan nagar", "Mangalavaadi", "Maricarpalli street", "Appapalli street", "Sinna Nesavu street", 
     "K.M.T", "Qaydae Millath nagar", "K.T.M street",
   ] },
 ];
