@@ -222,30 +222,63 @@ function createdDay_(v) {
   return isNaN(t) ? "" : Utilities.formatDate(new Date(t), ANALYTICS_TZ, "yyyy-MM-dd");
 }
 
+// Monday-Saturday orders are counted for the coming Sunday: a "week" starts on the last Sunday (IST).
+function weekStart_() {
+  var now = new Date();
+  var sinceSunday = Number(Utilities.formatDate(now, ANALYTICS_TZ, "u")) % 7; // ISO weekday: Mon=1 ... Sun=7
+  return Utilities.formatDate(new Date(now.getTime() - sinceSunday * 86400000), ANALYTICS_TZ, "yyyy-MM-dd");
+}
+// Items of a hand-entered (Delivery Plan) order in the shape addOrdered_ expects: product id (not the size line), name, quantity
+function stockDetails_(items) {
+  return (items || []).map(function (it) { return { id: it.pid || it.id || "", name: it.name, quantity: num_(it.quantity) }; });
+}
+// Does an order created at this time belong to the current week's stock counts?
+function countsForStock_(created) { var day = createdDay_(created); return !!day && day >= weekStart_(); }
+// The website order code (doPost) uses the script lock, the planner the document lock: take the script lock too
+// whenever the Products sheet is changed, so the two can never overwrite each other's counts.
+function withScriptLock_(fn) {
+  var lock = LockService.getScriptLock();
+  lock.waitLock(20000);
+  try { return fn(); } finally { try { lock.releaseLock(); } catch (e) { /* not held */ } }
+}
+
 // rebuildOrderedThisWeek(): recalculates "Ordered This Week" (and "Remaining") for every product from the Orders sheet:
-// all orders created since the last Sunday (IST) that are no longer "pending". Use it once to repair stock counts;
+// all orders created since the last Sunday (IST) that are no longer "pending" (website orders from the Orders sheet and
+// hand-entered orders from the Delivery Plan sheet). Use it once to repair stock counts;
 // it replaces the current numbers in the Products sheet.
 function rebuildOrderedThisWeek() {
   var ss = SpreadsheetApp.getActiveSpreadsheet();
   var osh = ss.getSheetByName(ORDERS_SHEET), p = productsInfo_();
-  if (!osh || osh.getLastRow() < 2 || !p || p.sh.getLastRow() < 2) { Logger.log("Nothing to rebuild (Orders or Products sheet is empty)."); return "empty"; }
-  var cols = ordersColumns_(osh);
-  var now = new Date();
-  var sinceSunday = Number(Utilities.formatDate(now, ANALYTICS_TZ, "u")) % 7; // ISO weekday: Mon=1 ... Sun=7
-  var weekStart = Utilities.formatDate(new Date(now.getTime() - sinceSunday * 86400000), ANALYTICS_TZ, "yyyy-MM-dd");
-  var rows = osh.getRange(2, 1, osh.getLastRow() - 1, osh.getLastColumn()).getValues();
+  var dsh = ss.getSheetByName(DELIVERY_SHEET);
+  var hasOrders = osh && osh.getLastRow() >= 2, hasManual = dsh && dsh.getLastRow() >= 2;
+  if ((!hasOrders && !hasManual) || !p || p.sh.getLastRow() < 2) { Logger.log("Nothing to rebuild (Orders or Products sheet is empty)."); return "empty"; }
+  var weekStart = weekStart_();
   var totals = {}, counted = 0;
-  rows.forEach(function (r) {
-    if (cols.status && isPending_(r[cols.status - 1])) { return; }
-    if (!cols.time || createdDay_(r[cols.time - 1]) < weekStart) { return; }
-    var details; try { details = JSON.parse(r[cols.itemDetails - 1] || "[]"); } catch (e) { return; }
-    counted++;
+  function addTotals(details) {
     details.forEach(function (it) {
       var ap = appProduct_(it.name, it.id) || appProduct_(it.id, it.id);
       var k = ap ? ap.id : "name:" + key_(it.name);
       totals[k] = (totals[k] || 0) + num_(it.quantity);
     });
-  });
+  }
+  if (hasOrders) {
+    var cols = ordersColumns_(osh);
+    osh.getRange(2, 1, osh.getLastRow() - 1, osh.getLastColumn()).getValues().forEach(function (r) {
+      if (cols.status && isPending_(r[cols.status - 1])) { return; }
+      if (!cols.time || createdDay_(r[cols.time - 1]) < weekStart) { return; }
+      var details; try { details = JSON.parse(r[cols.itemDetails - 1] || "[]"); } catch (e) { return; }
+      counted++;
+      addTotals(details);
+    });
+  }
+  if (hasManual) { // hand-entered orders count too
+    dsh.getRange(2, 1, dsh.getLastRow() - 1, DELIVERY_HEADERS.length).getValues().forEach(function (r) {
+      if (String(r[0]) === "" || createdDay_(r[DP.created - 1]) < weekStart) { return; }
+      var items; try { items = JSON.parse(r[DP.details - 1] || "[]"); } catch (e) { return; }
+      counted++;
+      addTotals(stockDetails_(items));
+    });
+  }
   var n = p.sh.getLastRow() - 1, names = p.sh.getRange(2, p.name, n, 1).getValues();
   var limits = p.limit ? p.sh.getRange(2, p.limit, n, 1).getValues() : null, used = {}, log = [];
   for (var i = 0; i < n; i++) {
@@ -667,7 +700,7 @@ function deliveryValid_(d) {
   e.items.forEach(function (it) {
     var q = Number(it.quantity), a = Number(it.amount), nm = clean_(it.name, 80);
     if (!nm || !(q > 0 && q <= 1000) || !(a >= 0 && a <= 100000) || a !== Math.round(a)) { bad = true; return; }
-    items.push({ id: clean_(it.id, 40), name: nm, quantity: q, qtyText: clean_(it.qtyText, 40), amount: a });
+    items.push({ id: clean_(it.id, 40), pid: clean_(it.pid, 40), name: nm, quantity: q, qtyText: clean_(it.qtyText, 40), amount: a });
     subtotal += a;
   });
   if (bad) { return { error: "An item is not valid." }; }
@@ -684,6 +717,8 @@ function deliverySave_(d) {
   var row = x.id ? findRow_(sh, DP.id, last, x.id) : 0;
   var now = Utilities.formatDate(new Date(), ANALYTICS_TZ, "yyyy-MM-dd HH:mm:ss");
   var created = row ? String(sh.getRange(row, DP.created).getValue()) : now;
+  var oldItems = [];
+  if (row) { try { oldItems = JSON.parse(String(sh.getRange(row, DP.details).getValue() || "[]")); } catch (e) { oldItems = []; } }
   var id = row ? x.id : "D" + Utilities.formatDate(new Date(), ANALYTICS_TZ, "yyMMddHHmmss") + Math.floor(Math.random() * 900 + 100);
   var itemsText = x.items.map(function (i) { return i.name + ": " + i.qtyText + " - Rs." + i.amount; }).join("\n");
   var values = [id, x.date, x.zone, x.street, x.name, x.mobile, x.address, itemsText, x.subtotal, x.charge, x.total, JSON.stringify(x.items), created, now, x.payment];
@@ -692,15 +727,27 @@ function deliverySave_(d) {
   var rng = sh.getRange(target, 1, 1, DELIVERY_HEADERS.length);
   rng.setNumberFormats([DP_FORMATS]);
   rng.setValues([values]);
-  return { success: true, entry: deliveryEntry_(values) };
+  // Products sheet: a hand-entered order counts like a website order (an edit only adds the difference)
+  var stockUpdated = countsForStock_(created), missing = [];
+  if (stockUpdated) {
+    missing = withScriptLock_(function () {
+      if (oldItems.length) { addOrdered_(stockDetails_(oldItems), -1); }
+      return addOrdered_(stockDetails_(x.items), 1);
+    });
+  }
+  return { success: true, entry: deliveryEntry_(values), stockUpdated: stockUpdated, notFoundInProducts: missing };
 }
 
 function deliveryDelete_(d) {
   var sh = deliverySheet_(), last = lastRowInCol_(sh, DP.id);
   var row = findRow_(sh, DP.id, last, String(d.id || ""));
   if (!row) { return { success: false, error: "not_found" }; }
+  var created = String(sh.getRange(row, DP.created).getValue()), items = [];
+  try { items = JSON.parse(String(sh.getRange(row, DP.details).getValue() || "[]")); } catch (e) { items = []; }
   sh.deleteRow(row);
-  return { success: true };
+  var restored = items.length > 0 && countsForStock_(created);
+  if (restored) { withScriptLock_(function () { addOrdered_(stockDetails_(items), -1); }); } // give the stock back
+  return { success: true, stockUpdated: restored };
 }
 
 // ---------- Delivery planner: website orders from the "Orders" sheet (read-only) ----------
@@ -993,4 +1040,13 @@ function recountFromOrders() {
     if (row[cols.delivery - 1] !== delivery || isPending_(row[cols.status - 1])) { return; }
     try { addOrdered_(JSON.parse(row[cols.itemDetails - 1] || "[]"), 1); } catch (e) {}
   });
+  // hand-entered orders for the same delivery day
+  var dsh = SpreadsheetApp.getActiveSpreadsheet().getSheetByName(DELIVERY_SHEET);
+  var iso = orderDeliveryDate_(delivery, cols.time ? rows[rows.length - 1][cols.time - 1] : "");
+  if (iso && dsh && dsh.getLastRow() > 1) {
+    dsh.getRange(2, 1, dsh.getLastRow() - 1, DELIVERY_HEADERS.length).getValues().forEach(function (r) {
+      if (String(r[0]) === "" || String(r[DP.date - 1]) !== iso) { return; }
+      try { addOrdered_(stockDetails_(JSON.parse(r[DP.details - 1] || "[]")), 1); } catch (e) {}
+    });
+  }
 }
