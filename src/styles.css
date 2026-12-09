@@ -476,3 +476,5 @@ h2{font-size:1.15rem;font-weight:600}
   .ribbon b{top:16px;left:-28px;width:108px;font-size:.66rem;padding:1px 0}
   .item.hl::after{font-size:.6rem;padding:1px 7px;top:5px;right:5px}
 }
+
+.soldout-label.ta { letter-spacing: 0; line-height: 1.4; font-size: 1.05rem; }

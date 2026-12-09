@@ -50,6 +50,7 @@ export const DICT = {
     contact: "தொடர்புக்கு",
     street: "சிவன்கோவில் தெரு",
     street2: "(அரூஸிய்யா பள்ளி சமீபம்),",
+    soldOut: "இந்த வாரம் விற்றுத் தீர்ந்தது",
     town: "காயல்பட்டினம்.",
 
     // cart bar + dialogs
@@ -191,7 +192,8 @@ export const DICT = {
     footAlt: "Contact 7601 915355 – wedding orders, catering orders and all events accepted. Delivery charges applicable",
     contact: "Contact us",
     street: "Sivankovil Street",
-    street2: "(near Arooziyya Mosque),",
+    street2: "(near Aroosiyyah Palli),",
+    soldOut: "SOLD OUT FOR THIS WEEK",
     town: "Kayalpattinam.",
 
     itemsCount: "{n} items",
@@ -300,10 +302,10 @@ export const PRODUCT_EN = {
   kottu: { name: "Minced Meat" },
   liver: { name: "Liver" },
   brain: { name: "Brain", variants: { "brain-s": "Small", "brain-l": "Large" } },
-  spleen: { name: "Spleen (Palkuthi)", variants: { "spleen-s": "Small (80–110 g)", "spleen-l": "Large (170–190 g)" } },
+  spleen: { name: "Spleen (Palkuthi)", variants: { "spleen-s": "Small (60–80 g)", "spleen-l": "Large (160–190 g)" } },
   kudal: { name: "Intestine" },
   combo: { name: "Combo Pack", sub: "Liver + Maanga + Kidney", ribbon: "New" },
-  tail: { name: "Tail", variants: { "tail-s": "Small", "tail-l": "Large" } },
+  tail: { name: "Tail", sub: "Best for soup preparation", variants: { "tail-s": "Small", "tail-l": "Large" } },
 };
 
 const KEY = "kfm-lang";

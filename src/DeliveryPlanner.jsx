@@ -5,7 +5,7 @@ import { LINES, fmtQty, DELIVERY_CHARGE, FREE_DELIVERY_FROM } from "./App.jsx"; 
 import { ZONES, STREET_OPTIONS, OTHER_STREET, UNASSIGNED, HOME_PICKUP, zoneOfStreet } from "./zones.js";
 import { PRODUCT_EN } from "./i18n.jsx";
 import Combo from "./Combo.jsx";
-import { buildItems, sumItems, incQty, decQty, chargeSuggested, validateEntry, groupByZone, nextSundayISO, longDate, filterOptions, norm, websiteEntry, isUrl, lineForItem, qtyFromText, itemTotals } from "./deliveryLogic.js";
+import { buildItems, sumItems, incQty, decQty, chargeSuggested, validateEntry, groupByZone, nextSundayISO, longDate, filterOptions, norm, websiteEntry, isUrl, lineForItem, qtyFromText, itemTotals, groupCurry } from "./deliveryLogic.js";
 import Stickers from "./Stickers.jsx";
 import "./delivery.css";
 
@@ -99,8 +99,8 @@ export default function DeliveryPlanner() {
   const activeTab = tabs.includes(tab) ? tab : HOME_PICKUP;
   const shown = activeTab === "All" ? groups : byZone[activeTab] ? [byZone[activeTab]] : [];
   // everything ordered for this delivery day (all groups), added up per item
-  const totals = useMemo(() => itemTotals(allEntries, LINES), [allEntries]);
-  const totalsText = useMemo(() => `Kayal Fresh Meat – items needed for ${longDate(date)}\n\n` + totals.map(t => `${t.name} – ${qtyLabel(t)}`).join("\n"), [totals, date]);
+  const totals = useMemo(() => groupCurry(itemTotals(allEntries, LINES), allEntries, LINES), [allEntries]);
+  const totalsText = useMemo(() => `Kayal Fresh Meat – items needed for ${longDate(date)}\n\n` + totals.map(t => `${t.name} – ${qtyLabel(t)}` + (t.parts ? t.parts.map(x => `\n   • ${x.name} – ${qtyLabel(x)}`).join("") : "")).join("\n"), [totals, date]);
   const clearErr = k => { if (errs[k]) setErrs({ ...errs, [k]: undefined }); }; // a message disappears as soon as the field is corrected
   const up = k => e => { setF({ ...f, [k]: e.target.value }); clearErr(k); };
 
@@ -393,9 +393,9 @@ export default function DeliveryPlanner() {
             <h2 className="dp-h">Orders by zone <small>({allEntries.length} · {rupee(groups.reduce((s, g) => s + g.total, 0))})</small></h2>
             <span>
               <button className="btn ghost sm" onClick={() => load(key, date)} disabled={loading}>{loading ? "Loading…" : "↻ Refresh"}</button>{" "}
-              <button className="btn sm" onClick={downloadDoc} disabled={exporting || !allEntries.length}>{exporting ? "Preparing…" : "⬇ Download Word (.docx)"}</button>{" "}
-              <button className="btn sm" onClick={() => setShowStickers(true)} disabled={!allEntries.length}>🏷 Stickers (3.5 cm)</button>{" "}
-              <button className="btn sm" onClick={() => setShowTotals(v => !v)} disabled={!allEntries.length} aria-expanded={showTotals}>📦 Item totals</button>{" "}
+              <button className={"btn ghost sm" + (exporting ? " on" : "")} onClick={downloadDoc} disabled={exporting || !allEntries.length}>{exporting ? "Preparing…" : "⬇ Download Word (.docx)"}</button>{" "}
+              <button className={"btn ghost sm" + (showStickers ? " on" : "")} onClick={() => setShowStickers(v => !v)} disabled={!allEntries.length} aria-pressed={showStickers}>🏷 Stickers (3.5 cm)</button>{" "}
+              <button className={"btn ghost sm" + (showTotals ? " on" : "")} onClick={() => setShowTotals(v => !v)} disabled={!allEntries.length} aria-expanded={showTotals}>📦 Item totals</button>{" "}
               <button className="btn ghost sm" onClick={() => { setKey(""); setEntries([]); setWebOrders([]); setNotice(""); resetForm(); }}>Sign out</button>
             </span>
           </div>
@@ -411,9 +411,9 @@ export default function DeliveryPlanner() {
                 <thead><tr><th>Item</th><th>Total</th></tr></thead>
                 <tbody>
                   {totals.map(t => (
-                    <tr key={t.key}>
+                    <tr key={t.key} className={t.group ? "dp-grouprow" : undefined}>
                       <td>{t.name}</td>
-                      <td><b>{qtyLabel(t)}</b>{t.kind === "kg" && <small> ({t.quantity} kg)</small>}<small className="dp-ords"> · {t.orders} order{t.orders === 1 ? "" : "s"}</small></td>
+                      <td><b>{qtyLabel(t)}</b>{t.kind === "kg" && <small> ({t.quantity} kg)</small>}<small className="dp-ords"> · {t.orders} order{t.orders === 1 ? "" : "s"}</small>{t.parts && <div className="dp-parts">{t.parts.map(x => <span key={x.key}>{x.name}: {qtyLabel(x)}</span>)}</div>}</td>
                     </tr>
                   ))}
                 </tbody>

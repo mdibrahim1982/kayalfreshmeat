@@ -111,3 +111,8 @@
 .dp-totals td{padding:7px 6px;border-bottom:1px dashed #e6d9b0;vertical-align:top}
 .dp-totals td small{color:var(--mute);font-weight:400}
 .dp-totals-actions{margin-top:10px;display:flex;gap:8px;flex-wrap:wrap}
+
+.dp-listhead .btn.ghost.on{background:var(--green);border-color:var(--green);color:#fff}
+.dp-totals .dp-parts{display:flex;flex-wrap:wrap;gap:4px 12px;margin-top:3px;font-size:.82rem;font-weight:400;color:var(--mute)}
+.dp-totals .dp-grouprow td{background:#f2fbea;font-weight:700;color:var(--green)}
+.dp-totals .dp-grouprow td small,.dp-totals .dp-grouprow .dp-parts{color:var(--mute)}

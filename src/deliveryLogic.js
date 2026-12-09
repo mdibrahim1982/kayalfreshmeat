@@ -225,6 +225,8 @@ export function parseOrderItems(lines, details) {
 // Which planner product line (the ids used by the + / - buttons) is this order item? By name, else by product when it has one line.
 export const lineForItem = (it, lines) =>
   lines.find(l => norm(l.name) === norm(it.name)) ||
+  // older orders carry another size note, e.g. "… – சிறியது (80–110 கிராம்)": compare without the bracketed weight
+  lines.find(l => /[(（]/.test(it.name) && norm(l.name.replace(/\(.*?\)/g, "")) === norm(String(it.name).replace(/\(.*?\)/g, ""))) ||
   (it.pid && lines.filter(l => l.pid === it.pid).length === 1 ? lines.find(l => l.pid === it.pid) : null);
 
 // "1 கிலோ 500 கிராம்" -> 1.5, "250 கிராம்" -> 0.25, "2 பீஸ்" -> 2 (only used when the order has no numeric quantity)
@@ -270,6 +272,31 @@ export function itemTotals(entries, lines) {
   }));
   const order = new Map(lines.map((l, i) => [l.id, i]));
   return [...map.values()].filter(r => r.quantity > 0).sort((a, b) => (order.has(a.key) ? order.get(a.key) : 1e6) - (order.has(b.key) ? order.get(b.key) : 1e6) || a.name.localeCompare(b.name));
+}
+
+// ---- "மொத்த கறி": beef + தனி கறி + கொத்துக்கறி shown as ONE row in the items-needed list ----------------
+export const CURRY_IDS = ["beef", "thanikari", "kottu"];
+export const CURRY_NAME = "மொத்த கறி";
+// rows = itemTotals(...). The three curry rows are replaced by one row (at the position of the first of them) that adds them up;
+// `parts` keeps the three amounts so they can still be shown under it.
+export function groupCurry(rows, entries, lines) {
+  const isCurry = r => CURRY_IDS.includes(r.key);
+  const mine = rows.filter(isCurry);
+  if (!mine.length) return rows;
+  const lineOf = id => lines.find(l => l.id === id);
+  const orderIds = new Set();
+  entries.forEach(en => (en.items || []).forEach(it => {
+    const line = (it.id && lines.find(l => l.id === it.id)) || lineForItem(it, lines);
+    if (line && CURRY_IDS.includes(line.id)) orderIds.add(en.id);
+  }));
+  const group = {
+    key: "curry-total", name: CURRY_NAME, group: true, line: null, kind: "kg",
+    quantity: +mine.reduce((s, r) => s + r.quantity, 0).toFixed(3), orders: orderIds.size,
+    parts: CURRY_IDS.map(id => mine.find(r => r.key === id)).filter(Boolean).map(r => ({ key: r.key, name: (lineOf(r.key) || r).name, quantity: r.quantity, kind: "kg" })),
+  };
+  const out = []; let placed = false;
+  rows.forEach(r => { if (isCurry(r)) { if (!placed) { out.push(group); placed = true; } } else out.push(r); });
+  return out;
 }
 
 // ---- Packing-box stickers (35 x 35 mm) -------------------------------------------------------------
