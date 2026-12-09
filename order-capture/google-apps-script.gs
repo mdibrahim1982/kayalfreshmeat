@@ -603,11 +603,11 @@ function resetAll_() {
 // Sheet "Delivery Plan" (created automatically). Admin only: uses the same ANALYTICS_ADMIN_KEY and the same
 // separate lock as the analytics. It never touches the Orders / Products sheets.
 var DELIVERY_SHEET = "Delivery Plan";
-var DELIVERY_HEADERS = ["ID", "Delivery Date", "Zone", "Street", "Customer Name", "Mobile", "Address", "Items", "Items Value", "Delivery Charge", "Total", "Item Details", "Created At", "Updated At"];
-var DP = { id: 1, date: 2, zone: 3, street: 4, name: 5, mobile: 6, address: 7, items: 8, subtotal: 9, charge: 10, total: 11, details: 12, created: 13, updated: 14 };
+var DELIVERY_HEADERS = ["ID", "Delivery Date", "Zone", "Street", "Customer Name", "Mobile", "Address", "Items", "Items Value", "Delivery Charge", "Total", "Item Details", "Created At", "Updated At", "Payment"];
+var DP = { id: 1, date: 2, zone: 3, street: 4, name: 5, mobile: 6, address: 7, items: 8, subtotal: 9, charge: 10, total: 11, details: 12, created: 13, updated: 14, payment: 15 };
 var DELIVERY_ZONES = ["Zone 1", "Zone 2", "Zone 3", "Home Pickup", "Unassigned"];
 var HOME_PICKUP = "Home Pickup";
-var DP_FORMATS = ["@", "@", "@", "@", "@", "@", "@", "@", "0", "0", "0", "@", "@", "@"];
+var DP_FORMATS = ["@", "@", "@", "@", "@", "@", "@", "@", "0", "0", "0", "@", "@", "@", "@"];
 
 function deliverySheet_() {
   var ss = SpreadsheetApp.getActiveSpreadsheet();
@@ -616,6 +616,9 @@ function deliverySheet_() {
     sh = ss.insertSheet(DELIVERY_SHEET);
     sh.getRange(1, 1, 1, DELIVERY_HEADERS.length).setValues([DELIVERY_HEADERS]).setFontWeight("bold");
     sh.setFrozenRows(1);
+  } else if (sh.getLastColumn() < DELIVERY_HEADERS.length) { // sheet made before the Payment column existed
+    var have = sh.getLastColumn();
+    sh.getRange(1, have + 1, 1, DELIVERY_HEADERS.length - have).setValues([DELIVERY_HEADERS.slice(have)]).setFontWeight("bold");
   }
   return sh;
 }
@@ -627,7 +630,8 @@ function deliveryEntry_(r) {
     id: String(r[DP.id - 1]), deliveryDate: dayKey_(r[DP.date - 1]), zone: String(r[DP.zone - 1]), street: String(r[DP.street - 1]),
     name: String(r[DP.name - 1]), mobile: String(r[DP.mobile - 1]), address: String(r[DP.address - 1]), items: items,
     subtotal: Number(r[DP.subtotal - 1]) || 0, deliveryCharge: Number(r[DP.charge - 1]) || 0, total: Number(r[DP.total - 1]) || 0,
-    createdAt: String(r[DP.created - 1])
+    createdAt: String(r[DP.created - 1]),
+    payment: String(r[DP.payment - 1]) === "Paid" ? "Paid" : "COD" // hand-entered orders without a Payment value are cash on delivery
   };
 }
 
@@ -669,7 +673,7 @@ function deliveryValid_(d) {
   if (bad) { return { error: "An item is not valid." }; }
   var charge = Number(e.deliveryCharge) || 0;
   if (!(charge >= 0 && charge <= 500) || charge !== Math.round(charge)) { return { error: "Delivery charge is not valid." }; }
-  return { ok: { id: String(e.id || ""), date: date, zone: e.zone, street: street, name: name, mobile: mobile, address: address, items: items, subtotal: subtotal, charge: charge, total: subtotal + charge } };
+  return { ok: { id: String(e.id || ""), date: date, zone: e.zone, street: street, name: name, mobile: mobile, address: address, items: items, subtotal: subtotal, charge: charge, total: subtotal + charge, payment: e.payment === "Paid" ? "Paid" : "COD" } };
 }
 
 // Adds a new entry, or replaces the entry with the same ID
@@ -682,7 +686,7 @@ function deliverySave_(d) {
   var created = row ? String(sh.getRange(row, DP.created).getValue()) : now;
   var id = row ? x.id : "D" + Utilities.formatDate(new Date(), ANALYTICS_TZ, "yyMMddHHmmss") + Math.floor(Math.random() * 900 + 100);
   var itemsText = x.items.map(function (i) { return i.name + ": " + i.qtyText + " - Rs." + i.amount; }).join("\n");
-  var values = [id, x.date, x.zone, x.street, x.name, x.mobile, x.address, itemsText, x.subtotal, x.charge, x.total, JSON.stringify(x.items), created, now];
+  var values = [id, x.date, x.zone, x.street, x.name, x.mobile, x.address, itemsText, x.subtotal, x.charge, x.total, JSON.stringify(x.items), created, now, x.payment];
   var target = row || Math.max(last, 1) + 1;
   ensureRows_(sh, target);
   var rng = sh.getRange(target, 1, 1, DELIVERY_HEADERS.length);
@@ -738,8 +742,8 @@ function orderDeliveryDate_(deliveryText, created) {
 
 function paymentOf_(status) {
   var s = String(status || "");
-  if (/கேஷ்|cash|cod/i.test(s)) { return "COD"; }
-  if (/செலுத்தப்பட்டது|paid/i.test(s)) { return "Paid"; }
+  if (/கேஷ்|கேஸ்|cash|\bcod\b|on\s*delivery|டெலிவரியில்/i.test(s)) { return "COD"; }
+  if (/செலுத்தப்பட்டது|paid|gpay|google\s*pay|phonepe|upi|online/i.test(s)) { return "Paid"; }
   return "";
 }
 
@@ -847,7 +851,7 @@ function deliveryOrderEdit_(d) {
   if (v.error) { return { success: false, error: v.error }; }
   var x = v.ok;
   var saved = { name: x.name, mobile: x.mobile, address: x.address, street: x.street, zone: x.zone, homePickup: x.zone === HOME_PICKUP,
-    items: x.items, subtotal: x.subtotal, deliveryCharge: x.charge, total: x.total };
+    items: x.items, subtotal: x.subtotal, deliveryCharge: x.charge, total: x.total, payment: x.payment };
   var sh = editsSheet_(true), last = lastRowInCol_(sh, 1), row = findRow_(sh, 1, last, id);
   var now = Utilities.formatDate(new Date(), ANALYTICS_TZ, "yyyy-MM-dd HH:mm:ss");
   var target = row || Math.max(last, 1) + 1;
