@@ -430,6 +430,21 @@ export default function DeliveryPlanner() {
           <div className="dp-source">{webEntries.length} website order{webEntries.length === 1 ? "" : "s"} (Orders sheet) · {entries.length} hand-entered. Streets are read from each order's address, with the landmark added to it.</div>
           {!groups.length && !loading && <div className="dp-card">No orders for this date yet.</div>}
           {showStickers && <Stickers entries={groups.flatMap(g => g.entries)} dateLabel={longDate(date)} onClose={() => setShowStickers(false)} />}
+          {newCount > 0 && (
+            <div className="dp-newbar" role="status">
+              🔔 <b>{newCount} new order{newCount === 1 ? "" : "s"}</b> – tap an order to mark it as seen.
+              <button className="btn ghost sm" onClick={() => markSeen(allEntries.filter(isNew).map(en => en.orderId))}>Mark all as seen</button>
+            </div>
+          )}
+          {groups.length > 0 && (
+            <div className="dp-tabs" role="tablist" aria-label="Order groups">
+              {tabs.map(t => (
+                <button key={t} type="button" role="tab" aria-selected={activeTab === t} className={"dp-tab" + (activeTab === t ? " on" : "") + (t === UNASSIGNED ? " warn" : "")} onClick={() => setTab(t)}>
+                  {t === "All" ? "All" : t === UNASSIGNED ? "Unassigned" : tabLabel(t)}<span className="n">{t === "All" ? allEntries.length : t === TOTALS_TAB ? totals.filter(x => !x.child).length : byZone[t] ? byZone[t].count : 0}</span>{t !== TOTALS_TAB && newIn(t) > 0 && <span className="dp-newbadge" title="New orders">{newIn(t)} new</span>}
+                </button>
+              ))}
+            </div>
+          )}
           {activeTab === TOTALS_TAB && groups.length > 0 && (
             <section className="dp-card dp-totals" aria-label="Item totals for the supplier">
               <h3>📦 Items needed · {longDate(date)}</h3>
@@ -450,21 +465,6 @@ export default function DeliveryPlanner() {
                 <a className="btn sm" href={`https://wa.me/?text=${encodeURIComponent(totalsText)}`} target="_blank" rel="noreferrer">Share on WhatsApp</a>
               </div>
             </section>
-          )}
-          {newCount > 0 && (
-            <div className="dp-newbar" role="status">
-              🔔 <b>{newCount} new order{newCount === 1 ? "" : "s"}</b> – tap an order to mark it as seen.
-              <button className="btn ghost sm" onClick={() => markSeen(allEntries.filter(isNew).map(en => en.orderId))}>Mark all as seen</button>
-            </div>
-          )}
-          {groups.length > 0 && (
-            <div className="dp-tabs" role="tablist" aria-label="Order groups">
-              {tabs.map(t => (
-                <button key={t} type="button" role="tab" aria-selected={activeTab === t} className={"dp-tab" + (activeTab === t ? " on" : "") + (t === UNASSIGNED ? " warn" : "")} onClick={() => setTab(t)}>
-                  {t === "All" ? "All" : t === UNASSIGNED ? "Unassigned" : tabLabel(t)}<span className="n">{t === "All" ? allEntries.length : t === TOTALS_TAB ? totals.filter(x => !x.child).length : byZone[t] ? byZone[t].count : 0}</span>{t !== TOTALS_TAB && newIn(t) > 0 && <span className="dp-newbadge" title="New orders">{newIn(t)} new</span>}
-                </button>
-              ))}
-            </div>
           )}
           {groups.length > 0 && activeTab !== TOTALS_TAB && !shown.length && <div className="dp-card">No orders in {tabLabel(activeTab)} for this date.</div>}
           {shown.map(g => (
