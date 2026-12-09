@@ -478,3 +478,10 @@ h2{font-size:1.15rem;font-weight:600}
 }
 
 .soldout-label.ta { letter-spacing: 0; line-height: 1.4; font-size: 1.05rem; }
+
+/* "Store closed" notice */
+.closedbox{margin:10px 0 14px;background:#fff7e0;color:#5a2d00;border:3px solid #e8590c;border-radius:16px;padding:14px 16px;text-align:center;box-shadow:0 4px 14px rgba(0,0,0,.15)}
+.closedbox b{display:block;font-size:1.1rem;color:#b32d00}
+.closedbox p{margin:6px 0 0;font-size:1rem;line-height:1.6;font-weight:600}
+.closedbox .closed-ic{font-size:1.6rem;line-height:1}
+.cartbar .btn[disabled]{opacity:.55;cursor:not-allowed}

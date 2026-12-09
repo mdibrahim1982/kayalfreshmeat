@@ -83,6 +83,11 @@ export default function DeliveryPlanner() {
   const [orig, setOrig] = useState({});            // original quantity + amount per line: the price is kept while the quantity is unchanged
   const [errs, setErrs] = useState({});
   const [saving, setSaving] = useState(false);
+  // "Close the store": customers see the closing message and cannot order for deliveries up to the chosen date
+  const [store, setStore] = useState(null);              // { closed, date, message, active, nextDelivery } from the server
+  const [stDate, setStDate] = useState("");
+  const [stMsg, setStMsg] = useState("");
+  const [stBusy, setStBusy] = useState(false);
   const [seen, setSeen] = useState(readSeen);          // website orders already viewed
   const [since] = useState(readSince);
   const [showStickers, setShowStickers] = useState(false);   // 3.5 x 3.5 cm packing-box stickers
@@ -185,6 +190,28 @@ export default function DeliveryPlanner() {
     return () => clearInterval(id);
   }, [key, date, load]);
   useEffect(() => { const t = document.title; document.title = "Delivery Planner"; return () => { document.title = t; }; }, []);
+
+  useEffect(() => {
+    if (!key) { setStore(null); return; }
+    let live = true;
+    adminCall("delivery-store-get", key).then(r => {
+      if (!live || !r || !r.success) return;
+      setStore(r); setStDate(r.closed && r.date ? r.date : r.nextDelivery); setStMsg(r.message || "");
+    }).catch(() => {});
+    return () => { live = false; };
+  }, [key]);
+  async function saveStore(close) {
+    if (stBusy) return;
+    if (close && !stDate) { setError("Choose the date up to which the store stays closed."); return; }
+    if (close && !window.confirm(`Close the store for all deliveries up to ${longDate(stDate)}?\nCustomers will see the closing message and will not be able to order.`)) return;
+    setStBusy(true); setError(""); setNotice("");
+    try {
+      const r = await adminCall("delivery-store-set", key, { closed: close, date: stDate, message: stMsg.trim() });
+      if (!r.success) fail(r);
+      else { setStore(r); setNotice(close ? `Store closed up to ${longDate(r.date)}. The website shows the message now.` : "Store re-opened. Customers can order again."); }
+    } catch (e) { setError("Could not save. Check your connection and try again."); }
+    setStBusy(false);
+  }
 
   const submitKey = e => { e.preventDefault(); const k = input.trim(); if (k) { setInput(""); setKey(k); } };
 
@@ -306,6 +333,20 @@ export default function DeliveryPlanner() {
 
       {key && (
         <>
+          <section className={"dp-card dp-store" + (store && store.active ? " closed" : "")} aria-label="Store open or closed">
+            <h3>{store && store.active ? "🔴 Store is CLOSED" : "🟢 Store is open"}</h3>
+            {!store && <p className="dp-hint">Loading… (if this stays, paste the latest google-apps-script.gs and deploy a new version.)</p>}
+            {store && store.active && <p className="dp-hint">Customers see the closing message and cannot order for deliveries up to <b>{longDate(store.date)}</b>. It opens again by itself after that date.</p>}
+            {store && store.closed && !store.active && <p className="dp-hint">The chosen closing date ({longDate(store.date)}) has passed, so the store is open again.</p>}
+            <label htmlFor="dp-stdate">Closed for deliveries up to (date)</label>
+            <input id="dp-stdate" type="date" value={stDate} onChange={e => setStDate(e.target.value)} />
+            <label htmlFor="dp-stmsg">Message for customers <small>(optional – leave empty to use the standard one)</small></label>
+            <textarea id="dp-stmsg" rows={2} maxLength={300} value={stMsg} onChange={e => setStMsg(e.target.value)} placeholder="Due to unforeseen circumstances, we shall resume operation/service by next week." />
+            <div className="dp-storebtns">
+              <button type="button" className="btn danger sm" disabled={stBusy || !store} onClick={() => saveStore(true)}>{stBusy ? "Saving…" : store && store.active ? "Update closing" : "Close the store"}</button>
+              {store && store.closed && <button type="button" className="btn sm" disabled={stBusy} onClick={() => saveStore(false)}>Re-open the store now</button>}
+            </div>
+          </section>
           <div className="dp-card dp-date">
             <label htmlFor="dp-date">Delivery date</label>
             <input id="dp-date" type="date" value={date} onChange={e => e.target.value && setDate(e.target.value)} />

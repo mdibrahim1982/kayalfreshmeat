@@ -126,3 +126,11 @@
 .dp-totals .dp-childrow td{font-weight:500;padding-left:22px;background:#fbfdf8}
 .dp-totals .dp-childrow td:first-child{color:#444}
 @media (prefers-reduced-motion:reduce){.dp-tag.newtag{animation:none}}
+
+.dp-store{display:flex;flex-direction:column;gap:6px;margin-bottom:12px}
+.dp-store h3{margin:0;font-size:1.05rem;color:var(--green)}
+.dp-store.closed{border-color:#c62828;background:#fff1f0}
+.dp-store.closed h3{color:#c62828}
+.dp-store input,.dp-store textarea{font:inherit;padding:8px;border:2px solid var(--line);border-radius:10px;max-width:100%}
+.dp-store label small{font-weight:400;color:var(--mute)}
+.dp-storebtns{display:flex;gap:8px;flex-wrap:wrap;margin-top:4px}

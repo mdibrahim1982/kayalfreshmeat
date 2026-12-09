@@ -274,6 +274,7 @@ export default function App() {
   const [loading, setLoading] = useState(false);
   const [orderError, setOrderError] = useState("");
   const [weeklyAvailability, setWeeklyAvailability] = useState({});
+  const [store, setStore] = useState({ closed: false, date: "", message: "" }); // "Close the store" switch (set in the Delivery Planner)
 
 useEffect(() => {
   if (!ORDER_ENDPOINT) return;
@@ -293,6 +294,7 @@ useEffect(() => {
       });
 
       setWeeklyAvailability(stock);
+      if (data.store) setStore({ closed: !!data.store.closed, date: String(data.store.date || ""), message: String(data.store.message || "") });
 
       // Remove sold-out products from any saved cart.
       setCart(current => {
@@ -345,6 +347,9 @@ useEffect(() => {
       .catch(() => { if (live) setQrUrl(""); });
     return () => { live = false; };
   }, [sheet, step, total, orderId]);
+  const sunISO = (d => `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}-${String(d.getDate()).padStart(2, "0")}`)(nextSunday(now));
+  const storeClosed = store.closed && !!store.date && sunISO <= store.date; // closed for this delivery date; re-opens once the next delivery date is later
+  const closedText = store.message || t("storeClosedMsg");
   const sunStr = nextSunday(now).toLocaleDateString("ta-IN", { weekday: "long", day: "numeric", month: "long", year: "numeric" });
   // the sheet and the WhatsApp message always get the Tamil spelling of the default town, whatever language the customer used
   const areaOut = f.area === DICT.en.areaDefault ? DICT.ta.areaDefault : f.area;
@@ -421,6 +426,7 @@ const stockError = () => {
 };
 
 const open = () => {
+  if (storeClosed) { setOrderError(closedText); return; }
   const err = stockError();
   setOrderError(err);
   if (err) return;
@@ -493,6 +499,7 @@ const postOrder = async (status) => {
   const result = await response.json();
 
   if (!result.success) {
+    if (result.error === "store_closed") { setStore({ closed: true, date: String(result.date || ""), message: String(result.message || "") }); throw new Error(result.message || t("storeClosedMsg")); }
     throw new Error(result.error || "Order could not be saved.");
   }
 
@@ -690,6 +697,15 @@ const next = async () => {
   return (
     <>
       <div className="wrap herowrap"><div className="herobox"><LangSwitch className="langsw-abs" /><img src={lang === "en" ? bannerImgEn : bannerImg} width="2110" height="1016" decoding="async" fetchpriority="high" alt={t("heroAlt")} /></div></div>
+      {storeClosed && (
+        <div className="wrap">
+          <div className="closedbox" role="alert">
+            <div className="closed-ic" aria-hidden="true">🙏</div>
+            <b>{t("storeClosedTitle")}</b>
+            <p>{closedText}</p>
+          </div>
+        </div>
+      )}
       <div className="wrap">
         <div className="banner">
           <div className="bk">{t("notice")}</div>
@@ -739,7 +755,7 @@ const next = async () => {
                 line={LINES.find(x => x.id === v.id)}
                 q={cart[v.id] || 0}
                 set={setQ}
-                disabled={soldOut}
+                disabled={soldOut || storeClosed}
               />
             </div>
           </div>
@@ -753,7 +769,7 @@ const next = async () => {
                 line={LINES.find(x => x.id === p.id)}
                 q={cart[p.id] || 0}
                 set={setQ}
-                disabled={soldOut}
+                disabled={soldOut || storeClosed}
               />
             </div>
           </>
@@ -819,7 +835,7 @@ const next = async () => {
           <div><b>{t(items.length === 1 ? "itemsCountOne" : "itemsCount", { n: items.length })}</b><br /><span>{t("total")} ₹{subtotal}</span></div>
           <div className="cb-btns">
             <button className="btn ghost-w" onClick={clearCart}>{t("clearBtn")}</button>
-            <button className="btn yel" onClick={open}>{t("orderNow")}</button>
+            <button className="btn yel" onClick={open} disabled={storeClosed}>{t("orderNow")}</button>
           </div>
         </div>
       )}
