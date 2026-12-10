@@ -151,3 +151,7 @@
 .dp-toast-ic{font-size:1.5rem}
 @keyframes dpToast{from{transform:translate(-50%,40px);opacity:0}to{transform:translate(-50%,0);opacity:1}}
 @media (prefers-reduced-motion:reduce){.dp-order.new,.dp-toast{animation:none}}
+
+/* call icon before phone numbers in the zone list */
+.dp-call{white-space:nowrap;text-decoration:none}
+.dp-call:hover{text-decoration:underline}

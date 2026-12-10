@@ -604,8 +604,8 @@ export default function DeliveryPlanner() {
                   <div className="dp-onum">{i + 1}</div>
                   <div className="dp-obody">
                     <div>
-                      {isNew(en) && <span className="dp-tag newtag">NEW</span>}<b>{en.name}</b> · <a href={`tel:+91${en.mobile}`}>{en.mobile}</a>
-                      {en.alt && <> · Alt <a href={`tel:+91${en.alt}`}>{en.alt}</a></>}{" "}
+                      {isNew(en) && <span className="dp-tag newtag">NEW</span>}<b>{en.name}</b> · <a className="dp-call" href={`tel:+91${en.mobile}`} aria-label={`Call ${en.name}`}><span aria-hidden="true">📞</span> {en.mobile}</a>
+                      {en.alt && <> · Alt <a className="dp-call" href={`tel:+91${en.alt}`} aria-label={`Call ${en.name} alternate number`}><span aria-hidden="true">📞</span> {en.alt}</a></>}{" "}
                       <span className={"dp-tag " + (en.source === "website" ? "web" : "man")}>{en.source === "website" ? "Website" : "Manual"}</span>
                       {en.edited && <span className="dp-tag edited">Edited</span>}
                       {en.payment ? <span className={"dp-tag pay " + en.payment.toLowerCase()}>{en.payment === "COD" ? "COD – collect" : "Paid"}</span> : en.status ? <span className="dp-tag pay unknown" title="Status in the Orders sheet (payment not recognised)">{en.status}</span> : null}

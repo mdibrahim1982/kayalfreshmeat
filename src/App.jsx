@@ -52,7 +52,7 @@ export const PRODUCTS = [
   { id: "spleen", name: "பல்குத்தி / மண்ணீரல்", kind: "unit", variants: [
     { id: "spleen-s", label: "சிறியது (60–80 கிராம்)", price: 100 },
     { id: "spleen-l", label: "பெரியது (160–190 கிராம்)", price: 120 } ] },
-  { id: "kudal", name: "குடல்", kind: "kg", price: 200, min: 0.5, step: 0.25 },
+  { id: "kudal", name: "குடல்", kind: "kg", price: 200, min: 0.25, step: 0.25 },
   { id: "combo", name: "காம்போ பேக்", sub: "ஈரல் + மாங்கா + கிட்னி", ribbon: "புதிது", kind: "kg", price: 500, min: 0.25, step: 0.25 },
   { id: "tail", name: "வால்", sub: "சூப் தயாரிக்க சிறந்தது", kind: "unit", variants: [
     { id: "tail-s", label: "சிறியது", price: 200 },
