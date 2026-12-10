@@ -166,3 +166,7 @@
   .dp-assign{flex-wrap:wrap}
   .dp-assign .dp-combo{flex:1 1 100%;min-width:0}
 }
+
+/* Payment filter (All / Paid / COD) */
+.dp-payfilter{display:flex;flex-wrap:wrap;gap:8px;margin:8px 0}
+.dp-payfilter .btn.ghost.on{background:var(--green);border-color:var(--green);color:#fff}

@@ -156,7 +156,19 @@ export default function DeliveryPlanner() {
   const byZone = useMemo(() => Object.fromEntries(groups.map(g => [g.zone, g])), [groups]);
   const tabs = useMemo(() => [HOME_PICKUP, ...ZONES.map(z => z.id), ...(byZone[UNASSIGNED] ? [UNASSIGNED] : []), "All", TOTALS_TAB], [byZone]);
   const activeTab = tabs.includes(tab) ? tab : HOME_PICKUP;
-  const shown = activeTab === TOTALS_TAB ? [] : activeTab === "All" ? groups : byZone[activeTab] ? [byZone[activeTab]] : [];
+  const shownAll = activeTab === TOTALS_TAB ? [] : activeTab === "All" ? groups : byZone[activeTab] ? [byZone[activeTab]] : [];
+  // Payment filter: see only the customers who have already paid (or only those to collect cash from)
+  const [payF, setPayF] = useState("all");
+  const isPaid = en => en.payment === "Paid", isCod = en => en.payment === "COD";
+  const payStat = useMemo(() => {
+    const sum = list => ({ n: list.length, total: list.reduce((t, en) => t + (+en.total || 0), 0) });
+    return { paid: sum(allEntries.filter(isPaid)), cod: sum(allEntries.filter(isCod)) };
+  }, [allEntries]);
+  const shown = useMemo(() => {
+    if (payF === "all") return shownAll;
+    const keep = payF === "paid" ? isPaid : isCod;
+    return shownAll.map(g => { const entries = g.entries.filter(keep); return { ...g, entries, count: entries.length, total: entries.reduce((t, en) => t + (+en.total || 0), 0) }; }).filter(g => g.entries.length);
+  }, [shownAll, payF]);
   const isNew = en => isNewOrder(en, seen, since);
   const newCount = useMemo(() => allEntries.filter(en => isNewOrder(en, seen, since)).length, [allEntries, seen, since]);
   const newIn = t => allEntries.filter(en => isNewOrder(en, seen, since) && (t === "All" || groups.find(g => g.zone === t)?.entries.includes(en))).length;
@@ -574,6 +586,13 @@ export default function DeliveryPlanner() {
               ))}
             </TabScroller>
           )}
+          {groups.length > 0 && activeTab !== TOTALS_TAB && (
+            <div className="dp-payfilter" role="group" aria-label="Filter by payment">
+              <button type="button" className={"btn ghost sm" + (payF === "all" ? " on" : "")} aria-pressed={payF === "all"} onClick={() => setPayF("all")}>All</button>
+              <button type="button" className={"btn ghost sm" + (payF === "paid" ? " on" : "")} aria-pressed={payF === "paid"} onClick={() => setPayF("paid")}>✅ Paid · {payStat.paid.n} · {rupee(payStat.paid.total)}</button>
+              <button type="button" className={"btn ghost sm" + (payF === "cod" ? " on" : "")} aria-pressed={payF === "cod"} onClick={() => setPayF("cod")}>💵 COD · {payStat.cod.n} · {rupee(payStat.cod.total)}</button>
+            </div>
+          )}
           {activeTab === TOTALS_TAB && groups.length > 0 && (
             <section className="dp-card dp-totals" aria-label="Item totals for the supplier">
               <h3>📦 Items needed · {longDate(date)}</h3>
@@ -595,7 +614,7 @@ export default function DeliveryPlanner() {
               </div>
             </section>
           )}
-          {groups.length > 0 && activeTab !== TOTALS_TAB && !shown.length && <div className="dp-card">No orders in {tabLabel(activeTab)} for this date.</div>}
+          {groups.length > 0 && activeTab !== TOTALS_TAB && !shown.length && <div className="dp-card">{payF === "all" ? `No orders in ${tabLabel(activeTab)} for this date.` : `No ${payF === "paid" ? "paid" : "COD"} orders in ${tabLabel(activeTab)} for this date.`}</div>}
           {shown.map(g => (
             <section className="dp-zonecard" key={g.zone}>
               <header><b>{g.zone === UNASSIGNED ? "Unassigned" : g.zone === HOME_PICKUP ? "🏠 Home Pickup" : g.zone}</b><span>{g.count} {g.count === 1 ? "order" : "orders"} · {rupee(g.total)}</span></header>
