@@ -155,3 +155,14 @@
 /* call icon before phone numbers in the zone list */
 .dp-call{white-space:nowrap;text-decoration:none}
 .dp-call:hover{text-decoration:underline}
+
+/* Phones: give the order text the full card width (buttons move under it) so street names wrap at spaces, not mid-word */
+.dp-addr,.dp-addr b,.dp-olabel{overflow-wrap:break-word;word-break:normal;hyphens:manual}
+.dp-addr b{display:inline-block;max-width:100%}
+@media(max-width:560px){
+  .dp-order{flex-wrap:wrap}
+  .dp-obody{flex:1 1 calc(100% - 40px)}
+  .dp-oact{flex-direction:row;flex-wrap:wrap;width:100%;padding-left:36px}
+  .dp-assign{flex-wrap:wrap}
+  .dp-assign .dp-combo{flex:1 1 100%;min-width:0}
+}
