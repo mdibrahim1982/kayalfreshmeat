@@ -20,6 +20,22 @@ const TOTALS_TAB = "__totals";
 const tabLabel = t => (t === HOME_PICKUP ? "🏠 Home Pickup" : t === TOTALS_TAB ? "📦 Item totals" : t);
 // Which website orders have been viewed is remembered in this browser only (never sent anywhere)
 const SEEN_KEY = "kfm-seen-orders", SINCE_KEY = "kfm-seen-since";
+const SOUND_KEY = "kfm-order-sound";
+const soundOn = () => { try { return localStorage.getItem(SOUND_KEY) !== "off"; } catch (e) { return true; } };
+// Short two-note "pop" like a chat message (Web Audio, no file); does nothing if the browser blocks sound
+let audioCtx = null;
+function ping() {
+  try {
+    const AC = window.AudioContext || window.webkitAudioContext; if (!AC) return;
+    audioCtx = audioCtx || new AC(); if (audioCtx.state === "suspended") audioCtx.resume();
+    [[880, 0], [1175, 0.13]].forEach(([f, at]) => {
+      const o = audioCtx.createOscillator(), g = audioCtx.createGain(), t0 = audioCtx.currentTime + at;
+      o.type = "sine"; o.frequency.value = f; g.gain.setValueAtTime(0.0001, t0); g.gain.exponentialRampToValueAtTime(0.35, t0 + 0.02); g.gain.exponentialRampToValueAtTime(0.0001, t0 + 0.28);
+      o.connect(g); g.connect(audioCtx.destination); o.start(t0); o.stop(t0 + 0.3);
+    });
+  } catch (e) { /* silent */ }
+  try { if (navigator.vibrate) navigator.vibrate([120, 60, 120]); } catch (e) { /* silent */ }
+}
 const readSeen = () => { try { return JSON.parse(localStorage.getItem(SEEN_KEY) || "{}") || {}; } catch (e) { return {}; } };
 const readSince = () => { // first time the planner is opened in this browser: older orders are not "new"
   try { const v = Number(localStorage.getItem(SINCE_KEY)); if (v > 0) return v; const n = Date.now() + 19800000; localStorage.setItem(SINCE_KEY, String(n)); return n; } catch (e) { return Date.now() + 19800000; }
@@ -115,9 +131,12 @@ export default function DeliveryPlanner() {
   const [stMsg, setStMsg] = useState("");
   const [stBusy, setStBusy] = useState(false);
   const [stOpen, setStOpen] = useState(false);          // the store settings are folded away until needed
-  const [seen, setSeen] = useState(readSeen);          // website orders already viewed
+  const [seen, setSeen] = useState(readSeen);
+  const [sound, setSound] = useState(soundOn);
+  const [toast, setToast] = useState(null);             // WhatsApp-style pop-up for a newly arrived order
+  const knownNew = useRef(null);          // website orders already viewed
   const [since] = useState(readSince);
-  const [showStickers, setShowStickers] = useState(false);   // 3.5 x 3.5 cm packing-box stickers
+  const [showStickers, setShowStickers] = useState(false);   // 5 x 5 cm packing-box stickers
   const [working, setWorking] = useState("");   // status message while an order / street is being saved (shown as a banner, buttons are locked)
   const [exporting, setExporting] = useState(false);
   const [sq, setSq] = useState(""); // text typed in the street autocomplete
@@ -141,6 +160,33 @@ export default function DeliveryPlanner() {
   const isNew = en => isNewOrder(en, seen, since);
   const newCount = useMemo(() => allEntries.filter(en => isNewOrder(en, seen, since)).length, [allEntries, seen, since]);
   const newIn = t => allEntries.filter(en => isNewOrder(en, seen, since) && (t === "All" || groups.find(g => g.zone === t)?.entries.includes(en))).length;
+  // A new order arrives: pop-up + sound + vibration, and the page title shows the count (like an unread chat)
+  useEffect(() => {
+    const cur = allEntries.filter(isNew);
+    const ids = new Set(cur.map(en => en.orderId));
+    if (knownNew.current) {
+      const fresh = cur.filter(en => !knownNew.current.has(en.orderId));
+      if (fresh.length) {
+        if (sound) ping();
+        const en = fresh[fresh.length - 1];
+        setToast({ id: en.orderId, text: fresh.length > 1 ? `${fresh.length} new orders` : `${en.name} · ${rupee(en.total)}` });
+      }
+    }
+    knownNew.current = ids;
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [allEntries, seen]);
+  useEffect(() => { if (!toast) return undefined; const id = setTimeout(() => setToast(null), 9000); return () => clearTimeout(id); }, [toast]);
+  useEffect(() => {
+    const base = "Delivery Planner";
+    document.title = newCount > 0 ? `(${newCount}) New order${newCount === 1 ? "" : "s"} – ${base}` : base;
+    return () => { document.title = base; };
+  }, [newCount]);
+  const showNew = () => {
+    const en = allEntries.find(isNew); setToast(null); if (!en) return;
+    const g = groups.find(x => x.entries.includes(en)); if (g) setTab(g.zone);
+    setTimeout(() => { const el = document.getElementById("order-" + en.orderId); if (el) el.scrollIntoView({ behavior: "smooth", block: "center" }); }, 120);
+  };
+  const toggleSound = () => setSound(v => { const n = !v; try { localStorage.setItem(SOUND_KEY, n ? "on" : "off"); } catch (e) { /* ignore */ } if (n) ping(); return n; });
   const markSeen = ids => setSeen(prev => {
     if (!ids.some(id => !prev[id])) return prev;
     const n = { ...prev }; ids.forEach(id => { n[id] = 1; });
@@ -208,12 +254,12 @@ export default function DeliveryPlanner() {
   }, []);
 
   useEffect(() => { if (key) load(key, date); }, [key, date, load]);
-  // New website orders show up by themselves: quiet refresh every minute while the page is open and visible and nothing is being saved
+  // New website orders show up by themselves: quiet refresh every 20 seconds while the page is open and visible and nothing is being saved
   const busy = useRef(false);
   busy.current = !!(working || saving || exporting);
   useEffect(() => {
     if (!key) return undefined;
-    const id = setInterval(() => { if (!document.hidden && !busy.current) load(key, date, true); }, 60000);
+    const id = setInterval(() => { if (!document.hidden && !busy.current) load(key, date, true); }, 20000);
     return () => clearInterval(id);
   }, [key, date, load]);
   useEffect(() => { const t = document.title; document.title = "Delivery Planner"; return () => { document.title = t; }; }, []);
@@ -494,9 +540,10 @@ export default function DeliveryPlanner() {
           <div className="dp-listhead">
             <h2 className="dp-h">Orders by zone <small>({allEntries.length} · {rupee(groups.reduce((s, g) => s + g.total, 0))})</small></h2>
             <span>
+              <button className="btn ghost sm" onClick={toggleSound} aria-pressed={sound} title="Sound and vibration for new orders">{sound ? "🔔 Sound on" : "🔕 Sound off"}</button>{" "}
               <button className="btn ghost sm" onClick={() => load(key, date)} disabled={loading}>{loading ? "Loading…" : "↻ Refresh"}</button>{" "}
               <button className={"btn ghost sm" + (exporting ? " on" : "")} onClick={downloadDoc} disabled={exporting || !allEntries.length}>{exporting ? "Preparing…" : "⬇ Download Word (.docx)"}</button>{" "}
-              <button className={"btn ghost sm" + (showStickers ? " on" : "")} onClick={() => setShowStickers(v => !v)} disabled={!allEntries.length} aria-pressed={showStickers}>🏷 Stickers (3.5 cm)</button>{" "}
+              <button className={"btn ghost sm" + (showStickers ? " on" : "")} onClick={() => setShowStickers(v => !v)} disabled={!allEntries.length} aria-pressed={showStickers}>🏷 Stickers (5 cm)</button>{" "}
               <button className="btn ghost sm" onClick={() => { setKey(""); setEntries([]); setWebOrders([]); setNotice(""); resetForm(); }}>Sign out</button>
             </span>
           </div>
@@ -505,9 +552,16 @@ export default function DeliveryPlanner() {
           <div className="dp-source">{webEntries.length} website order{webEntries.length === 1 ? "" : "s"} (Orders sheet) · {entries.length} hand-entered. Streets are read from each order's address, with the landmark added to it.</div>
           {!groups.length && !loading && <div className="dp-card">No orders for this date yet.</div>}
           {showStickers && <Stickers entries={groups.flatMap(g => g.entries)} dateLabel={longDate(date)} onClose={() => setShowStickers(false)} />}
+          {toast && (
+            <button type="button" className="dp-toast" onClick={showNew} aria-live="polite">
+              <span className="dp-toast-ic" aria-hidden="true">🛒</span>
+              <span><b>New order</b><br />{toast.text}</span>
+            </button>
+          )}
           {newCount > 0 && (
             <div className="dp-newbar" role="status">
               🔔 <b>{newCount} new order{newCount === 1 ? "" : "s"}</b> – tap an order to mark it as seen.
+              <button className="btn ghost sm" onClick={showNew}>Show</button>
               <button className="btn ghost sm" onClick={() => markSeen(allEntries.filter(isNew).map(en => en.orderId))}>Mark all as seen</button>
             </div>
           )}
@@ -546,7 +600,7 @@ export default function DeliveryPlanner() {
             <section className="dp-zonecard" key={g.zone}>
               <header><b>{g.zone === UNASSIGNED ? "Unassigned" : g.zone === HOME_PICKUP ? "🏠 Home Pickup" : g.zone}</b><span>{g.count} {g.count === 1 ? "order" : "orders"} · {rupee(g.total)}</span></header>
               {g.entries.map((en, i) => (
-                <article className={"dp-order" + (isNew(en) ? " new" : "")} key={en.id} onClick={() => isNew(en) && markSeen([en.orderId])}>
+                <article id={"order-" + en.orderId} className={"dp-order" + (isNew(en) ? " new" : "")} key={en.id} onClick={() => isNew(en) && markSeen([en.orderId])}>
                   <div className="dp-onum">{i + 1}</div>
                   <div className="dp-obody">
                     <div>

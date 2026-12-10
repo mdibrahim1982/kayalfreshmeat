@@ -5,7 +5,7 @@ import "./stickers.css";
 
 const rupee = n => `₹${Number(n || 0).toLocaleString("en-IN")}`;
 const chunk = (a, n) => { const out = []; for (let i = 0; i < a.length; i += n) out.push(a.slice(i, i + n)); return out; };
-const PER_PAGE = 40; // 5 columns x 8 rows of 35 mm on an A4 page
+const PER_PAGE = 20; // 4 columns x 5 rows of 50 mm on an A4 page (5 mm page margin)
 
 function Sticker({ s }) {
   return (
@@ -17,7 +17,7 @@ function Sticker({ s }) {
   );
 }
 
-// Full-screen preview of the 3.5 x 3.5 cm stickers with a Print button (Print > "Save as PDF" also works)
+// Full-screen preview of the 5 x 5 cm stickers with a Print button (Print > "Save as PDF" also works)
 export default function Stickers({ entries, dateLabel, onClose }) {
   const [mode, setMode] = useState("sheet"); // "sheet" = A4 page of stickers to cut, "single" = one sticker per page (label printer)
   const [guides, setGuides] = useState(true);
@@ -33,9 +33,9 @@ export default function Stickers({ entries, dateLabel, onClose }) {
 
   return createPortal(
     <div className="stk-portal" role="dialog" aria-modal="true" aria-label="Packing box stickers">
-      <style>{mode === "single" ? "@page{size:35mm 35mm;margin:0}" : "@page{size:A4;margin:6mm}"}</style>
+      <style>{mode === "single" ? "@page{size:50mm 50mm;margin:0}" : "@page{size:A4;margin:5mm}"}</style>
       <div className="stk-controls">
-        <b>🏷 Stickers 3.5 × 3.5 cm · {stickers.length} for {dateLabel}</b>
+        <b>🏷 Stickers 5 × 5 cm · {stickers.length} for {dateLabel}</b>
         <label><input type="radio" name="stk-mode" checked={mode === "sheet"} onChange={() => setMode("sheet")} /> A4 sheet ({PER_PAGE} per page)</label>
         <label><input type="radio" name="stk-mode" checked={mode === "single"} onChange={() => setMode("single")} /> One per page (label printer)</label>
         {mode === "sheet" && <label><input type="checkbox" checked={guides} onChange={e => setGuides(e.target.checked)} /> Cut lines</label>}

@@ -299,7 +299,7 @@ export function groupCurry(rows, entries, lines) {
   return out;
 }
 
-// ---- Packing-box stickers (35 x 35 mm) -------------------------------------------------------------
+// ---- Packing-box stickers (50 x 50 mm) -------------------------------------------------------------
 // One sticker per order: name, the items and the amount. The item text gets the biggest font that fits (tier 0 = largest);
 // a long order continues on a second sticker ("1/2", "2/2"). cpl = characters per line, cap = lines that fit.
 const STICKER_TIERS = [{ cpl: 17, cap: 3 }, { cpl: 19, cap: 5 }, { cpl: 21, cap: 7 }, { cpl: 23, cap: 9 }];

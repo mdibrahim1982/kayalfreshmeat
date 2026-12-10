@@ -142,3 +142,12 @@
 .dp-storetoggle{flex:none;font-weight:700;font-size:.82rem;color:var(--mute)}
 .dp-store.closed .dp-storebar{border-color:#c62828;background:#fff1f0;color:#c62828}
 .dp-storebody{display:flex;flex-direction:column;gap:6px;margin-top:8px}
+
+/* WhatsApp-style arrival: the card slides in with a strong flash, then settles to the pale "unread" colour */
+.dp-order.new{animation:dpArrive .7s ease-out, dpFlash 2.4s ease-out}
+@keyframes dpArrive{from{transform:translateX(-24px) scale(.97);opacity:0}to{transform:none;opacity:1}}
+@keyframes dpFlash{0%,35%{background:#ffd479;box-shadow:inset 0 0 0 3px #e8590c,0 0 0 4px rgba(232,89,12,.35)}100%{background:#fff1c9}}
+.dp-toast{position:fixed;left:50%;bottom:18px;transform:translateX(-50%);z-index:600;display:flex;align-items:center;gap:10px;max-width:min(92vw,420px);padding:10px 16px;border:0;border-radius:14px;background:#128c4a;color:#fff;font:inherit;text-align:left;box-shadow:0 6px 22px rgba(0,0,0,.35);cursor:pointer;animation:dpToast .35s ease-out}
+.dp-toast-ic{font-size:1.5rem}
+@keyframes dpToast{from{transform:translate(-50%,40px);opacity:0}to{transform:translate(-50%,0);opacity:1}}
+@media (prefers-reduced-motion:reduce){.dp-order.new,.dp-toast{animation:none}}
