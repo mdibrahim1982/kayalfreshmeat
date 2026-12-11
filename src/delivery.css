@@ -243,3 +243,33 @@
 .dp-pack{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:6px;align-items:stretch;width:100%}
 .dp-pack>span{grid-column:1/-1}
 .dp-pack button{display:flex;align-items:center;justify-content:center;text-align:center;white-space:normal;line-height:1.2;padding:7px 4px;min-height:40px;font-size:.8rem;border-radius:12px}
+
+/* Google Maps button on an order that has a location: white pill, like a Maps card */
+.dp-map{display:inline-flex;align-items:center;gap:10px;margin:8px 0 4px;padding:6px 16px 6px 12px;min-height:48px;border-radius:999px;background:#fff;border:1px solid #dadce0;box-shadow:0 1px 3px rgba(60,64,67,.3);color:#3c4043;text-decoration:none;max-width:100%}
+.dp-map:active{background:#f1f3f4;box-shadow:none}
+.dp-map img{flex:none;display:block;width:23px;height:34px;object-fit:contain}
+.dp-map span{display:flex;flex-direction:column;line-height:1.15;min-width:0}
+.dp-map b{font-size:.95rem;font-weight:700;color:#202124}
+.dp-map small{font-size:.72rem;color:#1a73e8;font-weight:600}
+.dp-order.done .dp-map{display:none}
+
+/* Map tab */
+.dp-maptop{display:flex;justify-content:space-between;align-items:center;flex-wrap:wrap;gap:8px}
+.dp-maptop h3{margin:0}
+.dp-mapctl{display:flex;gap:6px;flex-wrap:wrap}
+.dp-mapctl .btn{min-width:44px;min-height:40px;font-size:1rem}
+.dp-mapscroll{overflow:auto;max-height:70vh;border:1px solid var(--line);border-radius:12px;background:#fff;-webkit-overflow-scrolling:touch;touch-action:pan-x pan-y}
+.dp-mapcanvas{position:relative;line-height:0}
+.dp-mapcanvas img{display:block;width:100%;height:auto;user-select:none;-webkit-user-drag:none}
+.dp-pin{position:absolute;transform:translate(-50%,-100%);display:flex;flex-direction:column;align-items:center;padding:0;border:0;background:none;cursor:pointer;line-height:1}
+.dp-pinsvg{width:36px;height:50px;display:block;filter:drop-shadow(0 2px 2px rgba(0,0,0,.35))}
+.dp-pin.sel .dp-pinsvg{width:44px;height:61px}
+.dp-pinlbl{position:absolute;left:100%;top:6px;margin-left:2px;white-space:nowrap;font:700 11px/1 system-ui,sans-serif;color:#222;background:rgba(255,255,255,.92);border:1px solid var(--pc);border-radius:6px;padding:3px 5px}
+.dp-pinsheet{margin-top:10px;border:2px solid var(--line);border-radius:14px;padding:8px 12px;background:#fff}
+.dp-pinhead{display:flex;align-items:center;gap:6px;font-size:.95rem}
+.dp-x{margin-left:auto;border:0;background:none;font-size:1.2rem;cursor:pointer;min-width:40px;min-height:40px}
+.dp-pinsheet ul{list-style:none;margin:6px 0 0;padding:0}
+.dp-pinsheet li{padding:8px 0;border-top:1px dashed var(--line);font-size:.9rem;overflow-wrap:anywhere}
+.dp-pinsheet li.done{opacity:.55}
+.dp-offmap{margin-top:10px;font-size:.88rem}
+.dp-offmap ul{margin:4px 0 0;padding-left:18px}
