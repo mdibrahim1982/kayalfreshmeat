@@ -100,7 +100,7 @@ const ICONS = {
   out: <><path d="M10 4H5a1 1 0 0 0-1 1v14a1 1 0 0 0 1 1h5" /><path d="M16 8l4 4-4 4M20 12H9" /></>,
 };
 const Icon = ({ n }) => <svg className="dp-svg" viewBox="0 0 24 24" width="30" height="30" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">{ICONS[n]}</svg>;
-const mapOf = en => en.mapUrl || mapLinkOf(en.address, en.landmark, en.notes);
+const mapOf = en => en.mapUrl || mapLinkOf(en.address, en.landmark, en.notes, en.area);
 const itemText = it => it.text || `${it.name}${it.qtyText ? ` – ${it.qtyText}` : ""}`;
 const mergeDates = (...lists) => {
   const m = {}; lists.forEach(l => (l || []).forEach(d => { m[d.date] = (m[d.date] || 0) + d.count; }));
@@ -143,6 +143,7 @@ export default function DeliveryPlanner() {
   const [stMsg, setStMsg] = useState("");
   const [stBusy, setStBusy] = useState(false);
   const [stOpen, setStOpen] = useState(false);          // the store settings are folded away until needed
+  const [pinPos, setPinPos] = useState({});            // street pins the delivery person placed on the map ({ street: {x, y} })
   const [payMap, setPayMap] = useState({});            // payment status per order, set by the delivery person ({ orderId: "GPAY-PAID" … })
   const [seen, setSeen] = useState(readSeen);
   const sound = true; // the new-order sound is always on
@@ -224,6 +225,19 @@ export default function DeliveryPlanner() {
   const cashText = useMemo(() => [`Cash flow – ${longDate(date)}`, `Collected: ${rupee(flow.collected.amount)} (${flow.collected.count})`, ...flow.rows.map(r => `  ${PAY_LABEL[r.key].replace("✅ ", "")}: ${r.count} · ${rupee(r.amount)}`), `To collect: ${rupee(flow.toCollect.amount)} (${flow.toCollect.count})`, `All orders: ${rupee(flow.all.amount)} (${flow.all.count})`].join("\n"), [flow, date]);
   // Saves one flag in the "Delivery Payments" sheet: a payment status (key = order id) or "delivered" (key = "DLV:" + order id).
   // It shows at once and is rolled back if saving fails.
+  // Map pins: dropped / moved pins are shown at once and saved in the "Delivery Map Pins" sheet
+  async function placePin(street, x, y) {
+    const before = pinPos[street];
+    setPinPos(m => ({ ...m, [street]: { x, y } }));
+    try { const r = await adminCall("delivery-pin-set", key, { street, x, y }); if (!r.success) throw new Error(r.error || "fail"); }
+    catch (e) { setPinPos(m => { const n = { ...m }; if (before) n[street] = before; else delete n[street]; return n; }); setError("Could not save the pin. Check your connection and try again."); }
+  }
+  async function resetPin(street) {
+    const before = pinPos[street];
+    setPinPos(m => { const n = { ...m }; delete n[street]; return n; });
+    try { const r = await adminCall("delivery-pin-delete", key, { street }); if (!r.success) throw new Error("fail"); }
+    catch (e) { if (before) setPinPos(m => ({ ...m, [street]: before })); setError("Could not reset the pin."); }
+  }
   const [fly, setFly] = useState("");                   // key of the card / button that is playing its whirl animation
   async function saveFlag(k, status) {
     const before = payMap[k] || "";
@@ -294,7 +308,7 @@ export default function DeliveryPlanner() {
   const load = useCallback(async (k, d, quiet) => {
     if (!quiet) { setLoading(true); setError(""); setWarn(""); }
     try {
-      const [a, b, pm] = await Promise.all([adminCall("delivery-list", k, { date: d }), adminCall("delivery-orders", k, { date: d }), adminCall("delivery-pay-list", k, {}).catch(() => null)]);
+      const [a, b, pm, pp] = await Promise.all([adminCall("delivery-list", k, { date: d }), adminCall("delivery-orders", k, { date: d }), adminCall("delivery-pay-list", k, {}).catch(() => null), adminCall("delivery-pins-list", k, {}).catch(() => null)]);
       const authFail = r => r && (r.error === "unauthorized" || r.error === "not_configured" || r.error === "too_many_attempts");
       if (authFail(a)) { fail(a); setLoading(false); return; }
       if (authFail(b)) { fail(b); setLoading(false); return; }
@@ -302,6 +316,7 @@ export default function DeliveryPlanner() {
       const problems = [];
       if (a && a.success) setEntries(a.entries); else { setEntries([]); problems.push("Hand-entered orders: " + (ERRORS[a && a.error] || (a && a.error) || "could not be loaded")); }
       if (b && b.success) { setWebOrders(b.orders); setOverrides(b.overrides || {}); setEdits(b.edits || {}); } else { setWebOrders([]); setOverrides({}); setEdits({}); problems.push("Website orders: " + (ERRORS[b && b.error] || (b && b.error) || "could not be loaded")); }
+      if (pp && pp.success && pp.pins) setPinPos(pp.pins);
       if (pm && pm.success && pm.statuses) setPayMap(pm.statuses); // (an older server without payment statuses just keeps the defaults)
       setDates(mergeDates(a && a.success ? a.dates : [], b && b.success ? b.dates : []));
       if (problems.length && !quiet) setWarn(problems.join(" "));
@@ -645,7 +660,7 @@ export default function DeliveryPlanner() {
               ))}
             </TabScroller>
           )}
-          {activeTab === MAP_TAB && groups.length > 0 && <MapView entries={allEntries} isDelivered={isDelivered} isPaid={en => isPaidStatus(stat(en))} rupee={rupee} />}
+          {activeTab === MAP_TAB && groups.length > 0 && <MapView entries={allEntries} isDelivered={isDelivered} isPaid={en => isPaidStatus(stat(en))} rupee={rupee} pinPos={pinPos} onPlace={placePin} onReset={resetPin} />}
           {activeTab === CASH_TAB && groups.length > 0 && (
             <section className="dp-card dp-cash" aria-label="Cash flow">
               <h3>💰 Cash flow · {longDate(date)}</h3>
@@ -724,9 +739,13 @@ export default function DeliveryPlanner() {
                     <ul>{en.items.map((it, k) => <li key={k}>{itemText(it)}{it.amount > 0 && <span> ({rupee(it.amount)})</span>}</li>)}</ul>
                     {en.notes && <div className="dp-note">📝 {en.notes}</div>}
                     {stat(en) !== PREPAID && (
-                      <div className="dp-paysel" role="group" aria-label={`Payment status of ${en.name}`}>
-                        {PAY_STATUSES.map(st => <button key={st} type="button" className={"dp-pst " + (st.endsWith("PAID") ? "paid" : "pend") + (stat(en) === st ? " on" : "") + (fly === en.id + st ? " whirl" : "")} title={stat(en) === st ? "Tap again to clear" : ""} aria-pressed={stat(en) === st} onClick={() => setPay(en, st)}>{st}</button>)}
-                      </div>
+                      <label className={"dp-paysel " + (isPaidStatus(stat(en)) ? "paid" : "pend")}>
+                        <span>Payment</span>
+                        <select value={payMap[en.id] || ""} onChange={e => saveFlag(en.id, e.target.value)} aria-label={`Payment status of ${en.name}`}>
+                          <option value="">{stat(en) === "CASH-PENDING" ? "CASH-PENDING (default)" : "Not set"}</option>
+                          {PAY_STATUSES.filter(st => !(st === "CASH-PENDING" && !payMap[en.id])).map(st => <option key={st} value={st}>{st}</option>)}
+                        </select>
+                      </label>
                     )}
                     {!isDelivered(en) && <button type="button" className="dp-deliv" onClick={() => setDelivered(en, true)} aria-label={`Mark ${en.name} as delivered`}>✓ Mark delivered</button>}
                     {isDelivered(en) && <div className="dp-donetag">✔ Delivered</div>}

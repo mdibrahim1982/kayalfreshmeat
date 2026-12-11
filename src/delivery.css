@@ -273,3 +273,23 @@
 .dp-pinsheet li.done{opacity:.55}
 .dp-offmap{margin-top:10px;font-size:.88rem}
 .dp-offmap ul{margin:4px 0 0;padding-left:18px}
+
+/* Payment status dropdown */
+label.dp-paysel{display:flex;align-items:center;gap:10px;margin:8px 0 4px}
+label.dp-paysel>span{font-size:.78rem;font-weight:800;color:var(--mute);flex:none}
+label.dp-paysel select{flex:1;min-width:0;font:inherit;font-weight:800;font-size:.92rem;padding:10px 12px;min-height:46px;border-radius:12px;border:2px solid var(--line);background:#fff;color:#222}
+label.dp-paysel.pend select{border-color:#e8590c;background:#fff1c9;color:#9a3d00}
+label.dp-paysel.paid select{border-color:var(--green2);background:#e4f6e8;color:var(--green)}
+
+/* Place pins: palette + dragging */
+.dp-palette{display:flex;gap:10px;margin:6px 0 10px}
+.dp-palpin{flex:1;display:flex;flex-direction:column;align-items:center;gap:2px;padding:6px 4px;border:2px dashed var(--line);border-radius:12px;background:#fff;cursor:grab;user-select:none;-webkit-user-select:none}
+.dp-palpin span{font-size:.78rem;font-weight:800}
+.dp-palpin .dp-pinsvg{width:34px;height:48px}
+.dp-pin.edit{cursor:grab}
+.dp-pin.edit .dp-pinsvg{outline:2px dashed rgba(0,0,0,.25);outline-offset:3px;border-radius:50% 50% 50% 50%}
+.dp-pin.ghosted{opacity:.35}
+.dp-dragghost{position:fixed;z-index:900;transform:translate(-50%,-100%);pointer-events:none}
+.dp-dragghost .dp-pinsvg{width:46px;height:64px;filter:drop-shadow(0 6px 6px rgba(0,0,0,.45))}
+.dp-choose{width:100%;margin:8px 0;font:inherit;font-weight:700;padding:11px 12px;min-height:48px;border-radius:12px;border:2px solid var(--line);background:#fff}
+.dp-pinbtns{display:flex;gap:8px;flex-wrap:wrap}
