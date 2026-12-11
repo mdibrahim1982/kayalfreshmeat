@@ -10,9 +10,19 @@ export const incQty = (line, q) => (q === 0 && line.min ? line.min : +(q + stepO
 export const decQty = (line, q) => { const n = +(q - stepOf(line)).toFixed(2); return n < (line.min || 0) ? 0 : Math.max(0, n); };
 
 // qty: { lineId: quantity }.  Returns item rows for every line with quantity > 0.
-export function buildItems(lines, qty, fmtQty) {
+// Packing of a kg item (e.g. 1 kg as 2 x half-kg or 4 x quarter-kg packets). pack = 0.5 / 0.25; anything else = one pack.
+export const PACKS = [{ v: 0.5, label: "½ kg" }, { v: 0.25, label: "¼ kg" }];
+export const packOk = (q, size) => !!size && q >= 0.5 && Math.abs(q / size - Math.round(q / size)) < 1e-6 && Math.round(q / size) >= 2;
+export const packText = (q, size) => `${Math.round(q / size)} × ${size === 0.5 ? "½" : "¼"} kg packs`;
+// "1 கிலோ · 2 × ½ kg packs" -> 0.5   (used when an order is opened for editing)
+export const packFromText = t => { const m = String(t || "").match(/\d+ × ([½¼]) kg packs/); return m ? (m[1] === "½" ? 0.5 : 0.25) : 0; };
+
+// qty: { lineId: quantity }.  Returns item rows for every line with quantity > 0.
+export function buildItems(lines, qty, fmtQty, pack = {}) {
   return lines.filter(l => qty[l.id] > 0).map(l => ({
-    id: l.id, name: l.name, quantity: qty[l.id], qtyText: fmtQty(l, qty[l.id]), amount: amountFor(l, qty[l.id]),
+    id: l.id, name: l.name, quantity: qty[l.id],
+    qtyText: fmtQty(l, qty[l.id]) + (l.kind === "kg" && packOk(qty[l.id], pack[l.id]) ? ` · ${packText(qty[l.id], pack[l.id])}` : ""),
+    amount: amountFor(l, qty[l.id]),
   }));
 }
 export const sumItems = items => items.reduce((s, i) => s + i.amount, 0);

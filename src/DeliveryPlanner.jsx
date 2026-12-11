@@ -5,7 +5,7 @@ import { LINES, fmtQty, DELIVERY_CHARGE, FREE_DELIVERY_FROM } from "./App.jsx"; 
 import { ZONES, STREET_OPTIONS, OTHER_STREET, UNASSIGNED, HOME_PICKUP, zoneOfStreet } from "./zones.js";
 import { PRODUCT_EN } from "./i18n.jsx";
 import Combo from "./Combo.jsx";
-import { buildItems, sumItems, incQty, decQty, chargeSuggested, validateEntry, groupByZone, nextSundayISO, longDate, filterOptions, norm, websiteEntry, isUrl, lineForItem, qtyFromText, itemTotals, groupCurry, isNewOrder, PAY_STATUSES, PREPAID, payStatusOf, isPaidStatus, cashFlow } from "./deliveryLogic.js";
+import { buildItems, sumItems, incQty, decQty, chargeSuggested, validateEntry, groupByZone, nextSundayISO, longDate, filterOptions, norm, websiteEntry, isUrl, lineForItem, qtyFromText, itemTotals, groupCurry, isNewOrder, PACKS, packOk, packFromText, PAY_STATUSES, PREPAID, payStatusOf, isPaidStatus, cashFlow } from "./deliveryLogic.js";
 import Stickers from "./Stickers.jsx";
 import "./delivery.css";
 
@@ -116,6 +116,7 @@ export default function DeliveryPlanner() {
 
   const [f, setF] = useState(EMPTY);
   const [qty, setQty] = useState({});
+  const [pack, setPack] = useState({});   // packing per kg item: 0.5 = half-kg packets, 0.25 = quarter-kg packets (missing = one pack)
   const [charge, setCharge] = useState("no");
   const [touched, setTouched] = useState(false);
   const [editId, setEditId] = useState("");
@@ -143,7 +144,7 @@ export default function DeliveryPlanner() {
   const [sq, setSq] = useState(""); // text typed in the street autocomplete
   const [iq, setIq] = useState(""); // text typed in the item autocomplete
 
-  const items = useMemo(() => buildItems(LINES, qty, fmtQty).map(i => (orig[i.id] && orig[i.id].quantity === i.quantity ? { ...i, amount: orig[i.id].amount } : i)).concat(legacy), [qty, orig, legacy]);
+  const items = useMemo(() => buildItems(LINES, qty, fmtQty, pack).map(i => (orig[i.id] && orig[i.id].quantity === i.quantity ? { ...i, amount: orig[i.id].amount } : i)).concat(legacy), [qty, orig, legacy, pack]);
   const subtotal = sumItems(items);
   // Suggested from the website rule until the admin picks Yes / No manually (no extra render, so no flicker)
   const chargeOn = f.pickup === "yes" ? "no" : touched ? charge : (chargeSuggested(subtotal, FREE_DELIVERY_FROM) ? "yes" : "no"); // home pickup: no charge
@@ -211,10 +212,9 @@ export default function DeliveryPlanner() {
   // everything ordered for this delivery day (all groups), added up per item
   const cashText = useMemo(() => [`Cash flow – ${longDate(date)}`, `Collected: ${rupee(flow.collected.amount)} (${flow.collected.count})`, ...flow.rows.map(r => `  ${PAY_LABEL[r.key].replace("✅ ", "")}: ${r.count} · ${rupee(r.amount)}`), `To collect: ${rupee(flow.toCollect.amount)} (${flow.toCollect.count})`, `All orders: ${rupee(flow.all.amount)} (${flow.all.count})`].join("\n"), [flow, date]);
   // Saves one flag in the "Delivery Payments" sheet: a payment status (key = order id) or "delivered" (key = "DLV:" + order id).
-  // It shows at once, is rolled back if saving fails, and an Undo pop-up lets the delivery person take back an accidental tap.
-  const [undo, setUndo] = useState(null);                   // { text, run } pop-up with an Undo button
-  useEffect(() => { if (!undo) return undefined; const id = setTimeout(() => setUndo(null), 8000); return () => clearTimeout(id); }, [undo]);
-  async function saveFlag(k, status, text, noUndo) {
+  // It shows at once and is rolled back if saving fails.
+  const [fly, setFly] = useState("");                   // key of the card / button that is playing its whirl animation
+  async function saveFlag(k, status) {
     const before = payMap[k] || "";
     if (before === status) return;
     const put = v => setPayMap(m => { const n = { ...m }; if (v) n[k] = v; else delete n[k]; return n; });
@@ -222,14 +222,22 @@ export default function DeliveryPlanner() {
     try {
       const r = await adminCall("delivery-pay-set", key, { id: k, status });
       if (!r.success) { put(before); fail(r); return; }
-      if (!noUndo) setUndo({ text, run: () => { setUndo(null); saveFlag(k, before, "", true); } });
     } catch (e) {
       put(before);
       setError("Could not save. Check your connection and try again.");
     }
   }
-  const setPay = (en, status) => saveFlag(en.id, status, `${en.name} → ${status}`);
-  const setDelivered = (en, on) => saveFlag("DLV:" + en.id, on ? "DELIVERED" : "", on ? `${en.name} marked delivered` : `${en.name} back to pending`);
+  // A payment button spins once; tapping the status that is already set takes it back (so an accidental tap is one tap to fix)
+  const setPay = (en, status) => {
+    const same = payMap[en.id] === status;
+    setFly(en.id + status); setTimeout(() => setFly(f => (f === en.id + status ? "" : f)), 650);
+    saveFlag(en.id, same ? "" : status);
+  };
+  // Delivered: the card whirls away like flying off, then drops to the bottom. ↩ Undo on the small card brings it back.
+  const setDelivered = (en, on) => {
+    if (!on) { saveFlag("DLV:" + en.id, ""); return; }
+    setFly(en.id); setTimeout(() => { setFly(f => (f === en.id ? "" : f)); saveFlag("DLV:" + en.id, "DELIVERED"); }, 700);
+  };
   const totals = useMemo(() => groupCurry(itemTotals(allEntries, LINES), allEntries, LINES), [allEntries]);
   const totalsText = useMemo(() => `Kayal Fresh Meat – items needed for ${longDate(date)}\n\n` + totals.map(t => `${t.name} – ${qtyLabel(t)}` + (t.parts ? t.parts.map(x => `\n   • ${x.name} – ${qtyLabel(x)}`).join("") : "")).join("\n"), [totals, date]);
   const clearErr = k => { if (errs[k]) setErrs({ ...errs, [k]: undefined }); }; // a message disappears as soon as the field is corrected
@@ -256,6 +264,7 @@ export default function DeliveryPlanner() {
   };
 
   // ---- Item autocomplete: type Tamil or English; picking adds the item (picking it again adds one more step)
+  const setLinePack = (l, v) => setPack(p => { const n = { ...p }; if (v && n[l.id] !== v) n[l.id] = v; else delete n[l.id]; return n; });
   const setLineQty = (l, v) => setQty(prev => { const n = { ...prev }; if (v > 0) n[l.id] = v; else delete n[l.id]; return n; });
   const itemOptions = useMemo(() => {
     const base = ITEM_BASE.map(o => ({ key: o.key, line: o.line, label: o.label, en: o.en, sub: [o.en, lineHint(o.line)].filter(Boolean).join(" · "), badge: qty[o.key] > 0 ? `✓ ${fmtQty(o.line, qty[o.key])}` : undefined }));
@@ -324,7 +333,7 @@ export default function DeliveryPlanner() {
 
   const submitKey = e => { e.preventDefault(); const k = input.trim(); if (k) { setInput(""); setKey(k); } };
 
-  const resetForm = () => { setF(EMPTY); setQty({}); setTouched(false); setEditId(""); setEditWebId(""); setEditDate(""); setLegacy([]); setOrig({}); setErrs({}); setSq(""); setIq(""); };
+  const resetForm = () => { setF(EMPTY); setQty({}); setPack({}); setTouched(false); setEditId(""); setEditWebId(""); setEditDate(""); setLegacy([]); setOrig({}); setErrs({}); setSq(""); setIq(""); };
 
   const street = f.street === OTHER_STREET && f.streetOther.trim() ? `Other – ${f.streetOther.trim()}` : f.street;
   async function save() {
@@ -355,14 +364,15 @@ export default function DeliveryPlanner() {
     const other = known || !hasStreet ? "" : en.street.replace(/^Other – /, "").replace(OTHER_STREET, "");
     setF({ name: en.name, mobile: en.mobile, address: en.address, street: known ? en.street : hasStreet ? OTHER_STREET : "", streetOther: other, pickup: en.homePickup || en.zone === HOME_PICKUP ? "yes" : "no", payment: en.payment === "Paid" ? "Paid" : "COD" });
     setSq(known ? en.street : other); setIq("");
-    const q = {}, o = {}, rest = [];
+    const q = {}, o = {}, rest = [], pk = {};
     en.items.forEach(i => {
       const l = i.id ? LINES.find(x => x.id === i.id) : isWeb ? lineForItem(i, LINES) : null;
       const quantity = i.quantity > 0 ? i.quantity : qtyFromText(i.qtyText);
+      const pm = l && packFromText(i.qtyText); if (pm) pk[l.id] = pm;
       if (l && quantity > 0) { q[l.id] = +((q[l.id] || 0) + quantity).toFixed(3); o[l.id] = { quantity: q[l.id], amount: (o[l.id] ? o[l.id].amount : 0) + i.amount }; }
       else rest.push({ id: "", name: i.name, quantity: quantity > 0 ? quantity : 1, qtyText: i.qtyText, amount: i.amount }); // not in the product list: kept as it is
     });
-    setQty(q); setOrig(o); setLegacy(rest);
+    setQty(q); setPack(pk); setOrig(o); setLegacy(rest);
     setCharge(en.deliveryCharge > 0 ? "yes" : "no"); setTouched(true); setEditId(en.id); setEditWebId(isWeb ? en.orderId : ""); setEditDate(en.deliveryDate || date);
     setErrs({});
     setNotice(isWeb ? `Editing website order #${en.orderId}. Your changes are kept in the planner only; the Orders sheet and the stock counts are not changed.` : "");
@@ -507,6 +517,13 @@ export default function DeliveryPlanner() {
                   return (
                     <div className="dp-item on" key={l.id}>
                       <div className="dp-iname"><b>{l.name}</b><small>{lineHint(l)}</small></div>
+                      {l.kind === "kg" && q >= 0.5 && (
+                        <div className="dp-pack" role="group" aria-label={`Packing of ${l.name}`}>
+                          <span>📦 Pack as</span>
+                          <button type="button" className={!packOk(q, pack[l.id]) ? "on" : ""} aria-pressed={!packOk(q, pack[l.id])} onClick={() => setLinePack(l, 0)}>1 pack</button>
+                          {PACKS.map(pk => <button key={pk.v} type="button" disabled={!packOk(q, pk.v)} className={packOk(q, pack[l.id]) && pack[l.id] === pk.v ? "on" : ""} aria-pressed={pack[l.id] === pk.v} onClick={() => setLinePack(l, pk.v)}>{Math.round(q / pk.v)} × {pk.label}</button>)}
+                        </div>
+                      )}
                       <div className="dp-ctl">
                         <div className="dp-qty">
                           <button type="button" aria-label={`Decrease ${l.name}`} onClick={() => setLineQty(l, decQty(l, q))}>−</button>
@@ -587,9 +604,6 @@ export default function DeliveryPlanner() {
           <div className="dp-source">{webEntries.length} website order{webEntries.length === 1 ? "" : "s"} (Orders sheet) · {entries.length} hand-entered. Streets are read from each order's address, with the landmark added to it.</div>
           {!groups.length && !loading && <div className="dp-card">No orders for this date yet.</div>}
           {showStickers && <Stickers entries={groups.flatMap(g => g.entries)} dateLabel={longDate(date)} onClose={() => setShowStickers(false)} />}
-          {undo && (
-            <div className="dp-undo" role="status" aria-live="polite"><span>{undo.text}</span><button type="button" onClick={undo.run}>↩ Undo</button></div>
-          )}
           {toast && (
             <button type="button" className="dp-toast" onClick={showNew} aria-live="polite">
               <span className="dp-toast-ic" aria-hidden="true">🛒</span>
@@ -675,7 +689,7 @@ export default function DeliveryPlanner() {
             <section className="dp-zonecard" key={g.zone}>
               <header><b>{g.zone === UNASSIGNED ? "Unassigned" : g.zone === HOME_PICKUP ? "🏠 Home Pickup" : g.zone}</b><span>{g.count} {g.count === 1 ? "order" : "orders"} · {rupee(g.total)}</span></header>
               {g.entries.map((en, i) => (
-                <article id={"order-" + en.orderId} className={"dp-order" + (isNew(en) ? " new" : "") + (isDelivered(en) ? " done" : "")} key={en.id} onClick={() => isNew(en) && markSeen([en.orderId])}>
+                <article id={"order-" + en.orderId} className={"dp-order" + (isNew(en) ? " new" : "") + (isDelivered(en) ? " done" : "") + (fly === en.id ? " fly" : "")} key={en.id} onClick={() => isNew(en) && markSeen([en.orderId])}>
                   <div className="dp-onum">{i + 1}</div>
                   <div className="dp-obody">
                     <div>
@@ -693,7 +707,7 @@ export default function DeliveryPlanner() {
                     {en.notes && <div className="dp-note">📝 {en.notes}</div>}
                     {stat(en) !== PREPAID && (
                       <div className="dp-paysel" role="group" aria-label={`Payment status of ${en.name}`}>
-                        {PAY_STATUSES.map(st => <button key={st} type="button" className={"dp-pst " + (st.endsWith("PAID") ? "paid" : "pend") + (stat(en) === st ? " on" : "")} aria-pressed={stat(en) === st} onClick={() => setPay(en, st)}>{st}</button>)}
+                        {PAY_STATUSES.map(st => <button key={st} type="button" className={"dp-pst " + (st.endsWith("PAID") ? "paid" : "pend") + (stat(en) === st ? " on" : "") + (fly === en.id + st ? " whirl" : "")} title={stat(en) === st ? "Tap again to clear" : ""} aria-pressed={stat(en) === st} onClick={() => setPay(en, st)}>{st}</button>)}
                       </div>
                     )}
                     {!isDelivered(en) && <button type="button" className="dp-deliv" onClick={() => setDelivered(en, true)} aria-label={`Mark ${en.name} as delivered`}>✓ Mark delivered</button>}

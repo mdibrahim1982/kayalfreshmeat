@@ -202,7 +202,7 @@
 @media(max-width:380px){.dp-cashtop{grid-template-columns:1fr}}
 
 /* Icon-only toolbar buttons */
-.dp-ico{min-width:40px;min-height:40px;padding:6px 10px;font-size:1.15rem;line-height:1}
+.dp-ico{min-width:48px;min-height:48px;padding:6px 12px;font-size:1.7rem;line-height:1}
 .dp-ico.spin{animation:dpSpin 1s linear infinite}
 @keyframes dpSpin{to{transform:rotate(360deg)}}
 @media (prefers-reduced-motion:reduce){.dp-ico.spin{animation:none;opacity:.5}}
@@ -217,8 +217,19 @@
 .dp-order.done ul,.dp-order.done .dp-note,.dp-order.done .dp-paysel,.dp-order.done .dp-addr,.dp-order.done .dp-tags{display:none}
 .dp-order.done .dp-ototal{display:inline-block;margin-left:6px}
 
-/* Undo pop-up after a status change */
-.dp-undo{position:fixed;left:50%;bottom:18px;transform:translateX(-50%);z-index:650;display:flex;align-items:center;gap:12px;max-width:min(92vw,420px);padding:10px 12px 10px 16px;border-radius:14px;background:#222;color:#fff;box-shadow:0 6px 22px rgba(0,0,0,.35);font-size:.9rem}
-.dp-undo span{min-width:0;overflow-wrap:anywhere}
-.dp-undo button{font:inherit;font-weight:800;border:0;border-radius:10px;padding:8px 12px;background:#ffd24a;color:#222;cursor:pointer;white-space:nowrap}
 @media(max-width:380px){.dp-payfilter .btn b{font-size:.7rem}}
+
+/* Whirl: a delivered card spins and flies off; a tapped payment button spins once */
+@keyframes dpFly{0%{transform:none;opacity:1}60%{transform:translateY(-14px) rotate(200deg) scale(.85);opacity:.9}100%{transform:translate(70vw,-40px) rotate(540deg) scale(.1);opacity:0}}
+.dp-order.fly{animation:dpFly .7s cubic-bezier(.5,0,.8,.6) forwards;pointer-events:none;position:relative;z-index:5}
+@keyframes dpWhirl{to{transform:rotate(360deg) scale(1.08)}}
+.dp-pst.whirl{animation:dpWhirl .6s ease-out}
+@media (prefers-reduced-motion:reduce){.dp-order.fly{animation:none;opacity:.4}.dp-pst.whirl{animation:none}}
+
+/* Packing choice (1 kg as 2 x 1/2 kg or 4 x 1/4 kg) */
+.dp-pack{flex:1 1 100%;order:3;display:flex;flex-wrap:wrap;align-items:center;gap:6px;margin-top:4px}
+.dp-pack>span{font-size:.78rem;font-weight:700;color:var(--mute)}
+.dp-pack button{font:inherit;font-size:.82rem;font-weight:700;padding:6px 10px;border-radius:999px;border:2px solid var(--line);background:#fff;color:var(--ink,#333);cursor:pointer}
+.dp-pack button.on{background:var(--green);border-color:var(--green);color:#fff}
+.dp-pack button:disabled{opacity:.4;cursor:not-allowed}
+.dp-item{flex-wrap:wrap}
