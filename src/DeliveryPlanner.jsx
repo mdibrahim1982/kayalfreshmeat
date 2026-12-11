@@ -5,7 +5,7 @@ import { LINES, fmtQty, DELIVERY_CHARGE, FREE_DELIVERY_FROM } from "./App.jsx"; 
 import { ZONES, STREET_OPTIONS, OTHER_STREET, UNASSIGNED, HOME_PICKUP, zoneOfStreet } from "./zones.js";
 import { PRODUCT_EN } from "./i18n.jsx";
 import Combo from "./Combo.jsx";
-import { buildItems, sumItems, incQty, decQty, chargeSuggested, validateEntry, groupByZone, nextSundayISO, longDate, filterOptions, norm, websiteEntry, isUrl, lineForItem, qtyFromText, itemTotals, groupCurry, isNewOrder, PACKS, packOk, packFromText, PAY_STATUSES, PREPAID, payStatusOf, isPaidStatus, cashFlow } from "./deliveryLogic.js";
+import { buildItems, sumItems, incQty, decQty, chargeSuggested, validateEntry, groupByZone, nextSundayISO, longDate, filterOptions, norm, websiteEntry, isUrl, lineForItem, qtyFromText, itemTotals, groupCurry, isNewOrder, PACKS, packOk, packShort, packFromText, PAY_STATUSES, PREPAID, payStatusOf, isPaidStatus, cashFlow } from "./deliveryLogic.js";
 import Stickers from "./Stickers.jsx";
 import "./delivery.css";
 
@@ -90,6 +90,14 @@ const streetChoices = q => {
 };
 // Text with web links turned into clickable links (the landmark column often holds a Google Maps link)
 const withLinks = text => String(text || "").split(/(https?:\/\/\S+)/i).map((p, i) => (isUrl(p) ? <a key={i} href={p} target="_blank" rel="noreferrer">📍 map link</a> : p));
+// Toolbar icons drawn as SVG so they stay large and sharp on every phone (text symbols like ↻ come out tiny in many fonts)
+const ICONS = {
+  refresh: <><path d="M20 11a8 8 0 1 0-2.3 5.7" /><path d="M20 4v7h-7" /></>,
+  word: <><path d="M14 3H7a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h10a2 2 0 0 0 2-2V8z" /><path d="M14 3v5h5" /><path d="M12 11v6m-3-3 3 3 3-3" /></>,
+  tag: <><path d="M3 12V4a1 1 0 0 1 1-1h8l9 9-9 9z" /><circle cx="8" cy="8" r="1.4" /></>,
+  out: <><path d="M10 4H5a1 1 0 0 0-1 1v14a1 1 0 0 0 1 1h5" /><path d="M16 8l4 4-4 4M20 12H9" /></>,
+};
+const Icon = ({ n }) => <svg className="dp-svg" viewBox="0 0 24 24" width="30" height="30" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">{ICONS[n]}</svg>;
 const itemText = it => it.text || `${it.name}${it.qtyText ? ` – ${it.qtyText}` : ""}`;
 const mergeDates = (...lists) => {
   const m = {}; lists.forEach(l => (l || []).forEach(d => { m[d.date] = (m[d.date] || 0) + d.count; }));
@@ -520,8 +528,8 @@ export default function DeliveryPlanner() {
                       {l.kind === "kg" && q >= 0.5 && (
                         <div className="dp-pack" role="group" aria-label={`Packing of ${l.name}`}>
                           <span>📦 Pack as</span>
-                          <button type="button" className={!packOk(q, pack[l.id]) ? "on" : ""} aria-pressed={!packOk(q, pack[l.id])} onClick={() => setLinePack(l, 0)}>1 pack</button>
-                          {PACKS.map(pk => <button key={pk.v} type="button" disabled={!packOk(q, pk.v)} className={packOk(q, pack[l.id]) && pack[l.id] === pk.v ? "on" : ""} aria-pressed={pack[l.id] === pk.v} onClick={() => setLinePack(l, pk.v)}>{Math.round(q / pk.v)} × {pk.label}</button>)}
+                          <button type="button" className={!packOk(q, pack[l.id]) ? "on" : ""} aria-pressed={!packOk(q, pack[l.id])} onClick={() => setLinePack(l, 0)}>No split</button>
+                          {PACKS.map(pk => <button key={pk.v} type="button" disabled={!packOk(q, pk.v)} className={packOk(q, pack[l.id]) && pack[l.id] === pk.v ? "on" : ""} aria-pressed={pack[l.id] === pk.v} onClick={() => setLinePack(l, pk.v)}>{packShort(q, pk.v)}</button>)}
                         </div>
                       )}
                       <div className="dp-ctl">
@@ -593,10 +601,10 @@ export default function DeliveryPlanner() {
           <div className="dp-listhead">
             <h2 className="dp-h">Orders by zone <small>({allEntries.length} · {rupee(groups.reduce((s, g) => s + g.total, 0))})</small></h2>
             <span>
-              <button className={"btn ghost sm dp-ico" + (loading ? " spin" : "")} onClick={() => load(key, date)} disabled={loading} aria-label="Refresh" title="Refresh">↻</button>{" "}
-              <button className={"btn ghost sm dp-ico" + (exporting ? " on" : "")} onClick={downloadDoc} disabled={exporting || !allEntries.length} aria-label="Download Word document (.docx)" title="Download Word (.docx)">{exporting ? "⏳" : "📄"}</button>{" "}
-              <button className={"btn ghost sm dp-ico" + (showStickers ? " on" : "")} onClick={() => setShowStickers(v => !v)} disabled={!allEntries.length} aria-pressed={showStickers} aria-label="Stickers (5 cm)" title="Stickers (5 cm)">🏷</button>{" "}
-              <button className="btn ghost sm dp-ico" onClick={() => { setKey(""); setEntries([]); setWebOrders([]); setNotice(""); resetForm(); }} aria-label="Sign out" title="Sign out">🚪</button>
+              <button className={"btn ghost sm dp-ico" + (loading ? " spin" : "")} onClick={() => load(key, date)} disabled={loading} aria-label="Refresh" title="Refresh"><Icon n="refresh" /></button>{" "}
+              <button className={"btn ghost sm dp-ico" + (exporting ? " on" : "")} onClick={downloadDoc} disabled={exporting || !allEntries.length} aria-label="Download Word document (.docx)" title="Download Word (.docx)">{exporting ? "…" : <Icon n="word" />}</button>{" "}
+              <button className={"btn ghost sm dp-ico" + (showStickers ? " on" : "")} onClick={() => setShowStickers(v => !v)} disabled={!allEntries.length} aria-pressed={showStickers} aria-label="Stickers (5 cm)" title="Stickers (5 cm)"><Icon n="tag" /></button>{" "}
+              <button className="btn ghost sm dp-ico" onClick={() => { setKey(""); setEntries([]); setWebOrders([]); setNotice(""); resetForm(); }} aria-label="Sign out" title="Sign out"><Icon n="out" /></button>
             </span>
           </div>
 

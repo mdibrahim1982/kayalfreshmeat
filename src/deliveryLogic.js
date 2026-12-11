@@ -9,13 +9,26 @@ export const stepOf = line => line.step || (line.kind === "kg" ? 0.25 : 1);
 export const incQty = (line, q) => (q === 0 && line.min ? line.min : +(q + stepOf(line)).toFixed(2));
 export const decQty = (line, q) => { const n = +(q - stepOf(line)).toFixed(2); return n < (line.min || 0) ? 0 : Math.max(0, n); };
 
-// qty: { lineId: quantity }.  Returns item rows for every line with quantity > 0.
-// Packing of a kg item (e.g. 1 kg as 2 x half-kg or 4 x quarter-kg packets). pack = 0.5 / 0.25; anything else = one pack.
+// Packing of a kg item (e.g. 1 kg as 2 x half-kg, 4 x quarter-kg, or 0.75 kg as half + quarter). pack = 0.5 / 0.25; anything else = no split.
 export const PACKS = [{ v: 0.5, label: "½ kg" }, { v: 0.25, label: "¼ kg" }];
-export const packOk = (q, size) => !!size && q >= 0.5 && Math.abs(q / size - Math.round(q / size)) < 1e-6 && Math.round(q / size) >= 2;
-export const packText = (q, size) => `${Math.round(q / size)} × ${size === 0.5 ? "½" : "¼"} kg packs`;
-// "1 கிலோ · 2 × ½ kg packs" -> 0.5   (used when an order is opened for editing)
-export const packFromText = t => { const m = String(t || "").match(/\d+ × ([½¼]) kg packs/); return m ? (m[1] === "½" ? 0.5 : 0.25) : 0; };
+// Packets of size 0.5 / 0.25 that add up to q (0.75 = ½ + ¼, 1 = 2 × ½, 1.25 = 2 × ½ + ¼). Needs at least 2 packets.
+export function packParts(q, size) {
+  if (size !== 0.5 && size !== 0.25) return null;
+  const n = Math.floor(q / size + 1e-6), rem = +(q - n * size).toFixed(3);
+  if (Math.abs(rem * 4 - Math.round(rem * 4)) > 1e-6) return null;      // must be built from quarters
+  const quarter = Math.round(rem * 4);                                   // one leftover quarter (only possible with half-kg packs)
+  if (n + quarter < 2) return null;
+  return { n, size, quarter };
+}
+export const packOk = (q, size) => !!packParts(q, size);
+export const packShort = (q, size) => {
+  const p = packParts(q, size); if (!p) return "";
+  const g = size === 0.5 ? "½" : "¼";
+  return (p.n ? `${p.n} × ${g}` : "") + (p.quarter ? `${p.n ? " + " : ""}1 × ¼` : "") + " kg";
+};
+export const packText = (q, size) => packShort(q, size) + " packs";
+// "1 kg · 2 × ½ kg packs" -> 0.5   (used when an order is opened for editing)
+export const packFromText = t => { const m = String(t || "").match(/·\s*([^·]*packs)/); return m ? (m[1].includes("½") ? 0.5 : 0.25) : 0; };
 
 // qty: { lineId: quantity }.  Returns item rows for every line with quantity > 0.
 export function buildItems(lines, qty, fmtQty, pack = {}) {

@@ -202,10 +202,10 @@
 @media(max-width:380px){.dp-cashtop{grid-template-columns:1fr}}
 
 /* Icon-only toolbar buttons */
-.dp-ico{min-width:48px;min-height:48px;padding:6px 12px;font-size:1.7rem;line-height:1}
-.dp-ico.spin{animation:dpSpin 1s linear infinite}
+.btn.sm.dp-ico,.btn.dp-ico{min-width:54px;min-height:54px;padding:4px 10px;font-size:2rem;line-height:1;border-radius:14px}
+.btn.dp-ico.spin{animation:dpSpin 1s linear infinite}
 @keyframes dpSpin{to{transform:rotate(360deg)}}
-@media (prefers-reduced-motion:reduce){.dp-ico.spin{animation:none;opacity:.5}}
+@media (prefers-reduced-motion:reduce){.btn.dp-ico.spin{animation:none;opacity:.5}}
 .dp-listhead>span{display:flex;gap:6px;flex-wrap:nowrap}
 .dp-payfilter .btn b{font-size:.78rem}
 .dp-payfilter .btn small{font-size:.64rem}
@@ -233,3 +233,8 @@
 .dp-pack button.on{background:var(--green);border-color:var(--green);color:#fff}
 .dp-pack button:disabled{opacity:.4;cursor:not-allowed}
 .dp-item{flex-wrap:wrap}
+@media(max-width:420px){.btn.sm.dp-ico,.btn.dp-ico{min-width:48px;min-height:48px;font-size:1.8rem}}
+
+.btn.dp-ico .dp-svg{display:block;width:30px;height:30px}
+.btn.dp-ico{display:inline-flex;align-items:center;justify-content:center}
+@media(max-width:420px){.btn.dp-ico .dp-svg{width:28px;height:28px}}
