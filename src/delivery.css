@@ -238,3 +238,8 @@
 .btn.dp-ico .dp-svg{display:block;width:30px;height:30px}
 .btn.dp-ico{display:inline-flex;align-items:center;justify-content:center}
 @media(max-width:420px){.btn.dp-ico .dp-svg{width:28px;height:28px}}
+
+/* Packing row: label on its own line, then equal-width buttons in a tidy grid (no button drifting to the left edge) */
+.dp-pack{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:6px;align-items:stretch;width:100%}
+.dp-pack>span{grid-column:1/-1}
+.dp-pack button{display:flex;align-items:center;justify-content:center;text-align:center;white-space:normal;line-height:1.2;padding:7px 4px;min-height:40px;font-size:.8rem;border-radius:12px}
