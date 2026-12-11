@@ -21,8 +21,7 @@ const tabLabel = t => (t === HOME_PICKUP ? "🏠 Home Pickup" : t === TOTALS_TAB
 const PAY_LABEL = { [PREPAID]: "✅ Paid online", "GPAY-PAID": "GPAY-PAID", "CASH-PAID": "CASH-PAID", "GPAY-PENDING": "GPAY-PENDING", "CASH-PENDING": "CASH-PENDING" };
 // Which website orders have been viewed is remembered in this browser only (never sent anywhere)
 const SEEN_KEY = "kfm-seen-orders", SINCE_KEY = "kfm-seen-since";
-const SOUND_KEY = "kfm-order-sound";
-const soundOn = () => { try { return localStorage.getItem(SOUND_KEY) !== "off"; } catch (e) { return true; } };
+
 // Short two-note "pop" like a chat message (Web Audio, no file); does nothing if the browser blocks sound
 let audioCtx = null;
 function ping() {
@@ -134,7 +133,7 @@ export default function DeliveryPlanner() {
   const [stOpen, setStOpen] = useState(false);          // the store settings are folded away until needed
   const [payMap, setPayMap] = useState({});            // payment status per order, set by the delivery person ({ orderId: "GPAY-PAID" … })
   const [seen, setSeen] = useState(readSeen);
-  const [sound, setSound] = useState(soundOn);
+  const sound = true; // the new-order sound is always on
   const [toast, setToast] = useState(null);             // WhatsApp-style pop-up for a newly arrived order
   const knownNew = useRef(null);          // website orders already viewed
   const [since] = useState(readSince);
@@ -162,10 +161,15 @@ export default function DeliveryPlanner() {
   const [payF, setPayF] = useState("all");
   const stat = en => payStatusOf(en, payMap);
   const flow = useMemo(() => cashFlow(allEntries, payMap), [allEntries, payMap]);
+  const [hideDel, setHideDel] = useState(false);          // hide the delivered orders so only pending ones are left
+  const isDelivered = en => payMap["DLV:" + en.id] === "DELIVERED";
+  const delCount = useMemo(() => allEntries.filter(en => payMap["DLV:" + en.id] === "DELIVERED").length, [allEntries, payMap]);
   const fGroups = useMemo(() => groups.map(g => {
-    const list = g.entries.filter(en => payF === "all" || (payF === "paid") === isPaidStatus(payStatusOf(en, payMap)));
+    // pending orders first, delivered ones sink to the bottom (the original order is kept inside each part)
+    const list = g.entries.filter(en => (payF === "all" || (payF === "paid") === isPaidStatus(payStatusOf(en, payMap))) && !(hideDel && payMap["DLV:" + en.id] === "DELIVERED"))
+      .map((en, i) => ({ en, i, d: payMap["DLV:" + en.id] === "DELIVERED" ? 1 : 0 })).sort((a, b) => a.d - b.d || a.i - b.i).map(x => x.en);
     return { ...g, entries: list, count: list.length, total: list.reduce((t, en) => t + (+en.total || 0), 0) };
-  }), [groups, payMap, payF]);
+  }), [groups, payMap, payF, hideDel]);
   const fBy = useMemo(() => Object.fromEntries(fGroups.map(g => [g.zone, g])), [fGroups]);
   const shown = (activeTab === TOTALS_TAB || activeTab === CASH_TAB ? [] : activeTab === "All" ? fGroups : fBy[activeTab] ? [fBy[activeTab]] : []).filter(g => payF === "all" || g.entries.length);
   const isNew = en => isNewOrder(en, seen, since);
@@ -197,7 +201,6 @@ export default function DeliveryPlanner() {
     const g = groups.find(x => x.entries.includes(en)); if (g) setTab(g.zone);
     setTimeout(() => { const el = document.getElementById("order-" + en.orderId); if (el) el.scrollIntoView({ behavior: "smooth", block: "center" }); }, 120);
   };
-  const toggleSound = () => setSound(v => { const n = !v; try { localStorage.setItem(SOUND_KEY, n ? "on" : "off"); } catch (e) { /* ignore */ } if (n) ping(); return n; });
   const markSeen = ids => setSeen(prev => {
     if (!ids.some(id => !prev[id])) return prev;
     const n = { ...prev }; ids.forEach(id => { n[id] = 1; });
@@ -207,19 +210,26 @@ export default function DeliveryPlanner() {
   });
   // everything ordered for this delivery day (all groups), added up per item
   const cashText = useMemo(() => [`Cash flow – ${longDate(date)}`, `Collected: ${rupee(flow.collected.amount)} (${flow.collected.count})`, ...flow.rows.map(r => `  ${PAY_LABEL[r.key].replace("✅ ", "")}: ${r.count} · ${rupee(r.amount)}`), `To collect: ${rupee(flow.toCollect.amount)} (${flow.toCollect.count})`, `All orders: ${rupee(flow.all.amount)} (${flow.all.count})`].join("\n"), [flow, date]);
-  // Delivery person sets GPAY / CASH pending or paid: shown at once, saved in the "Delivery Payments" sheet
-  async function setPay(en, status) {
-    if (payMap[en.id] === status) return;
-    const before = payMap[en.id];
-    setError(""); setPayMap(m => ({ ...m, [en.id]: status }));
+  // Saves one flag in the "Delivery Payments" sheet: a payment status (key = order id) or "delivered" (key = "DLV:" + order id).
+  // It shows at once, is rolled back if saving fails, and an Undo pop-up lets the delivery person take back an accidental tap.
+  const [undo, setUndo] = useState(null);                   // { text, run } pop-up with an Undo button
+  useEffect(() => { if (!undo) return undefined; const id = setTimeout(() => setUndo(null), 8000); return () => clearTimeout(id); }, [undo]);
+  async function saveFlag(k, status, text, noUndo) {
+    const before = payMap[k] || "";
+    if (before === status) return;
+    const put = v => setPayMap(m => { const n = { ...m }; if (v) n[k] = v; else delete n[k]; return n; });
+    setError(""); put(status);
     try {
-      const r = await adminCall("delivery-pay-set", key, { id: en.id, status });
-      if (!r.success) { setPayMap(m => { const n = { ...m }; if (before) n[en.id] = before; else delete n[en.id]; return n; }); fail(r); }
+      const r = await adminCall("delivery-pay-set", key, { id: k, status });
+      if (!r.success) { put(before); fail(r); return; }
+      if (!noUndo) setUndo({ text, run: () => { setUndo(null); saveFlag(k, before, "", true); } });
     } catch (e) {
-      setPayMap(m => { const n = { ...m }; if (before) n[en.id] = before; else delete n[en.id]; return n; });
-      setError("Could not save the payment status. Check your connection and try again.");
+      put(before);
+      setError("Could not save. Check your connection and try again.");
     }
   }
+  const setPay = (en, status) => saveFlag(en.id, status, `${en.name} → ${status}`);
+  const setDelivered = (en, on) => saveFlag("DLV:" + en.id, on ? "DELIVERED" : "", on ? `${en.name} marked delivered` : `${en.name} back to pending`);
   const totals = useMemo(() => groupCurry(itemTotals(allEntries, LINES), allEntries, LINES), [allEntries]);
   const totalsText = useMemo(() => `Kayal Fresh Meat – items needed for ${longDate(date)}\n\n` + totals.map(t => `${t.name} – ${qtyLabel(t)}` + (t.parts ? t.parts.map(x => `\n   • ${x.name} – ${qtyLabel(x)}`).join("") : "")).join("\n"), [totals, date]);
   const clearErr = k => { if (errs[k]) setErrs({ ...errs, [k]: undefined }); }; // a message disappears as soon as the field is corrected
@@ -566,11 +576,10 @@ export default function DeliveryPlanner() {
           <div className="dp-listhead">
             <h2 className="dp-h">Orders by zone <small>({allEntries.length} · {rupee(groups.reduce((s, g) => s + g.total, 0))})</small></h2>
             <span>
-              <button className="btn ghost sm" onClick={toggleSound} aria-pressed={sound} title="Sound and vibration for new orders">{sound ? "🔔 Sound on" : "🔕 Sound off"}</button>{" "}
-              <button className="btn ghost sm" onClick={() => load(key, date)} disabled={loading}>{loading ? "Loading…" : "↻ Refresh"}</button>{" "}
-              <button className={"btn ghost sm" + (exporting ? " on" : "")} onClick={downloadDoc} disabled={exporting || !allEntries.length}>{exporting ? "Preparing…" : "⬇ Download Word (.docx)"}</button>{" "}
-              <button className={"btn ghost sm" + (showStickers ? " on" : "")} onClick={() => setShowStickers(v => !v)} disabled={!allEntries.length} aria-pressed={showStickers}>🏷 Stickers (5 cm)</button>{" "}
-              <button className="btn ghost sm" onClick={() => { setKey(""); setEntries([]); setWebOrders([]); setNotice(""); resetForm(); }}>Sign out</button>
+              <button className={"btn ghost sm dp-ico" + (loading ? " spin" : "")} onClick={() => load(key, date)} disabled={loading} aria-label="Refresh" title="Refresh">↻</button>{" "}
+              <button className={"btn ghost sm dp-ico" + (exporting ? " on" : "")} onClick={downloadDoc} disabled={exporting || !allEntries.length} aria-label="Download Word document (.docx)" title="Download Word (.docx)">{exporting ? "⏳" : "📄"}</button>{" "}
+              <button className={"btn ghost sm dp-ico" + (showStickers ? " on" : "")} onClick={() => setShowStickers(v => !v)} disabled={!allEntries.length} aria-pressed={showStickers} aria-label="Stickers (5 cm)" title="Stickers (5 cm)">🏷</button>{" "}
+              <button className="btn ghost sm dp-ico" onClick={() => { setKey(""); setEntries([]); setWebOrders([]); setNotice(""); resetForm(); }} aria-label="Sign out" title="Sign out">🚪</button>
             </span>
           </div>
 
@@ -578,6 +587,9 @@ export default function DeliveryPlanner() {
           <div className="dp-source">{webEntries.length} website order{webEntries.length === 1 ? "" : "s"} (Orders sheet) · {entries.length} hand-entered. Streets are read from each order's address, with the landmark added to it.</div>
           {!groups.length && !loading && <div className="dp-card">No orders for this date yet.</div>}
           {showStickers && <Stickers entries={groups.flatMap(g => g.entries)} dateLabel={longDate(date)} onClose={() => setShowStickers(false)} />}
+          {undo && (
+            <div className="dp-undo" role="status" aria-live="polite"><span>{undo.text}</span><button type="button" onClick={undo.run}>↩ Undo</button></div>
+          )}
           {toast && (
             <button type="button" className="dp-toast" onClick={showNew} aria-live="polite">
               <span className="dp-toast-ic" aria-hidden="true">🛒</span>
@@ -595,6 +607,7 @@ export default function DeliveryPlanner() {
             <div className="dp-payfilter" role="group" aria-label="Filter by payment (all zones)">
               <button type="button" className={"btn ghost sm" + (payF === "all" ? " on" : "")} aria-pressed={payF === "all"} onClick={() => setPayF("all")}><b>All</b><small>{flow.all.count} · {rupee(flow.all.amount)}</small></button>
               <button type="button" className={"btn ghost sm" + (payF === "paid" ? " on" : "")} aria-pressed={payF === "paid"} onClick={() => setPayF("paid")}><b>✅ Paid</b><small>{flow.collected.count} · {rupee(flow.collected.amount)}</small></button>
+              <button type="button" title="Hide or show delivered orders" className={"btn ghost sm dp-hidedel" + (hideDel ? " on" : "")} aria-pressed={hideDel} onClick={() => setHideDel(v => !v)}><b>{hideDel ? "👁 Show" : "🙈 Hide"}</b><small>{delCount} delivered</small></button>
               <button type="button" className={"btn ghost sm" + (payF === "pending" ? " on" : "")} aria-pressed={payF === "pending"} onClick={() => setPayF("pending")}><b>⏳ To collect</b><small>{flow.toCollect.count} · {rupee(flow.toCollect.amount)}</small></button>
             </div>
           )}
@@ -662,7 +675,7 @@ export default function DeliveryPlanner() {
             <section className="dp-zonecard" key={g.zone}>
               <header><b>{g.zone === UNASSIGNED ? "Unassigned" : g.zone === HOME_PICKUP ? "🏠 Home Pickup" : g.zone}</b><span>{g.count} {g.count === 1 ? "order" : "orders"} · {rupee(g.total)}</span></header>
               {g.entries.map((en, i) => (
-                <article id={"order-" + en.orderId} className={"dp-order" + (isNew(en) ? " new" : "")} key={en.id} onClick={() => isNew(en) && markSeen([en.orderId])}>
+                <article id={"order-" + en.orderId} className={"dp-order" + (isNew(en) ? " new" : "") + (isDelivered(en) ? " done" : "")} key={en.id} onClick={() => isNew(en) && markSeen([en.orderId])}>
                   <div className="dp-onum">{i + 1}</div>
                   <div className="dp-obody">
                     <div>
@@ -683,6 +696,8 @@ export default function DeliveryPlanner() {
                         {PAY_STATUSES.map(st => <button key={st} type="button" className={"dp-pst " + (st.endsWith("PAID") ? "paid" : "pend") + (stat(en) === st ? " on" : "")} aria-pressed={stat(en) === st} onClick={() => setPay(en, st)}>{st}</button>)}
                       </div>
                     )}
+                    {!isDelivered(en) && <button type="button" className="dp-deliv" onClick={() => setDelivered(en, true)} aria-label={`Mark ${en.name} as delivered`}>✓ Mark delivered</button>}
+                    {isDelivered(en) && <div className="dp-donetag">✔ Delivered</div>}
                     <div className="dp-ototal">{rupee(en.total)}{en.deliveryCharge > 0 && <small> (incl. {rupee(en.deliveryCharge)} delivery)</small>}</div>
                     {assignFor === en.id && (
                       <div className="dp-assign">
@@ -692,7 +707,9 @@ export default function DeliveryPlanner() {
                     )}
                   </div>
                   <div className="dp-oact">
-                    {en.source === "website" ? (
+                    {isDelivered(en) ? (
+                      <button className="btn ghost sm" onClick={() => setDelivered(en, false)} aria-label={`Undo delivered for ${en.name}`}>↩ Undo</button>
+                    ) : en.source === "website" ? (
                       <>
                         <button className="btn ghost sm" onClick={() => edit(en)} aria-label={`Edit ${en.name}`}>✎ Edit</button>
                         <button className={"btn sm" + (en.streetFrom === "none" && !en.homePickup ? "" : " ghost")} onClick={() => { setAssignFor(assignFor === en.id ? "" : en.id); setAq(""); }} aria-label={`Set street for ${en.name}`}>📍 Street</button>

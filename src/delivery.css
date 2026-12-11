@@ -169,7 +169,7 @@
 }
 
 /* Payment filter (All / Paid / To collect): one row, common to every zone tab, never wraps */
-.dp-payfilter{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:6px;margin:8px 0}
+.dp-payfilter{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:6px;margin:8px 0}
 .dp-payfilter .btn{display:flex;flex-direction:column;align-items:center;gap:1px;padding:6px 4px;line-height:1.2;white-space:nowrap;min-width:0}
 .dp-payfilter .btn small{font-size:.7rem;font-weight:600;opacity:.85}
 .dp-payfilter .btn.ghost.on{background:var(--green);border-color:var(--green);color:#fff}
@@ -200,3 +200,25 @@
 .dp-duelist li>span{min-width:0;overflow-wrap:break-word}
 .dp-duelist small{color:var(--mute)}
 @media(max-width:380px){.dp-cashtop{grid-template-columns:1fr}}
+
+/* Icon-only toolbar buttons */
+.dp-ico{min-width:40px;min-height:40px;padding:6px 10px;font-size:1.15rem;line-height:1}
+.dp-ico.spin{animation:dpSpin 1s linear infinite}
+@keyframes dpSpin{to{transform:rotate(360deg)}}
+@media (prefers-reduced-motion:reduce){.dp-ico.spin{animation:none;opacity:.5}}
+.dp-listhead>span{display:flex;gap:6px;flex-wrap:nowrap}
+.dp-payfilter .btn b{font-size:.78rem}
+.dp-payfilter .btn small{font-size:.64rem}
+
+/* Delivered orders: shrunk to one line and sent to the bottom, so pending orders stay in view */
+.dp-deliv{width:100%;margin:6px 0 2px;font:inherit;font-weight:800;font-size:.9rem;padding:10px;border-radius:10px;border:2px solid var(--green2);background:var(--green);color:#fff;cursor:pointer}
+.dp-donetag{display:inline-block;margin:2px 0 4px;font-weight:800;font-size:.8rem;color:var(--green);background:#e4f6e8;border-radius:999px;padding:2px 10px}
+.dp-order.done{opacity:.6;background:#f3f3f1}
+.dp-order.done ul,.dp-order.done .dp-note,.dp-order.done .dp-paysel,.dp-order.done .dp-addr,.dp-order.done .dp-tags{display:none}
+.dp-order.done .dp-ototal{display:inline-block;margin-left:6px}
+
+/* Undo pop-up after a status change */
+.dp-undo{position:fixed;left:50%;bottom:18px;transform:translateX(-50%);z-index:650;display:flex;align-items:center;gap:12px;max-width:min(92vw,420px);padding:10px 12px 10px 16px;border-radius:14px;background:#222;color:#fff;box-shadow:0 6px 22px rgba(0,0,0,.35);font-size:.9rem}
+.dp-undo span{min-width:0;overflow-wrap:anywhere}
+.dp-undo button{font:inherit;font-weight:800;border:0;border-radius:10px;padding:8px 12px;background:#ffd24a;color:#222;cursor:pointer;white-space:nowrap}
+@media(max-width:380px){.dp-payfilter .btn b{font-size:.7rem}}
