@@ -216,6 +216,9 @@ export function matchStreet(text) {
 }
 
 const URL_RE = /https?:\/\/\S+/i;
+// The delivery person's map link: the customer's shared location, else a Google Maps link typed into the address / landmark / notes
+const MAP_RE = /https?:\/\/(?:[\w.-]*google\.[a-z.]+\/maps|maps\.app\.goo\.gl|goo\.gl\/maps|maps\.google\.[a-z.]+|g\.co\/kgs|share\.google)\S*/i;
+export const mapLinkOf = (...texts) => { for (const t of texts) { const m = MAP_RE.exec(String(t || "")); if (m) return m[0].replace(/[).,;]+$/, ""); } return ""; };
 export const isUrl = s => URL_RE.test(String(s || ""));
 const DEFAULT_AREA = new Set(["காயல்பட்டணம்", "kayalpattinam", "kayalpatnam", "kayalpatinam", "காயல்பட்டினம்"].map(norm));
 
@@ -275,7 +278,7 @@ export function websiteEntry(o, override, edit) {
     name: edit ? edit.name : o.name, mobile: edit ? edit.mobile : o.mobile, alt: o.alt, address: edit ? edit.address : composeAddress(o), landmark: o.landmark, notes: o.notes,
     street: picked, zone: pickup ? HOME_PICKUP : picked ? zoneOfStreet(picked) : UNASSIGNED, homePickup: pickup, edited: !!edit,
     streetFrom: (edit && edit.street) || (override && override.street) ? "assigned" : picked ? "auto" : "none",
-    items, deliveryCharge, total, subtotal: edit ? edit.subtotal : (o.total || 0) - deliveryCharge,
+    mapUrl: o.navLink || "", items, deliveryCharge, total, subtotal: edit ? edit.subtotal : (o.total || 0) - deliveryCharge,
     payment: (edit && edit.payment) || o.payment || "", status: o.status, createdAt: o.createdAt,
   };
 }
