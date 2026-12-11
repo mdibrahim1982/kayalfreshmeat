@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useRef, useState } from "react";
-import mapImg from "./assets/kayal-map.jpg";
+import mapImg from "./kayalMap.js";
 import { STREET_PINS, MAP_SIZE, ZONE_COLORS } from "./streetPins.js";
 import { zoneOfStreet, HOME_PICKUP } from "./zones.js";
 

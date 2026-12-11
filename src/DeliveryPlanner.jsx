@@ -8,7 +8,7 @@ import Combo from "./Combo.jsx";
 import { buildItems, sumItems, incQty, decQty, chargeSuggested, validateEntry, groupByZone, nextSundayISO, longDate, filterOptions, norm, websiteEntry, isUrl, lineForItem, qtyFromText, itemTotals, groupCurry, isNewOrder, mapLinkOf, PACKS, packOk, packShort, packFromText, PAY_STATUSES, PREPAID, payStatusOf, isPaidStatus, cashFlow } from "./deliveryLogic.js";
 import Stickers from "./Stickers.jsx";
 import MapView from "./MapView.jsx";
-import gmapsPin from "./assets/gmaps-pin.png";
+import gmapsPin from "./gmapsPin.js";
 import "./delivery.css";
 
 const lineHint = l => (l.kind === "kg" ? `₹${l.price}/kg${l.q250 ? ` · 250 gm ₹${l.q250}` : ""}${l.min ? ` · min ${l.min} kg` : ""}` : `₹${l.price} each`);
