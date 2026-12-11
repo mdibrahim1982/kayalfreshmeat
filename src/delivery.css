@@ -46,7 +46,7 @@
 .dp-obody ul{margin:4px 0;padding-left:18px}
 .dp-obody li span{color:var(--mute)}
 .dp-ototal{font-weight:800;color:var(--green)}.dp-ototal small{font-weight:400;color:var(--mute)}
-.dp-oact{display:flex;flex-direction:column;gap:6px;flex:none}
+.dp-oact{display:flex;flex-direction:row;flex-wrap:nowrap;gap:6px;flex:none;align-items:flex-start}
 
 /* Autocomplete (street + items) */
 .dp-combo{position:relative}
@@ -162,11 +162,41 @@
 @media(max-width:560px){
   .dp-order{flex-wrap:wrap}
   .dp-obody{flex:1 1 calc(100% - 40px)}
-  .dp-oact{flex-direction:row;flex-wrap:wrap;width:100%;padding-left:36px}
+  .dp-oact{flex-direction:row;flex-wrap:nowrap;width:100%;padding-left:36px;gap:6px}
+  .dp-oact .btn{padding:7px 9px;font-size:.78rem;white-space:nowrap;flex:0 1 auto;min-width:0}
   .dp-assign{flex-wrap:wrap}
   .dp-assign .dp-combo{flex:1 1 100%;min-width:0}
 }
 
-/* Payment filter (All / Paid / COD) */
-.dp-payfilter{display:flex;flex-wrap:wrap;gap:8px;margin:8px 0}
+/* Payment filter (All / Paid / To collect): one row, common to every zone tab, never wraps */
+.dp-payfilter{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:6px;margin:8px 0}
+.dp-payfilter .btn{display:flex;flex-direction:column;align-items:center;gap:1px;padding:6px 4px;line-height:1.2;white-space:nowrap;min-width:0}
+.dp-payfilter .btn small{font-size:.7rem;font-weight:600;opacity:.85}
 .dp-payfilter .btn.ghost.on{background:var(--green);border-color:var(--green);color:#fff}
+
+/* Payment status buttons on each order (set by the delivery person) */
+.dp-paysel{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:6px;margin:8px 0 4px}
+.dp-pst{font:inherit;font-size:.74rem;font-weight:800;letter-spacing:.02em;padding:7px 4px;border-radius:10px;border:2px solid var(--line);background:#fff;color:var(--mute);cursor:pointer;min-width:0}
+.dp-pst.on.pend{background:#fff1c9;border-color:#e8590c;color:#9a3d00}
+.dp-pst.on.paid{background:#e4f6e8;border-color:var(--green2);color:var(--green)}
+.dp-tag.pay.paid{background:#e4f6e8;color:var(--green)}
+.dp-tag.pay.cod{background:#fff1c9;color:#9a3d00}
+
+/* Cash flow tab */
+.dp-cashtop{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:8px;margin:8px 0 12px}
+.dp-cashtop div{border:1px solid var(--line);border-radius:12px;padding:8px 10px;display:flex;flex-direction:column;min-width:0}
+.dp-cashtop small{color:var(--mute);font-size:.72rem}
+.dp-cashtop b{font-size:1.05rem;overflow-wrap:anywhere}
+.dp-cashtop span{color:var(--mute);font-size:.72rem}
+.dp-cashtop .ok{background:#e4f6e8;border-color:var(--green2)}.dp-cashtop .ok b{color:var(--green)}
+.dp-cashtop .due{background:#fff1c9;border-color:#e8590c}.dp-cashtop .due b{color:#9a3d00}
+.dp-cash table{width:100%;border-collapse:collapse;margin:4px 0 10px}
+.dp-cash th,.dp-cash td{text-align:left;padding:6px 4px;border-bottom:1px solid var(--line);font-size:.88rem}
+.dp-cash th:not(:first-child),.dp-cash td:not(:first-child){text-align:right}
+.dp-cash tr.paid td:first-child{color:var(--green)}.dp-cash tr.pend td:first-child{color:#9a3d00}
+.dp-cash h4{margin:12px 0 4px;font-size:.95rem}
+.dp-duelist{list-style:none;margin:0;padding:0}
+.dp-duelist li{display:flex;justify-content:space-between;gap:10px;padding:7px 0;border-bottom:1px dashed var(--line);font-size:.88rem}
+.dp-duelist li>span{min-width:0;overflow-wrap:break-word}
+.dp-duelist small{color:var(--mute)}
+@media(max-width:380px){.dp-cashtop{grid-template-columns:1fr}}

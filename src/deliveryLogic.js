@@ -330,3 +330,33 @@ export const isNewOrder = (en, seen, since) => {
   const ms = createdMs(en.createdAt);
   return Number.isFinite(ms) && ms > since;
 };
+
+// ---- Payment statuses set by the delivery person + the Cash Flow summary ------------------------------------
+export const PAY_STATUSES = ["GPAY-PENDING", "GPAY-PAID", "CASH-PENDING", "CASH-PAID"];
+export const PREPAID = "PAID-BEFORE-DELIVERY"; // paid on the website before the delivery (not set by hand)
+// status saved by hand wins; otherwise paid-on-website orders are "paid before delivery", every other order is cash pending
+export function payStatusOf(en, map) {
+  const s = map && map[en.id];
+  if (s && PAY_STATUSES.includes(s)) return s;
+  return en.payment === "Paid" ? PREPAID : "CASH-PENDING";
+}
+export const isPaidStatus = s => s === PREPAID || s === "GPAY-PAID" || s === "CASH-PAID";
+
+// Totals over any set of orders: collected so far (incl. paid before delivery) and still to collect
+export function cashFlow(entries, map) {
+  const rows = [PREPAID, "GPAY-PAID", "CASH-PAID", "GPAY-PENDING", "CASH-PENDING"].map(k => ({ key: k, count: 0, amount: 0 }));
+  const by = Object.fromEntries(rows.map(r => [r.key, r]));
+  const zones = {}, pending = [];
+  entries.forEach(en => {
+    const s = payStatusOf(en, map), amt = Number(en.total) || 0;
+    by[s].count++; by[s].amount += amt;
+    const z = (zones[en.zone] = zones[en.zone] || { zone: en.zone, collected: 0, toCollect: 0, orders: 0 });
+    z.orders++;
+    if (isPaidStatus(s)) z.collected += amt; else { z.toCollect += amt; pending.push({ en, status: s }); }
+  });
+  const sum = keys => keys.reduce((t, k) => ({ count: t.count + by[k].count, amount: t.amount + by[k].amount }), { count: 0, amount: 0 });
+  return {
+    rows, zones: Object.values(zones), pending,
+    collected: sum([PREPAID, "GPAY-PAID", "CASH-PAID"]), toCollect: sum(["GPAY-PENDING", "CASH-PENDING"]), all: sum(rows.map(r => r.key)),
+  };
+}
