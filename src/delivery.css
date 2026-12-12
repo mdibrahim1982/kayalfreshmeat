@@ -302,3 +302,10 @@ select.dp-paysel.paid{border-color:var(--green2);background-color:#e4f6e8;color:
 .dp-dragghost .dp-pinsvg{width:46px;height:64px;filter:drop-shadow(0 6px 6px rgba(0,0,0,.45))}
 .dp-choose{width:100%;margin:8px 0;font:inherit;font-weight:700;padding:11px 12px;min-height:48px;border-radius:12px;border:2px solid var(--line);background:#fff}
 .dp-pinbtns{display:flex;gap:8px;flex-wrap:wrap}
+
+/* Find an order to edit */
+.dp-findorder{margin:10px 0}
+.dp-findrow{display:flex;gap:6px;align-items:stretch}
+.dp-findrow input{flex:1;min-width:0}
+.dp-findrow .btn{min-width:44px}
+.dp-more{padding:8px;font-size:.8rem;color:var(--mute)}

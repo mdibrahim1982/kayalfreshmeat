@@ -186,7 +186,20 @@ export default function DeliveryPlanner() {
     return { ...g, entries: list, count: list.length, total: list.reduce((t, en) => t + (+en.total || 0), 0) };
   }), [groups, payMap, payF, hideDel]);
   const fBy = useMemo(() => Object.fromEntries(fGroups.map(g => [g.zone, g])), [fGroups]);
-  const shown = (activeTab === TOTALS_TAB || activeTab === CASH_TAB || activeTab === MAP_TAB ? [] : activeTab === "All" ? fGroups : fBy[activeTab] ? [fBy[activeTab]] : []).filter(g => payF === "all" || g.entries.length);
+  // Find an order to edit: typing a name / mobile / order no. / street lists the matches from every zone and shows suggestions
+  const [oq, setOq] = useState(""), [oOpen, setOOpen] = useState(false);
+  const oqOn = oq.trim().length >= 2;
+  const matchOrder = (en, q) => {
+    const t = q.trim(), d = t.replace(/\D/g, "");
+    if (d.length >= 3 && d.length >= t.replace(/\s/g, "").length - 1) return String(en.mobile || "").includes(d) || String(en.alt || "").includes(d) || String(en.orderId || en.id || "").includes(d);
+    const nq = norm(t);
+    return [en.name, en.street, en.address, en.orderId, en.id].some(v => norm(v).includes(nq));
+  };
+  const orderHits = useMemo(() => (oqOn ? allEntries.filter(en => matchOrder(en, oq)) : []), [allEntries, oq]); // eslint-disable-line react-hooks/exhaustive-deps
+  const special = activeTab === TOTALS_TAB || activeTab === CASH_TAB || activeTab === MAP_TAB;
+  const shown = (special ? [] : oqOn || activeTab === "All" ? fGroups : fBy[activeTab] ? [fBy[activeTab]] : [])
+    .map(g => (oqOn && !special ? (() => { const l = g.entries.filter(en => matchOrder(en, oq)); return { ...g, entries: l, count: l.length, total: l.reduce((t, en) => t + (+en.total || 0), 0) }; })() : g))
+    .filter(g => (payF === "all" && !oqOn) || g.entries.length);
   const isNew = en => isNewOrder(en, seen, since);
   const newCount = useMemo(() => allEntries.filter(en => isNewOrder(en, seen, since)).length, [allEntries, seen, since]);
   const newIn = t => allEntries.filter(en => isNewOrder(en, seen, since) && (t === "All" || groups.find(g => g.zone === t)?.entries.includes(en))).length;
@@ -673,6 +686,28 @@ export default function DeliveryPlanner() {
           </div>
 
           {warn && <div className="dp-error" role="alert">{warn}</div>}
+          {allEntries.length > 0 && (
+            <div className="dp-find dp-findorder">
+              <label htmlFor="dp-oq">🔎 Find an order to edit <small>(name, mobile, order no. or street)</small></label>
+              <div className="dp-findrow">
+                <input id="dp-oq" value={oq} autoComplete="off" role="combobox" aria-expanded={oOpen && orderHits.length > 0} aria-controls="dp-oq-list" placeholder="Type a name, mobile number, order no. or street…"
+                  onChange={e => { setOq(e.target.value); setOOpen(true); }} onFocus={() => setOOpen(true)} onBlur={() => setTimeout(() => setOOpen(false), 180)} />
+                {oq && <button type="button" className="btn ghost sm" onClick={() => { setOq(""); setOOpen(false); }} aria-label="Clear search">✕</button>}
+              </div>
+              {oOpen && oqOn && orderHits.length > 0 && (
+                <ul className="dp-suggest" id="dp-oq-list" role="listbox">
+                  {orderHits.slice(0, 8).map(en => (
+                    <li key={en.id} role="option"><button type="button" onMouseDown={e => e.preventDefault()} onClick={() => { setOOpen(false); edit(en); }}>
+                      <b>{en.name}</b> · {en.mobile}{isDelivered(en) ? " · ✔ delivered" : ""}
+                      <small>{en.source === "website" ? `Website #${en.orderId}` : "Hand-entered"} · {en.zone === HOME_PICKUP ? "Home Pickup" : (en.street || en.zone)} · {rupee(en.total)} · tap to edit</small>
+                    </button></li>
+                  ))}
+                  {orderHits.length > 8 && <li className="dp-more">…and {orderHits.length - 8} more. They are all listed below.</li>}
+                </ul>
+              )}
+              {oqOn && <small className="dp-hint">{orderHits.length ? `Showing ${orderHits.length} matching order${orderHits.length === 1 ? "" : "s"} from every zone below. ` : "No order matches. "}Clear the box to see the zone tabs again.</small>}
+            </div>
+          )}
           <div className="dp-source">{webEntries.length} website order{webEntries.length === 1 ? "" : "s"} (Orders sheet) · {entries.length} hand-entered. Streets are read from each order's address, with the landmark added to it.</div>
           {!groups.length && !loading && <div className="dp-card">No orders for this date yet.</div>}
           {showStickers && <Stickers entries={groups.flatMap(g => g.entries)} dateLabel={longDate(date)} onClose={() => setShowStickers(false)} />}
@@ -757,7 +792,7 @@ export default function DeliveryPlanner() {
               </div>
             </section>
           )}
-          {groups.length > 0 && activeTab !== TOTALS_TAB && activeTab !== CASH_TAB && activeTab !== MAP_TAB && !shown.length && <div className="dp-card">{payF === "all" ? `No orders in ${tabLabel(activeTab)} for this date.` : `No ${payF === "paid" ? "paid" : "to-collect"} orders in ${tabLabel(activeTab)} for this date.`}</div>}
+          {groups.length > 0 && activeTab !== TOTALS_TAB && activeTab !== CASH_TAB && activeTab !== MAP_TAB && !shown.length && <div className="dp-card">{oqOn ? `No order matches “${oq.trim()}” on this date.` : payF === "all" ? `No orders in ${tabLabel(activeTab)} for this date.` : `No ${payF === "paid" ? "paid" : "to-collect"} orders in ${tabLabel(activeTab)} for this date.`}</div>}
           {shown.map(g => (
             <section className="dp-zonecard" key={g.zone}>
               <header><b>{g.zone === UNASSIGNED ? "Unassigned" : g.zone === HOME_PICKUP ? "🏠 Home Pickup" : g.zone}</b><span>{g.count} {g.count === 1 ? "order" : "orders"} · {rupee(g.total)}</span></header>
