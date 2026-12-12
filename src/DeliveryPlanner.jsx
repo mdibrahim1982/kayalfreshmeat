@@ -850,7 +850,7 @@ export default function DeliveryPlanner() {
                     )}
                     <ul>{en.items.map((it, k) => <li key={k}>{itemText(it)}{it.amount > 0 && <span> ({rupee(it.amount)})</span>}</li>)}</ul>
                     {en.notes && <div className="dp-note">📝 {en.notes}</div>}
-                    {en.addOn && <div className="dp-addon">➕ <b>Add On:</b> {en.addOn}</div>}
+                    {en.addOn && <div className="dp-addon">📝 {en.addOn}</div>}
                     <div className="dp-payrow">
                     {stat(en) !== PREPAID && (
                       <select className={"dp-paysel " + (isPaidStatus(stat(en)) ? "paid" : "pend")} value={payMap[en.id] || ""} onChange={e => saveFlag(en.id, e.target.value)} aria-label={`Payment status of ${en.name}`}>
