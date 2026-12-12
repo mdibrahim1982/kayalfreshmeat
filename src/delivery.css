@@ -363,3 +363,10 @@ select.dp-paysel.paid{border-color:var(--green2);background-color:#e4f6e8;color:
 .dp-codes div{display:grid;grid-template-columns:1fr 1fr;gap:4px 10px}
 .dp-codes span{overflow-wrap:anywhere}
 .dp-codes b{display:inline-block;min-width:34px;text-align:center;padding:0 4px;border-radius:999px;background:var(--pc);color:#fff;font-size:.72rem}
+.dp-subtabs{display:flex;flex-wrap:wrap;gap:6px;margin:8px 0 10px}
+.dp-subtab{font:inherit;font-weight:700;font-size:.85rem;padding:8px 12px;min-height:40px;border-radius:999px;border:2px solid var(--line);background:#fff;color:#222;cursor:pointer;display:inline-flex;align-items:center;gap:6px}
+.dp-subtab .n{min-width:20px;text-align:center;padding:0 6px;border-radius:999px;background:#eee;font-size:.75rem}
+.dp-subtab.on{background:var(--green);border-color:var(--green);color:#fff}
+.dp-subtab.on .n{background:rgba(255,255,255,.25);color:#fff}
+.dp-subtab.zero{opacity:.55}
+.dp-subtab.warn{border-color:#e8590c}

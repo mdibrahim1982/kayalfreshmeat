@@ -187,6 +187,11 @@ export default function DeliveryPlanner() {
       .map((en, i) => ({ en, i, d: payMap["DLV:" + en.id] === "DELIVERED" ? 1 : 0 })).sort((a, b) => a.d - b.d || a.i - b.i).map(x => x.en);
     return { ...g, entries: list, count: list.length, total: list.reduce((t, en) => t + (+en.total || 0), 0) };
   }), [groups, payMap, payF, hideDel]);
+  // second row of tabs inside All / Paid / To collect / Hide: Home Pickup, Zone 1, Zone 2 ...
+  const [zt, setZt] = useState("");
+  const subTabs = [HOME_PICKUP, ...ZONES.map(z => z.id), ...(groups.some(g => g.zone === UNASSIGNED) ? [UNASSIGNED] : [])];
+  const activeZone = subTabs.includes(zt) ? zt : (subTabs.find(z => groups.some(g => g.zone === z)) || HOME_PICKUP);   // first zone that has orders until one is chosen
+  const fBy = useMemo(() => Object.fromEntries(fGroups.map(g => [g.zone, g])), [fGroups]);
   // Find an order to edit: typing a name / mobile / order no. / street lists the matches from every zone and shows suggestions
   const [oq, setOq] = useState(""), [oOpen, setOOpen] = useState(false);
   const oqOn = oq.trim().length >= 2;
@@ -198,7 +203,7 @@ export default function DeliveryPlanner() {
   };
   const orderHits = useMemo(() => (oqOn ? allEntries.filter(en => matchOrder(en, oq)) : []), [allEntries, oq]); // eslint-disable-line react-hooks/exhaustive-deps
   const special = activeTab === TOTALS_TAB || activeTab === CASH_TAB || activeTab === MAP_TAB;
-  const shown = (special ? [] : fGroups)
+  const shown = (special ? [] : oqOn ? fGroups : fBy[activeZone] ? [fBy[activeZone]] : [])
     .map(g => (oqOn && !special ? (() => { const l = g.entries.filter(en => matchOrder(en, oq)); return { ...g, entries: l, count: l.length, total: l.reduce((t, en) => t + (+en.total || 0), 0) }; })() : g))
     .filter(g => g.entries.length);
   const isNew = en => isNewOrder(en, seen, since);
@@ -228,6 +233,7 @@ export default function DeliveryPlanner() {
   const showNew = () => {
     const en = allEntries.find(isNew); setToast(null); if (!en) return;
     if (!inTab(activeTab, en)) setTab("All");
+    const g = groups.find(x => x.entries.includes(en)); if (g) setZt(g.zone);
     setTimeout(() => { const el = document.getElementById("order-" + en.orderId); if (el) el.scrollIntoView({ behavior: "smooth", block: "center" }); }, 120);
   };
   const markSeen = ids => setSeen(prev => {
@@ -740,6 +746,18 @@ export default function DeliveryPlanner() {
               ))}
             </TabScroller>
           )}
+          {groups.length > 0 && !special && (
+            <div className="dp-subtabs" role="tablist" aria-label="Zones">
+              {subTabs.map(z => {
+                const g = fBy[z], n = g ? g.count : 0;
+                return (
+                  <button key={z} type="button" role="tab" aria-selected={!oqOn && activeZone === z} className={"dp-subtab" + (!oqOn && activeZone === z ? " on" : "") + (n === 0 ? " zero" : "") + (z === UNASSIGNED ? " warn" : "")} onClick={() => { setZt(z); setOq(""); }}>
+                    {z === HOME_PICKUP ? "🏠 Home pickup" : z === UNASSIGNED ? "Unassigned" : z}<span className="n">{n}</span>
+                  </button>
+                );
+              })}
+            </div>
+          )}
           {activeTab === MAP_TAB && groups.length > 0 && <MapView entries={allEntries} isDelivered={isDelivered} isPaid={en => isPaidStatus(stat(en))} rupee={rupee} pinPos={pinPos} onPlace={placePin} onReset={resetPin} />}
           {activeTab === CASH_TAB && groups.length > 0 && (
             <section className="dp-card dp-cash" aria-label="Cash flow">
@@ -791,7 +809,7 @@ export default function DeliveryPlanner() {
               </div>
             </section>
           )}
-          {groups.length > 0 && activeTab !== TOTALS_TAB && activeTab !== CASH_TAB && activeTab !== MAP_TAB && !shown.length && <div className="dp-card">{oqOn ? `No order matches “${oq.trim()}” on this date.` : activeTab === "All" ? "No orders for this date." : `No orders in the “${tabLabel(activeTab).replace(/^\S+\s/, "")}” tab for this date.`}</div>}
+          {groups.length > 0 && activeTab !== TOTALS_TAB && activeTab !== CASH_TAB && activeTab !== MAP_TAB && !shown.length && <div className="dp-card">{oqOn ? `No order matches “${oq.trim()}” on this date.` : activeTab === "All" ? "No orders for this date." : `No ${activeZone === HOME_PICKUP ? "home pickup" : activeZone} orders${activeTab === "All" ? "" : " in " + tabLabel(activeTab).replace(/^\S+\s/, "")} for this date.`}</div>}
           {shown.map(g => (
             <section className="dp-zonecard" key={g.zone}>
               <header><b>{g.zone === UNASSIGNED ? "Unassigned" : g.zone === HOME_PICKUP ? "🏠 Home Pickup" : g.zone}</b><span>{g.count} {g.count === 1 ? "order" : "orders"} · {rupee(g.total)}</span></header>
