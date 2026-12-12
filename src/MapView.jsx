@@ -1,10 +1,10 @@
 import { useEffect, useMemo, useRef, useState } from "react";
 import mapImg from "./kayalMap.js";
-import { STREET_PINS, MAP_SIZE, ZONE_COLORS } from "./streetPins.js";
+import { STREET_PINS, MAP_SIZE, ZONE_COLORS, shortOf } from "./streetPins.js";
 import { ZONES, zoneOfStreet, HOME_PICKUP } from "./zones.js";
 
 const ZOOMS = [0.6, 0.8, 1, 1.3, 1.7];
-const SHORT = street => (STREET_PINS[street] && STREET_PINS[street].short) || street.replace(/ street$/i, "").replace(/ road$/i, " Rd");
+const SHORT = shortOf;
 
 // Map of the town. Each street is a small zone-coloured button with its order count.
 // "Place pins" mode: tap a street in the list, tap the map where it is, done. Drag a button to fine-tune it.
@@ -68,16 +68,28 @@ export default function MapView({ entries, isDelivered, isPaid, rupee, pinPos = 
     setFlash(`📌 ${armed} placed. Drag its button to fine-tune.`); setSel(armed); setArmed("");
   };
 
-  // dragging an existing button
-  useEffect(() => {
-    if (!drag) return undefined;
-    const move = e => { const p = toMap(e); if (p) setDrag(d => d && { ...d, ...p, moved: true }); };
-    const up = () => { setDrag(d => { if (d && d.moved && onPlace) onPlace(d.street, d.x, d.y); return null; }); };
+  // dragging an existing button: the position lives in a ref and the screen is updated at most once per frame;
+  // the pin is saved once, when the finger lifts (nothing is saved or set while React is rendering)
+  const dragRef = useRef(null), raf = useRef(0), justDragged = useRef(false);
+  const startDrag = (e, p) => {
+    if (!edit || dragRef.current) return;
+    e.stopPropagation();
+    dragRef.current = { street: p.street, x: p.x, y: p.y, moved: false };
+    const move = ev => {
+      const d = dragRef.current; if (!d) return;
+      const q = toMap(ev); if (!q) return;
+      d.x = q.x; d.y = q.y; d.moved = true;
+      if (!raf.current) raf.current = requestAnimationFrame(() => { raf.current = 0; if (dragRef.current) setDrag({ ...dragRef.current }); });
+    };
+    const up = () => {
+      window.removeEventListener("pointermove", move); window.removeEventListener("pointerup", up); window.removeEventListener("pointercancel", up);
+      const d = dragRef.current; dragRef.current = null;
+      if (raf.current) { cancelAnimationFrame(raf.current); raf.current = 0; }
+      setDrag(null);
+      if (d && d.moved) { justDragged.current = true; setTimeout(() => { justDragged.current = false; }, 350); onPlace && onPlace(d.street, d.x, d.y); }
+    };
     window.addEventListener("pointermove", move); window.addEventListener("pointerup", up); window.addEventListener("pointercancel", up);
-    return () => { window.removeEventListener("pointermove", move); window.removeEventListener("pointerup", up); window.removeEventListener("pointercancel", up); };
-  }, [drag && drag.street, onPlace]); // eslint-disable-line react-hooks/exhaustive-deps
-
-  const startDrag = (e, p) => { if (!edit) return; e.stopPropagation(); setDrag({ street: p.street, x: p.x, y: p.y, moved: false }); };
+  };
   const arm = street => { setArmed(a => (a === street ? "" : street)); setSel(""); };
 
   const rows = allRows.filter(r => {
@@ -104,6 +116,11 @@ export default function MapView({ entries, isDelivered, isPaid, rupee, pinPos = 
         <span><i style={{ background: "#6b7280" }} />Done</span>
         <small>The number = orders still to deliver.</small>
       </div>
+
+      <details className="dp-codes">
+        <summary>🔤 Street codes</summary>
+        <div>{allRows.map(r => <span key={r.street} style={{ "--pc": ZONE_COLORS[r.zone] || "#444" }}><b>{SHORT(r.street)}</b> {r.street}</span>)}</div>
+      </details>
 
       {!edit && needPin.length > 0 && (
         <div className="dp-needpin">
@@ -140,7 +157,7 @@ export default function MapView({ entries, isDelivered, isPaid, rupee, pinPos = 
                 <li key={r.street}>
                   <button type="button" className={"dp-strow" + (armed === r.street ? " on" : "")} style={{ "--pc": ZONE_COLORS[r.zone] || "#444" }} onClick={() => arm(r.street)}>
                     <i className="dp-dot" />
-                    <span className="dp-sname">{r.street}</span>
+                    <span className="dp-sname">{r.street}<code className="dp-code">{SHORT(r.street)}</code></span>
                     {n > 0 && <em className="dp-scount">{n} order{n === 1 ? "" : "s"}</em>}
                     <span className={"dp-sstate" + (placed ? " ok" : "")}>{placed ? "📍 placed · move" : "＋ place"}</span>
                   </button>
@@ -162,7 +179,7 @@ export default function MapView({ entries, isDelivered, isPaid, rupee, pinPos = 
                 className={"dp-mchip" + (sel === p.street ? " sel" : "") + (edit ? " edit" : "") + (done ? " done" : "") + (empty ? " empty" : "") + (drag && drag.street === p.street ? " moving" : "")}
                 style={{ left: `${(p.x / MAP_SIZE.w) * 100}%`, top: `${(p.y / MAP_SIZE.h) * 100}%`, "--pc": done ? "#6b7280" : ZONE_COLORS[p.zone] || "#444", touchAction: edit ? "none" : "auto" }}
                 onPointerDown={e => startDrag(e, p)}
-                onClick={e => { e.stopPropagation(); if (!armed) setSel(sel === p.street ? "" : p.street); }}
+                onClick={e => { e.stopPropagation(); if (!armed && !justDragged.current) setSel(sel === p.street ? "" : p.street); }}
                 aria-label={`${p.street}: ${left} orders to deliver`}>
                 <span className="dp-mchiptxt">{SHORT(p.street)}</span>
                 <b className="dp-mchipn">{done ? "✓" : left}</b>

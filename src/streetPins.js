@@ -19,3 +19,15 @@ export const STREET_PINS = {
   "Qaydae Millath nagar": { x: 935, y: 1312, short: "Millath Nagar" },
 };
 export const ZONE_COLORS = { "Zone 1": "#e11d48", "Zone 2": "#6d28d9", "Zone 3": "#0f766e" };
+
+// Short codes shown on the map buttons (tap a button to see the full street name). Edit here to change a code.
+export const STREET_CODES = {
+  "Sivankovil street": "SK", "Kaatuthaika street": "KT", "Bakar Aalim colony": "BAC", "Akbarsha Nagar": "AN", "GH road": "GH", "Marutuvar street": "MR",
+  "Pudukadai street": "PK", "Thaika street": "TK", "Moghudoom street": "MG", "Eb office street": "EB", "Melapalli street": "MP", "L.F Road": "LF", "BSNL Exchange": "BSNL",
+  "Muhydeen street": "MH", "Cross street": "CS", "Aarampalli street": "AP", "Saduckai street": "SDU", "Seppukodanjaan street": "SP", "Kutukkal street": "KK",
+  "Panchayat Road": "PR", "Sethu Raja Street": "SR", "Mahalara nagar": "MN", "Jailaani palli": "JP", "Komaan middle street": "KM", "Nainar street": "NN", "Keelanainar street": "KN",
+  "Haaji appa taikka street": "HA", "Customs road": "CR", "Deevu street": "DV", "karpudayar palli": "KPD", "Beach road": "BR", "Solukaar street": "SL",
+  "Kochiyaar street": "KY", "Sulaimaan nagar": "SN", "Mangalavaadi": "MV", "Maricarpalli street": "MC", "Appapalli street": "APP", "Sinna Nesavu street": "SNV",
+  "K.M.T": "KMT", "Qaydae Millath nagar": "QM", "K.T.M street": "KTM",
+};
+export const shortOf = street => STREET_CODES[street] || (STREET_PINS[street] && STREET_PINS[street].short) || String(street).replace(/ (street|road|nagar|palli)$/i, "").slice(0, 4).toUpperCase();
