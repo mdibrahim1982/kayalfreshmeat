@@ -370,3 +370,6 @@ select.dp-paysel.paid{border-color:var(--green2);background-color:#e4f6e8;color:
 .dp-subtab.on .n{background:rgba(255,255,255,.25);color:#fff}
 .dp-subtab.zero{opacity:.55}
 .dp-subtab.warn{border-color:#e8590c}
+.dp-subtabs{flex-wrap:nowrap;overflow-x:auto;-webkit-overflow-scrolling:touch;scrollbar-width:none;justify-content:flex-start;padding-bottom:2px}
+.dp-subtabs::-webkit-scrollbar{display:none}
+.dp-subtab{flex:none;white-space:nowrap}

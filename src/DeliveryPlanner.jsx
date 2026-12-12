@@ -748,7 +748,7 @@ export default function DeliveryPlanner() {
           )}
           {groups.length > 0 && !special && (
             <div className="dp-subtabs" role="tablist" aria-label="Zones">
-              {subTabs.map(z => {
+              {subTabs.filter(z => z !== UNASSIGNED || (fBy[z] && fBy[z].count > 0)).map(z => {
                 const g = fBy[z], n = g ? g.count : 0;
                 return (
                   <button key={z} type="button" role="tab" aria-selected={!oqOn && activeZone === z} className={"dp-subtab" + (!oqOn && activeZone === z ? " on" : "") + (n === 0 ? " zero" : "") + (z === UNASSIGNED ? " warn" : "")} onClick={() => { setZt(z); setOq(""); }}>
