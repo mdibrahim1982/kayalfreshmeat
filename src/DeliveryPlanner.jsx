@@ -78,9 +78,9 @@ function TabScroller({ children, dep, active }) {
   const go = dir => ref.current && ref.current.scrollBy({ left: dir * Math.max(120, ref.current.clientWidth * 0.7), behavior: "smooth" });
   return (
     <div className="dp-tabwrap">
-      <button type="button" className="dp-arrow" onClick={() => go(-1)} disabled={!can.l} aria-label="Scroll tabs left">◀</button>
+      {false && <button type="button" className="dp-arrow" onClick={() => go(-1)} disabled={!can.l} aria-label="Scroll tabs left">◀</button>}
       <div className="dp-tabs" role="tablist" aria-label="Order groups" ref={ref} onScroll={update}>{children}</div>
-      <button type="button" className="dp-arrow" onClick={() => go(1)} disabled={!can.r} aria-label="Scroll tabs right">▶</button>
+      {false && <button type="button" className="dp-arrow" onClick={() => go(1)} disabled={!can.r} aria-label="Scroll tabs right">▶</button>}
     </div>
   );
 }
