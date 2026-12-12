@@ -19,7 +19,7 @@ const ITEM_BASE = LINES.map(l => ({ key: l.id, line: l, label: l.name, en: engli
 const rupee = n => `₹${Number(n || 0).toLocaleString("en-IN")}`;
 const EMPTY = { name: "", mobile: "", address: "", street: "", streetOther: "", pickup: "no", payment: "COD", addOn: "" }; // pickup "yes" = home pickup; payment "COD" = collect cash on delivery
 const TOTALS_TAB = "__totals", CASH_TAB = "__cash", MAP_TAB = "__map";
-const tabLabel = t => (t === "All" ? "All" : t === "Paid" ? "✅ Paid" : t === "Pending" ? "⏳ To collect" : t === "Hide" ? "🙈 Hide" : t === HOME_PICKUP ? "🏠 Home Pickup" : t === TOTALS_TAB ? "📦 Item totals" : t === CASH_TAB ? "💰 Cash flow" : t === MAP_TAB ? "🗺 Map" : t);
+const tabLabel = t => (t === "All" ? "All" : t === "Paid" ? "✅ Paid" : t === "Pending" ? "⏳ To collect" : t === "Hide" ? "🚚 Un Delivered" : t === HOME_PICKUP ? "🏠 Home Pickup" : t === TOTALS_TAB ? "📦 Item totals" : t === CASH_TAB ? "💰 Cash flow" : t === MAP_TAB ? "🗺 Map" : t);
 const PAY_LABEL = { [PREPAID]: "✅ Paid online", "GPAY-PAID": "GPAY-PAID", "CASH-PAID": "CASH-PAID", "GPAY-PENDING": "GPAY-PENDING", "CASH-PENDING": "CASH-PENDING" };
 // Which website orders have been viewed is remembered in this browser only (never sent anywhere)
 const SEEN_KEY = "kfm-seen-orders", SINCE_KEY = "kfm-seen-since";
@@ -747,7 +747,7 @@ export default function DeliveryPlanner() {
             </TabScroller>
           )}
           {groups.length > 0 && !special && (
-            <div className="dp-subtabs" role="tablist" aria-label="Zones">
+            <div className="dp-folderbody"><div className="dp-subtabs" role="tablist" aria-label="Zones">
               {subTabs.filter(z => z !== UNASSIGNED || (fBy[z] && fBy[z].count > 0)).map(z => {
                 const g = fBy[z], n = g ? g.count : 0;
                 return (
@@ -756,7 +756,7 @@ export default function DeliveryPlanner() {
                   </button>
                 );
               })}
-            </div>
+            </div></div>
           )}
           {activeTab === MAP_TAB && groups.length > 0 && <MapView entries={allEntries} isDelivered={isDelivered} isPaid={en => isPaidStatus(stat(en))} rupee={rupee} pinPos={pinPos} onPlace={placePin} onReset={resetPin} />}
           {activeTab === CASH_TAB && groups.length > 0 && (

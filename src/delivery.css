@@ -373,3 +373,14 @@ select.dp-paysel.paid{border-color:var(--green2);background-color:#e4f6e8;color:
 .dp-subtabs{flex-wrap:nowrap;overflow-x:auto;-webkit-overflow-scrolling:touch;scrollbar-width:none;justify-content:flex-start;padding-bottom:2px}
 .dp-subtabs::-webkit-scrollbar{display:none}
 .dp-subtab{flex:none;white-space:nowrap}
+
+/* ---- folder-style tabs: main tab on top, its zone buttons inside the folder ---- */
+.dp-tabwrap{padding-bottom:0;margin-bottom:0}
+.dp-tabs{gap:6px;align-items:flex-end;padding:2px 2px 2px;background:linear-gradient(var(--green),var(--green)) bottom/100% 2px no-repeat}
+.dp-tabs .dp-tab{border:2px solid var(--green2);border-bottom:0;border-radius:14px 14px 0 0;background:#e9f2e4;color:var(--green);padding:9px 14px 8px;margin-bottom:0}
+.dp-tabs .dp-tab.on{background:#fffdf3;color:var(--green);border-color:var(--green);margin-bottom:-2px;padding-bottom:12px;position:relative}
+.dp-tabs .dp-tab.on .n{background:var(--green);color:#fff}
+.dp-folderbody{margin:0 0 12px;padding:12px 10px 10px;border:2px solid var(--green);border-top:0;border-radius:0 0 14px 14px;background:#fffdf3}
+.dp-folderbody .dp-subtabs{margin:0;gap:10px}
+.dp-subtab{border-radius:8px;border-width:2px;border-color:var(--green2);color:var(--green);background:#fff;min-height:42px}
+.dp-subtab .n{border-radius:6px}
