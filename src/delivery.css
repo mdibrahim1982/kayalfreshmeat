@@ -325,15 +325,15 @@ select.dp-paysel.paid{border-color:var(--green2);background-color:#e4f6e8;color:
 .dp-legend{display:flex;flex-wrap:wrap;align-items:center;gap:6px 12px;margin:6px 0;font-size:.78rem;font-weight:700}
 .dp-legend i{display:inline-block;width:12px;height:12px;border-radius:4px;margin-right:4px;vertical-align:-2px}
 .dp-legend small{color:#555;font-weight:500}
-.dp-chip{position:absolute;transform:translate(-50%,-50%);display:inline-flex;align-items:center;gap:3px;padding:1px 2px 1px 5px;border:1.5px solid #fff;border-radius:999px;background:var(--pc);color:#fff;font:700 10px/1 system-ui,sans-serif;white-space:nowrap;cursor:pointer;box-shadow:0 1px 3px rgba(0,0,0,.5);line-height:1}
-.dp-chip::after{content:"";position:absolute;inset:-8px}
-.dp-chipn{display:inline-flex;align-items:center;justify-content:center;min-width:15px;height:15px;padding:0 3px;border-radius:999px;background:#fff;color:var(--pc);font:800 10px/1 system-ui,sans-serif}
-.dp-chip.empty{opacity:.75;border-style:dashed}
-.dp-chip.sel{outline:3px solid #ffd43b;z-index:5}
-.dp-chip.edit{cursor:grab}
-.dp-chip.moving{opacity:.7;z-index:9;outline:2px dashed #111}
-.dp-mapcanvas.small .dp-chiptxt{display:none}
-.dp-mapcanvas.small .dp-chip{padding:1px}
+.dp-mchip{position:absolute;transform:translate(-50%,-50%);display:inline-flex;align-items:center;gap:3px;padding:1px 2px 1px 5px;border:1.5px solid #fff;border-radius:999px;background:var(--pc);color:#fff;font:700 10px/1 system-ui,sans-serif;white-space:nowrap;cursor:pointer;box-shadow:0 1px 3px rgba(0,0,0,.5);line-height:1}
+.dp-mchip::after{content:"";position:absolute;inset:-8px}
+.dp-mchipn{display:inline-flex;align-items:center;justify-content:center;min-width:15px;height:15px;padding:0 3px;border-radius:999px;background:#fff;color:var(--pc);font:800 10px/1 system-ui,sans-serif}
+.dp-mchip.empty{opacity:.75;border-style:dashed}
+.dp-mchip.sel{outline:3px solid #ffd43b;z-index:5}
+.dp-mchip.edit{cursor:grab}
+.dp-mchip.moving{opacity:.7;z-index:9;outline:2px dashed #111}
+.dp-mapcanvas.small .dp-mchiptxt{display:none}
+.dp-mapcanvas.small .dp-mchip{padding:1px}
 .dp-mapcanvas.armed{cursor:crosshair;outline:3px dashed #e8590c;outline-offset:-3px}
 .dp-needpin{margin:8px 0;padding:8px 10px;border:2px solid #e8590c;border-radius:12px;background:#fff6e6;font-size:.85rem}
 .dp-needlist{display:flex;flex-wrap:wrap;gap:6px;margin-top:6px}
@@ -356,4 +356,4 @@ select.dp-paysel.paid{border-color:var(--green2);background-color:#e4f6e8;color:
 .dp-sstate.ok{color:#2f7d32}
 .dp-flash{margin:6px 0;padding:8px 12px;border-radius:10px;background:#e4f6e8;color:#14532d;font-weight:700;font-size:.88rem}
 .dp-empty{padding:10px 12px;color:#666;font-size:.85rem}
-.dp-chip.empty{opacity:.6;border-style:solid}
+.dp-mchip.empty{opacity:.6;border-style:solid}

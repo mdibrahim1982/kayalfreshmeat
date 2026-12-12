@@ -159,13 +159,13 @@ export default function MapView({ entries, isDelivered, isPaid, rupee, pinPos = 
             const left = todo(p.list).length, done = left === 0 && p.list.length > 0, empty = p.list.length === 0;
             return (
               <button key={p.street} type="button"
-                className={"dp-chip" + (sel === p.street ? " sel" : "") + (edit ? " edit" : "") + (done ? " done" : "") + (empty ? " empty" : "") + (drag && drag.street === p.street ? " moving" : "")}
+                className={"dp-mchip" + (sel === p.street ? " sel" : "") + (edit ? " edit" : "") + (done ? " done" : "") + (empty ? " empty" : "") + (drag && drag.street === p.street ? " moving" : "")}
                 style={{ left: `${(p.x / MAP_SIZE.w) * 100}%`, top: `${(p.y / MAP_SIZE.h) * 100}%`, "--pc": done ? "#6b7280" : ZONE_COLORS[p.zone] || "#444", touchAction: edit ? "none" : "auto" }}
                 onPointerDown={e => startDrag(e, p)}
                 onClick={e => { e.stopPropagation(); if (!armed) setSel(sel === p.street ? "" : p.street); }}
                 aria-label={`${p.street}: ${left} orders to deliver`}>
-                <span className="dp-chiptxt">{SHORT(p.street)}</span>
-                <b className="dp-chipn">{done ? "✓" : left}</b>
+                <span className="dp-mchiptxt">{SHORT(p.street)}</span>
+                <b className="dp-mchipn">{done ? "✓" : left}</b>
               </button>
             );
           })}
