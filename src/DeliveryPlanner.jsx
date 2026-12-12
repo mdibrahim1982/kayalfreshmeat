@@ -867,7 +867,7 @@ export default function DeliveryPlanner() {
                           <button type="button" className="dp-undbtn" aria-haspopup="listbox" aria-expanded={undOpen === en.id} onClick={() => setUndOpen(undOpen === en.id ? "" : en.id)}>✖ Not delivered <span aria-hidden="true">▾</span></button>
                           {undOpen === en.id && (
                             <ul className="dp-undmenu" role="listbox" aria-label={`Reason ${en.name} was not delivered`}>
-                              {Object.keys(UND_REASONS).map(k => <li key={k} role="option" aria-selected={payMap["UND:" + en.id] === k}><button type="button" onClick={() => setUndelivered(en, k)}>{UND_REASONS[k]}</button></li>)}
+                              {Object.keys(UND_REASONS).filter((k, i) => i === 0 || !(en.homePickup || en.zone === HOME_PICKUP)).map(k => <li key={k} role="option" aria-selected={payMap["UND:" + en.id] === k}><button type="button" onClick={() => setUndelivered(en, k)}>{UND_REASONS[k]}</button></li>)}
                               {payMap["UND:" + en.id] && <li role="option"><button type="button" className="clr" onClick={() => setUndelivered(en, "")}>↩ Clear the reason</button></li>}
                             </ul>
                           )}
