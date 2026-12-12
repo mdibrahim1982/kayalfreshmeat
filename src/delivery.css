@@ -400,3 +400,6 @@ select.dp-undsel{border:2px solid #c53030;background:#fff;color:#9b1c1c;height:4
 .dp-undmenu button{width:100%;text-align:left;font:inherit;font-weight:700;font-size:.92rem;padding:12px 12px;min-height:44px;border:0;border-radius:8px;background:none;color:#7f1d1d;cursor:pointer}
 .dp-undmenu button:active,.dp-undmenu li[aria-selected="true"] button{background:#fde8e8}
 .dp-undmenu button.clr{color:#555;border-top:1px solid #eee;border-radius:0}
+.dp-zonecard{overflow:visible}
+.dp-zonecard>header:first-child{border-radius:12px 12px 0 0}
+.dp-zonecard>:last-child{border-radius:0 0 14px 14px}
