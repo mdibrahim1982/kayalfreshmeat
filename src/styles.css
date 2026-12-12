@@ -489,3 +489,10 @@ h2{font-size:1.15rem;font-weight:600}
 .closedbox p{margin:6px 0 0;font-size:1rem;line-height:1.6;font-weight:600}
 .closedbox .closed-ic{font-size:1.6rem;line-height:1}
 .cartbar .btn[disabled]{opacity:.55;cursor:not-allowed}
+
+/* language switcher: its own row above the banner, so it never covers the logo */
+.herosw{display:flex;justify-content:flex-end;margin:0 0 6px}
+.shareloc.req{border:2px dashed #dc2626;background:#fef2f2;border-radius:14px;padding:10px 12px}
+.shareloc.bad{border-style:solid;box-shadow:0 0 0 3px rgba(220,38,38,.25)}
+.sl-req{margin-bottom:8px;color:#b91c1c;font-size:.9rem;line-height:1.4}
+.shareloc:focus{outline:none}

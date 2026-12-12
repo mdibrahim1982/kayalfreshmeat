@@ -274,12 +274,21 @@
 .dp-offmap{margin-top:10px;font-size:.88rem}
 .dp-offmap ul{margin:4px 0 0;padding-left:18px}
 
-/* Payment status dropdown */
-label.dp-paysel{display:flex;align-items:center;gap:10px;margin:8px 0 4px}
-label.dp-paysel>span{font-size:.78rem;font-weight:800;color:var(--mute);flex:none}
-label.dp-paysel select{flex:1;min-width:0;font:inherit;font-weight:800;font-size:.92rem;padding:10px 12px;min-height:46px;border-radius:12px;border:2px solid var(--line);background:#fff;color:#222}
-label.dp-paysel.pend select{border-color:#e8590c;background:#fff1c9;color:#9a3d00}
-label.dp-paysel.paid select{border-color:var(--green2);background:#e4f6e8;color:var(--green)}
+/* Payment status dropdown: small, sits on its own line */
+select.dp-paysel{display:block;width:auto;max-width:100%;margin:6px 0 2px;font:inherit;font-weight:800;font-size:.78rem;padding:4px 26px 4px 10px;min-height:32px;height:32px;border-radius:999px;border:2px solid var(--line);background-color:#fff;color:#222;cursor:pointer}
+select.dp-paysel.pend{border-color:#e8590c;background-color:#fff1c9;color:#9a3d00}
+select.dp-paysel.paid{border-color:var(--green2);background-color:#e4f6e8;color:var(--green)}
+
+/* Find an existing customer (auto suggest) + Add On */
+.dp-find{position:relative;margin-bottom:6px;padding:8px 10px 10px;border:2px dashed var(--line);border-radius:12px;background:#fbfaf5}
+.dp-find label{margin-top:0}
+.dp-suggest{position:absolute;left:0;right:0;top:100%;z-index:60;margin:4px 0 0;padding:4px;list-style:none;background:#fff;border:2px solid var(--line);border-radius:12px;box-shadow:0 8px 22px rgba(0,0,0,.2);max-height:300px;overflow:auto}
+.dp-suggest li+li{border-top:1px solid #eee}
+.dp-suggest button{display:block;width:100%;text-align:left;font:inherit;font-size:.9rem;padding:9px 8px;border:0;background:none;cursor:pointer;border-radius:8px;overflow-wrap:anywhere}
+.dp-suggest button:hover,.dp-suggest button:focus{background:#f1f7ea}
+.dp-suggest small{display:block;color:var(--mute);font-size:.76rem;line-height:1.3;margin-top:2px}
+.dp-addon{margin:4px 0;padding:6px 10px;border-radius:10px;background:#eef6ff;border:1px solid #bcd7f5;font-size:.88rem;overflow-wrap:anywhere}
+.dp-order.done .dp-addon{display:none}
 
 /* Place pins: palette + dragging */
 .dp-palette{display:flex;gap:10px;margin:6px 0 10px}

@@ -47,6 +47,7 @@ function zoneTable(entries) {
         para([e.street ? run(e.street, { bold: true }) : e.homePickup || e.zone === HOME_PICKUP ? run("Home pickup", { bold: true }) : run("(street not identified)", { bold: true, color: RED })]),
         para(e.address),
         ...(e.notes ? [para([run(`Note: ${e.notes}`, { italics: true })])] : []),
+        ...(e.addOn ? [para([run(`Add On: ${e.addOn}`, { bold: true })])] : []),
       ]),
       cell(COLS[3], e.items.map(it => para(itemLine(it)))),
       cell(COLS[4], [para(e.deliveryCharge ? rupee(e.deliveryCharge) : "–", { alignment: AlignmentType.RIGHT })]),

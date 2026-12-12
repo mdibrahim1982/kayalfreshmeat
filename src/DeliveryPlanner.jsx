@@ -5,7 +5,7 @@ import { LINES, fmtQty, DELIVERY_CHARGE, FREE_DELIVERY_FROM } from "./App.jsx"; 
 import { ZONES, STREET_OPTIONS, OTHER_STREET, UNASSIGNED, HOME_PICKUP, zoneOfStreet } from "./zones.js";
 import { PRODUCT_EN } from "./i18n.jsx";
 import Combo from "./Combo.jsx";
-import { buildItems, sumItems, incQty, decQty, chargeSuggested, validateEntry, groupByZone, nextSundayISO, longDate, filterOptions, norm, websiteEntry, isUrl, lineForItem, qtyFromText, itemTotals, groupCurry, isNewOrder, mapLinkOf, PACKS, packOk, packShort, packFromText, PAY_STATUSES, PREPAID, payStatusOf, isPaidStatus, cashFlow } from "./deliveryLogic.js";
+import { buildItems, sumItems, incQty, decQty, chargeSuggested, validateEntry, groupByZone, nextSundayISO, longDate, filterOptions, norm, websiteEntry, isUrl, lineForItem, qtyFromText, itemTotals, groupCurry, isNewOrder, matchStreet, composeAddress, mapLinkOf, PACKS, packOk, packShort, packFromText, PAY_STATUSES, PREPAID, payStatusOf, isPaidStatus, cashFlow } from "./deliveryLogic.js";
 import Stickers from "./Stickers.jsx";
 import MapView from "./MapView.jsx";
 import gmapsPin from "./gmapsPin.js";
@@ -17,7 +17,7 @@ const englishName = l => { const en = PRODUCT_EN[l.pid]; if (!en) return ""; con
 const ITEM_BASE = LINES.map(l => ({ key: l.id, line: l, label: l.name, en: englishName(l) }));
 
 const rupee = n => `₹${Number(n || 0).toLocaleString("en-IN")}`;
-const EMPTY = { name: "", mobile: "", address: "", street: "", streetOther: "", pickup: "no", payment: "COD" }; // pickup "yes" = home pickup; payment "COD" = collect cash on delivery
+const EMPTY = { name: "", mobile: "", address: "", street: "", streetOther: "", pickup: "no", payment: "COD", addOn: "" }; // pickup "yes" = home pickup; payment "COD" = collect cash on delivery
 const TOTALS_TAB = "__totals", CASH_TAB = "__cash", MAP_TAB = "__map";
 const tabLabel = t => (t === HOME_PICKUP ? "🏠 Home Pickup" : t === TOTALS_TAB ? "📦 Item totals" : t === CASH_TAB ? "💰 Cash flow" : t === MAP_TAB ? "🗺 Map" : t);
 const PAY_LABEL = { [PREPAID]: "✅ Paid online", "GPAY-PAID": "GPAY-PAID", "CASH-PAID": "CASH-PAID", "GPAY-PENDING": "GPAY-PENDING", "CASH-PENDING": "CASH-PENDING" };
@@ -153,6 +153,8 @@ export default function DeliveryPlanner() {
   const [showStickers, setShowStickers] = useState(false);   // 5 x 5 cm packing-box stickers
   const [working, setWorking] = useState("");   // status message while an order / street is being saved (shown as a banner, buttons are locked)
   const [exporting, setExporting] = useState(false);
+  const [customers, setCustomers] = useState(null);   // every customer from the Orders + Delivery Plan sheets (loaded when the form is first opened)
+  const [cq, setCq] = useState(""), [cOpen, setCOpen] = useState(false);
   const [sq, setSq] = useState(""); // text typed in the street autocomplete
   const [iq, setIq] = useState(""); // text typed in the item autocomplete
 
@@ -359,6 +361,33 @@ export default function DeliveryPlanner() {
 
   const submitKey = e => { e.preventDefault(); const k = input.trim(); if (k) { setInput(""); setKey(k); } };
 
+  useEffect(() => {
+    if (!showForm || !key || customers) return undefined;
+    let alive = true;
+    adminCall("delivery-customers", key, {}).then(r => { if (alive) setCustomers(r && r.success ? r.customers : []); }).catch(() => { if (alive) setCustomers([]); });
+    return () => { alive = false; };
+  }, [showForm, key, customers]);
+  // people typed so far in the lists on screen + the full customer list from the sheets, one per mobile + name
+  const people = useMemo(() => {
+    const seen = new Set(), out = [];
+    const add = c => { const m = String(c.mobile || "").replace(/\D/g, "").slice(-10), k = m + "|" + norm(c.name); if (m.length !== 10 || !c.name || seen.has(k)) return; seen.add(k); out.push({ name: c.name, mobile: m, address: c.address || "", street: c.street || "" }); };
+    allEntries.forEach(en => add({ name: en.name, mobile: en.mobile, address: en.address, street: en.street }));
+    (customers || []).forEach(c => add({ name: c.name, mobile: c.mobile, address: composeAddress(c), street: c.street }));
+    return out;
+  }, [allEntries, customers]);
+  const suggestions = useMemo(() => {
+    const q = cq.trim(), d = q.replace(/\D/g, "");
+    if (d.length >= 3 && d.length >= q.replace(/\s/g, "").length - 1) return people.filter(c => c.mobile.includes(d)).slice(0, 8);
+    if (norm(q).length < 2) return [];
+    const nq = norm(q);
+    return people.map(c => ({ c, i: norm(c.name).indexOf(nq) })).filter(x => x.i >= 0).sort((a, b) => (a.i === 0 ? 0 : 1) - (b.i === 0 ? 0 : 1)).slice(0, 8).map(x => x.c);
+  }, [cq, people]);
+  const pickCustomer = c => {
+    const st = c.street && STREET_OPTIONS.some(o => o.street === c.street) ? c.street : matchStreet(c.address);
+    setF(old => ({ ...old, name: c.name, mobile: c.mobile, address: c.address || old.address, street: st || old.street, streetOther: st ? "" : old.streetOther }));
+    if (st) setSq(st);
+    setErrs({}); setCq(""); setCOpen(false); setTouched(true);
+  };
   const resetForm = () => { setF(EMPTY); setQty({}); setPack({}); setTouched(false); setEditId(""); setEditWebId(""); setEditDate(""); setLegacy([]); setOrig({}); setErrs({}); setSq(""); setIq(""); };
 
   const street = f.street === OTHER_STREET && f.streetOther.trim() ? `Other – ${f.streetOther.trim()}` : f.street;
@@ -372,7 +401,7 @@ export default function DeliveryPlanner() {
       const entry = {
         id: editWebId ? undefined : editId || undefined, deliveryDate: editWebId ? editDate : date,
         zone: f.pickup === "yes" ? HOME_PICKUP : f.street === OTHER_STREET ? UNASSIGNED : zoneOfStreet(f.street), street,
-        name: f.name.trim(), mobile: f.mobile.trim(), address: f.address.trim(), items, deliveryCharge, payment: f.payment === "Paid" ? "Paid" : "COD",
+        name: f.name.trim(), mobile: f.mobile.trim(), address: f.address.trim(), items, deliveryCharge, payment: f.payment === "Paid" ? "Paid" : "COD", addOn: f.addOn.trim().slice(0, 200),
       };
       // a website order is never changed in the Orders sheet: its edited version is stored separately
       const r = editWebId ? await adminCall("delivery-order-edit", key, { orderId: editWebId, entry }) : await adminCall("delivery-save", key, { entry });
@@ -388,7 +417,7 @@ export default function DeliveryPlanner() {
     const known = ZONES.some(z => z.streets.includes(en.street));
     const hasStreet = !!en.street;
     const other = known || !hasStreet ? "" : en.street.replace(/^Other – /, "").replace(OTHER_STREET, "");
-    setF({ name: en.name, mobile: en.mobile, address: en.address, street: known ? en.street : hasStreet ? OTHER_STREET : "", streetOther: other, pickup: en.homePickup || en.zone === HOME_PICKUP ? "yes" : "no", payment: en.payment === "Paid" ? "Paid" : "COD" });
+    setF({ name: en.name, mobile: en.mobile, address: en.address, street: known ? en.street : hasStreet ? OTHER_STREET : "", streetOther: other, pickup: en.homePickup || en.zone === HOME_PICKUP ? "yes" : "no", payment: en.payment === "Paid" ? "Paid" : "COD", addOn: en.addOn || "" });
     setSq(known ? en.street : other); setIq("");
     const q = {}, o = {}, rest = [], pk = {};
     en.items.forEach(i => {
@@ -517,6 +546,20 @@ export default function DeliveryPlanner() {
             <>
               <h2 className="dp-h">{editId ? (editWebId ? `Edit website order #${editWebId}` : "Edit order") : "New order"}</h2>
             <div className="dp-card dp-form">
+              <div className="dp-find">
+                <label htmlFor="dp-find">🔎 Find an existing customer <small>(name or mobile)</small></label>
+                <input id="dp-find" value={cq} autoComplete="off" role="combobox" aria-expanded={cOpen && suggestions.length > 0} aria-controls="dp-find-list" placeholder="Type a name or a mobile number…"
+                  onChange={e => { setCq(e.target.value); setCOpen(true); }} onFocus={() => setCOpen(true)} onBlur={() => setTimeout(() => setCOpen(false), 180)} />
+                {cOpen && suggestions.length > 0 && (
+                  <ul className="dp-suggest" id="dp-find-list" role="listbox">
+                    {suggestions.map(c => (
+                      <li key={c.mobile + c.name} role="option"><button type="button" onMouseDown={e => e.preventDefault()} onClick={() => pickCustomer(c)}><b>{c.name}</b> · {c.mobile}<small>{c.address}</small></button></li>
+                    ))}
+                  </ul>
+                )}
+                {cq.trim().length >= 2 && cOpen && suggestions.length === 0 && <small className="dp-hint">{customers ? "No matching customer. Fill in the details below." : "Loading customers…"}</small>}
+              </div>
+
               <label htmlFor="dp-name">Customer name *</label>
               <input id="dp-name" value={f.name} onChange={up("name")} autoComplete="off" />
               {errs.name && <div className="dp-err">{errs.name}</div>}
@@ -569,6 +612,9 @@ export default function DeliveryPlanner() {
                 ))}
               </div>
               {errs.items && <div className="dp-err">{errs.items}</div>}
+
+              <label htmlFor="dp-addon">Add On: <small>(optional)</small></label>
+              <input id="dp-addon" value={f.addOn} onChange={up("addOn")} maxLength={200} autoComplete="off" placeholder="e.g. Need extra bones, Nurai, clean the liver…" />
 
               <fieldset className="dp-charge">
                 <legend>Payment</legend>
@@ -738,14 +784,12 @@ export default function DeliveryPlanner() {
                     )}
                     <ul>{en.items.map((it, k) => <li key={k}>{itemText(it)}{it.amount > 0 && <span> ({rupee(it.amount)})</span>}</li>)}</ul>
                     {en.notes && <div className="dp-note">📝 {en.notes}</div>}
+                    {en.addOn && <div className="dp-addon">➕ <b>Add On:</b> {en.addOn}</div>}
                     {stat(en) !== PREPAID && (
-                      <label className={"dp-paysel " + (isPaidStatus(stat(en)) ? "paid" : "pend")}>
-                        <span>Payment</span>
-                        <select value={payMap[en.id] || ""} onChange={e => saveFlag(en.id, e.target.value)} aria-label={`Payment status of ${en.name}`}>
-                          <option value="">{stat(en) === "CASH-PENDING" ? "CASH-PENDING (default)" : "Not set"}</option>
-                          {PAY_STATUSES.filter(st => !(st === "CASH-PENDING" && !payMap[en.id])).map(st => <option key={st} value={st}>{st}</option>)}
-                        </select>
-                      </label>
+                      <select className={"dp-paysel " + (isPaidStatus(stat(en)) ? "paid" : "pend")} value={payMap[en.id] || ""} onChange={e => saveFlag(en.id, e.target.value)} aria-label={`Payment status of ${en.name}`}>
+                        <option value="">{stat(en) === "CASH-PENDING" ? "CASH-PENDING" : "Not set"}</option>
+                        {PAY_STATUSES.filter(st => !(st === "CASH-PENDING" && !payMap[en.id])).map(st => <option key={st} value={st}>{st}</option>)}
+                      </select>
                     )}
                     {!isDelivered(en) && <button type="button" className="dp-deliv" onClick={() => setDelivered(en, true)} aria-label={`Mark ${en.name} as delivered`}>✓ Mark delivered</button>}
                     {isDelivered(en) && <div className="dp-donetag">✔ Delivered</div>}

@@ -36,7 +36,8 @@ const upiLink = (amount, orderId) =>
   `upi://pay?pa=${UPI_ID}&pn=${encodeURIComponent("Fathima Farzana s.j")}&aid=${UPI_AID}&am=${Number(amount).toFixed(2)}&cu=INR&tr=${orderId}&tn=${encodeURIComponent("Order ID " + orderId)}`;
 const SHOP = "காயல் ஃப்ரெஷ் மீட்";
 const COD_STATUS = "கேஷ் ஆன் டெலிவரி"; // not "pending", so stock is counted for COD orders
-const FIELD_ORDER = ["name", "mobile", "address", "area", "landmark"];
+const FIELD_ORDER = ["name", "mobile", "address", "area", "landmark", "location"];
+const KNOWN_KEY = m => "kfm-known-" + m; // this phone has ordered before with this mobile number
 
 // Google Maps turn-by-turn navigation link for the delivery person, built from the shared GPS coordinates
 const navUrl = (lat, lng) => `https://www.google.com/maps/dir/?api=1&destination=${lat},${lng}&travelmode=driving`;
@@ -210,6 +211,7 @@ export default function App() {
   const [errs, setErrs] = useState({});
   const [loc, setLoc] = useState(null);             // optional shared location: { lat, lng, acc }
   const [locating, setLocating] = useState(false);
+  const [firstTime, setFirstTime] = useState(false);   // true = this mobile number has never ordered: sharing the location is then required
   const [locMsg, setLocMsg] = useState("");             // friendly note when the location could not be shared
   const [sheet, setSheet] = useState(false);
   const [step, setStep] = useState(1);
@@ -359,6 +361,26 @@ useEffect(() => {
     if (errs[k]) setErrs(x => { const n = { ...x }; delete n[k]; return n; });
   };
   // Props that mark an input as invalid (red highlight) and let validate() scroll to it
+  // Is this mobile number new? Asked once the 10 digits are typed. If the shop cannot be reached the customer is simply not blocked.
+  useEffect(() => {
+    const m = f.mobile.replace(/\s/g, "");
+    if (!/^[6-9]\d{9}$/.test(m)) { setFirstTime(false); return undefined; }
+    let known = false; try { known = localStorage.getItem(KNOWN_KEY(m)) === "1"; } catch (e) {}
+    if (known || !ORDER_ENDPOINT) { setFirstTime(false); return undefined; }
+    const cb = "kfmCust_" + Date.now(), sc = document.createElement("script");
+    let alive = true;
+    window[cb] = d => { if (alive && d && d.success && d.known === false) setFirstTime(true); else if (alive) setFirstTime(false); };
+    sc.src = ORDER_ENDPOINT + "?callback=" + cb + "&customer=" + m + "&t=" + Date.now();
+    sc.async = true; sc.onerror = () => { if (alive) setFirstTime(false); };
+    const id = setTimeout(() => document.body.appendChild(sc), 350); // wait a moment so a number still being typed is not checked
+    return () => { alive = false; clearTimeout(id); delete window[cb]; sc.remove(); };
+  }, [f.mobile]);
+  // once an order is placed this phone remembers the number as a returning customer
+  useEffect(() => {
+    const m = f.mobile.replace(/\s/g, "");
+    if (done && /^[6-9]\d{9}$/.test(m)) { try { localStorage.setItem(KNOWN_KEY(m), "1"); } catch (e) {} }
+  }, [done]); // eslint-disable-line react-hooks/exhaustive-deps
+  const locRequired = firstTime && homePickup !== "yes" && !!navigator.geolocation;
   const fld = k => ({ ref: el => { fieldRefs.current[k] = el; }, className: errs[k] ? "invalid" : "", "aria-invalid": !!errs[k] });
 
   // Optional one-tap location (browser Geolocation API). The order works the same if the customer says no.
@@ -388,6 +410,7 @@ useEffect(() => {
     if (!f.address.trim()) e.address = t("errAddress");
     if (!f.area.trim()) e.area = t("errArea");
     if (!f.landmark.trim()) e.landmark = t("errLandmark");
+    if (locRequired && !loc) e.location = t("errLocation");
     setErrs(e);
     const first = FIELD_ORDER.find(k => e[k]);
     if (first) setTimeout(() => {
@@ -696,7 +719,7 @@ const next = async () => {
 
   return (
     <>
-      <div className="wrap herowrap"><div className="herobox"><LangSwitch className="langsw-abs" /><img src={lang === "en" ? bannerImgEn : bannerImg} width="2110" height="1016" decoding="async" fetchpriority="high" alt={t("heroAlt")} /></div></div>
+      <div className="wrap herowrap"><div className="herosw"><LangSwitch /></div><div className="herobox"><img src={lang === "en" ? bannerImgEn : bannerImg} width="2110" height="1016" decoding="async" fetchpriority="high" alt={t("heroAlt")} /></div></div>
       {storeClosed && (
         <div className="wrap">
           <div className="closedbox" role="alert">
@@ -710,10 +733,6 @@ const next = async () => {
         <div className="banner">
           <div className="bk">{t("notice")}</div>
           <div className="when">{t("nextDelivery")} <b>{sunStrUi}</b></div>
-          <div className="cta">
-            <a className="btn" href={`tel:+91${PHONE}`}>📞 {PHONE_SHOW}</a>
-            <a className="btn wa" href={`https://wa.me/${WA}`} target="_blank" rel="noreferrer">{t("whatsappBtn")}</a>
-          </div>
         </div>
 
         <ProductMenu
@@ -888,7 +907,8 @@ const next = async () => {
                 <label>{t("lblLandmark")}</label>
                 <input {...fld("landmark")} value={f.landmark} onChange={up("landmark")} placeholder={t("phLandmark")} />
                 {errs.landmark && <div className="err">{errs.landmark}</div>}
-                <div className={"shareloc" + (loc ? " ok" : "")}>
+                <div className={"shareloc" + (loc ? " ok" : "") + (locRequired && !loc ? " req" : "") + (errs.location ? " bad" : "")} ref={el => { fieldRefs.current.location = el; }} tabIndex={-1}>
+                  {locRequired && !loc && <div className="sl-req"><b>{t("locRequired")}</b></div>}
                   {loc ? (
                     <>
                       <div className="sl-head"><span className="tick">✓</span><b>{t("locShared")}</b></div>
@@ -910,6 +930,7 @@ const next = async () => {
                       <small className="sl-help">{t("locHelp")}</small>
                     </>
                   )}
+                  {errs.location && <div className="err">{errs.location}</div>}
                   {locMsg && <div className="sl-note" role="status">{locMsg}</div>}
                 </div>
                 {orderError && <div className="err calm-alert" role="alert">{orderError}</div>}
