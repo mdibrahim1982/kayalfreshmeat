@@ -19,6 +19,7 @@ const ITEM_BASE = LINES.map(l => ({ key: l.id, line: l, label: l.name, en: engli
 const rupee = n => `₹${Number(n || 0).toLocaleString("en-IN")}`;
 const EMPTY = { name: "", mobile: "", address: "", street: "", streetOther: "", pickup: "no", payment: "COD", addOn: "" }; // pickup "yes" = home pickup; payment "COD" = collect cash on delivery
 const TOTALS_TAB = "__totals", CASH_TAB = "__cash", MAP_TAB = "__map";
+const UND_REASONS = { "UND-PHONE": "Phone Un Answered", "UND-DOOR": "Door Not Opened", "UND-LOCATION": "Location Not Clear" };
 const tabLabel = t => (t === "All" ? "All" : t === "Paid" ? "✅ Paid" : t === "Pending" ? "⏳ To collect" : t === "Hide" ? "🚚 Un Delivered" : t === HOME_PICKUP ? "🏠 Home Pickup" : t === TOTALS_TAB ? "📦 Item totals" : t === CASH_TAB ? "💰 Cash flow" : t === MAP_TAB ? "🗺 Map" : t);
 const PAY_LABEL = { [PREPAID]: "✅ Paid online", "GPAY-PAID": "GPAY-PAID", "CASH-PAID": "CASH-PAID", "GPAY-PENDING": "GPAY-PENDING", "CASH-PENDING": "CASH-PENDING" };
 // Which website orders have been viewed is remembered in this browser only (never sent anywhere)
@@ -283,7 +284,7 @@ export default function DeliveryPlanner() {
   // Delivered: the card whirls away like flying off, then drops to the bottom. ↩ Undo on the small card brings it back.
   const setDelivered = (en, on) => {
     if (!on) { saveFlag("DLV:" + en.id, ""); return; }
-    setFly(en.id); setTimeout(() => { setFly(f => (f === en.id ? "" : f)); saveFlag("DLV:" + en.id, "DELIVERED"); }, 700);
+    setFly(en.id); setTimeout(() => { setFly(f => (f === en.id ? "" : f)); saveFlag("DLV:" + en.id, "DELIVERED"); if (payMap["UND:" + en.id]) saveFlag("UND:" + en.id, ""); }, 700);
   };
   const totals = useMemo(() => groupCurry(itemTotals(allEntries, LINES), allEntries, LINES), [allEntries]);
   const totalsText = useMemo(() => `Kayal Fresh Meat – items needed for ${longDate(date)}\n\n` + totals.map(t => `${t.name} – ${qtyLabel(t)}` + (t.parts ? t.parts.map(x => `\n   • ${x.name} – ${qtyLabel(x)}`).join("") : "")).join("\n"), [totals, date]);
@@ -814,7 +815,7 @@ export default function DeliveryPlanner() {
             <section className="dp-zonecard" key={g.zone}>
               <header><b>{g.zone === UNASSIGNED ? "Unassigned" : g.zone === HOME_PICKUP ? "🏠 Home Pickup" : g.zone}</b><span>{g.count} {g.count === 1 ? "order" : "orders"} · {rupee(g.total)}</span></header>
               {g.entries.map((en, i) => (
-                <article id={"order-" + en.orderId} className={"dp-order" + (isNew(en) ? " new" : "") + (isDelivered(en) ? " done" : "") + (fly === en.id ? " fly" : "")} key={en.id} onClick={() => isNew(en) && markSeen([en.orderId])}>
+                <article id={"order-" + en.orderId} className={"dp-order" + (payMap["UND:" + en.id] && !isDelivered(en) ? " undel" : "") + (isNew(en) ? " new" : "") + (isDelivered(en) ? " done" : "") + (fly === en.id ? " fly" : "")} key={en.id} onClick={() => isNew(en) && markSeen([en.orderId])}>
                   <div className="dp-onum">{i + 1}</div>
                   <div className="dp-obody">
                     <div>
@@ -846,6 +847,15 @@ export default function DeliveryPlanner() {
                     )}
                     {!isDelivered(en) && <button type="button" className="dp-deliv" onClick={() => setDelivered(en, true)} aria-label={`Mark ${en.name} as delivered`}>✓ Mark delivered</button>}
                     </div>
+                    {!isDelivered(en) && (
+                      <div className="dp-undrow">
+                        {payMap["UND:" + en.id] && <div className="dp-undtag">❌ Not delivered: <b>{UND_REASONS[payMap["UND:" + en.id]]}</b></div>}
+                        <select className="dp-undsel" value={payMap["UND:" + en.id] || ""} onChange={e => saveFlag("UND:" + en.id, e.target.value)} aria-label={`Reason ${en.name} was not delivered`}>
+                          <option value="">{payMap["UND:" + en.id] ? "↩ Clear the reason" : "✖ Not delivered? Choose reason"}</option>
+                          {Object.keys(UND_REASONS).map(k => <option key={k} value={k}>{UND_REASONS[k]}</option>)}
+                        </select>
+                      </div>
+                    )}
                     {isDelivered(en) && <div className="dp-donetag">✔ Delivered</div>}
                     <div className="dp-ototal">{rupee(en.total)}{en.deliveryCharge > 0 && <small> (incl. {rupee(en.deliveryCharge)} delivery)</small>}</div>
                     {assignFor === en.id && (

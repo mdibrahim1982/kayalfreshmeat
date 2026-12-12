@@ -384,3 +384,10 @@ select.dp-paysel.paid{border-color:var(--green2);background-color:#e4f6e8;color:
 .dp-folderbody .dp-subtabs{margin:0;gap:10px}
 .dp-subtab{border-radius:8px;border-width:2px;border-color:var(--green2);color:var(--green);background:#fff;min-height:42px}
 .dp-subtab .n{border-radius:6px}
+
+/* not delivered: reason drop-down */
+.dp-undrow{display:flex;flex-direction:column;align-items:center;gap:6px;margin:6px 0 2px}
+.dp-undsel{width:100%;box-sizing:border-box;height:42px;font:inherit;font-weight:700;font-size:.88rem;padding:0 10px;border-radius:10px;border:2px solid #c53030;background:#fff;color:#9b1c1c;text-align:center;text-align-last:center}
+.dp-undtag{width:100%;box-sizing:border-box;padding:7px 10px;border-radius:10px;background:#fde8e8;color:#9b1c1c;font-size:.88rem;text-align:center}
+.dp-order.undel{border-left:5px solid #c53030}
+select.dp-undsel{border:2px solid #c53030;background:#fff;color:#9b1c1c;height:44px;line-height:1.2;padding:0 10px}
