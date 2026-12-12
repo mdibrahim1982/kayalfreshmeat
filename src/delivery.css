@@ -391,3 +391,12 @@ select.dp-paysel.paid{border-color:var(--green2);background-color:#e4f6e8;color:
 .dp-undtag{width:100%;box-sizing:border-box;padding:7px 10px;border-radius:10px;background:#fde8e8;color:#9b1c1c;font-size:.88rem;text-align:center}
 .dp-order.undel{border-left:5px solid #c53030}
 select.dp-undsel{border:2px solid #c53030;background:#fff;color:#9b1c1c;height:44px;line-height:1.2;padding:0 10px}
+
+/* Not delivered: red button with a menu that opens underneath */
+.dp-undwrap{position:relative;width:100%}
+.dp-undbtn{width:100%;box-sizing:border-box;height:44px;font:inherit;font-weight:800;font-size:.92rem;border:2px solid #b91c1c;border-radius:10px;background:#dc2626;color:#fff;cursor:pointer;display:flex;align-items:center;justify-content:center;gap:8px}
+.dp-undmenu{position:absolute;left:0;right:0;top:calc(100% + 4px);z-index:25;margin:0;padding:4px;list-style:none;background:#fff;border:2px solid #b91c1c;border-radius:10px;box-shadow:0 8px 20px rgba(0,0,0,.25)}
+.dp-undmenu li{margin:0}
+.dp-undmenu button{width:100%;text-align:left;font:inherit;font-weight:700;font-size:.92rem;padding:12px 12px;min-height:44px;border:0;border-radius:8px;background:none;color:#7f1d1d;cursor:pointer}
+.dp-undmenu button:active,.dp-undmenu li[aria-selected="true"] button{background:#fde8e8}
+.dp-undmenu button.clr{color:#555;border-top:1px solid #eee;border-radius:0}

@@ -185,7 +185,7 @@ export default function DeliveryPlanner() {
   const fGroups = useMemo(() => groups.map(g => {
     // pending orders first, delivered ones sink to the bottom (the original order is kept inside each part)
     const list = g.entries.filter(en => (payF === "all" || (payF === "paid") === isPaidStatus(payStatusOf(en, payMap))) && !(hideDel && payMap["DLV:" + en.id] === "DELIVERED"))
-      .map((en, i) => ({ en, i, d: payMap["DLV:" + en.id] === "DELIVERED" ? 1 : 0 })).sort((a, b) => a.d - b.d || a.i - b.i).map(x => x.en);
+      .map((en, i) => ({ en, i, d: payMap["DLV:" + en.id] === "DELIVERED" ? 2 : payMap["UND:" + en.id] ? 1 : 0 })).sort((a, b) => a.d - b.d || a.i - b.i).map(x => x.en);
     return { ...g, entries: list, count: list.length, total: list.reduce((t, en) => t + (+en.total || 0), 0) };
   }), [groups, payMap, payF, hideDel]);
   // second row of tabs inside All / Paid / To collect / Hide: Home Pickup, Zone 1, Zone 2 ...
@@ -282,6 +282,19 @@ export default function DeliveryPlanner() {
     saveFlag(en.id, same ? "" : status);
   };
   // Delivered: the card whirls away like flying off, then drops to the bottom. ↩ Undo on the small card brings it back.
+  const [undOpen, setUndOpen] = useState("");
+  useEffect(() => {
+    if (!undOpen) return undefined;
+    const close = e => { if (!(e.target.closest && e.target.closest(".dp-undwrap"))) setUndOpen(""); };
+    document.addEventListener("pointerdown", close);
+    return () => document.removeEventListener("pointerdown", close);
+  }, [undOpen]);
+  // Not delivered: the card whirls away to the bottom of the list (like "Mark delivered"), then the reason is saved
+  const setUndelivered = (en, reason) => {
+    setUndOpen("");
+    if (!reason) { saveFlag("UND:" + en.id, ""); return; }
+    setFly(en.id); setTimeout(() => { setFly(f => (f === en.id ? "" : f)); saveFlag("UND:" + en.id, reason); }, 700);
+  };
   const setDelivered = (en, on) => {
     if (!on) { saveFlag("DLV:" + en.id, ""); return; }
     setFly(en.id); setTimeout(() => { setFly(f => (f === en.id ? "" : f)); saveFlag("DLV:" + en.id, "DELIVERED"); if (payMap["UND:" + en.id]) saveFlag("UND:" + en.id, ""); }, 700);
@@ -850,10 +863,15 @@ export default function DeliveryPlanner() {
                     {!isDelivered(en) && (
                       <div className="dp-undrow">
                         {payMap["UND:" + en.id] && <div className="dp-undtag">❌ Not delivered: <b>{UND_REASONS[payMap["UND:" + en.id]]}</b></div>}
-                        <select className="dp-undsel" value={payMap["UND:" + en.id] || ""} onChange={e => saveFlag("UND:" + en.id, e.target.value)} aria-label={`Reason ${en.name} was not delivered`}>
-                          <option value="">{payMap["UND:" + en.id] ? "↩ Clear the reason" : "✖ Not delivered? Choose reason"}</option>
-                          {Object.keys(UND_REASONS).map(k => <option key={k} value={k}>{UND_REASONS[k]}</option>)}
-                        </select>
+                        <div className="dp-undwrap">
+                          <button type="button" className="dp-undbtn" aria-haspopup="listbox" aria-expanded={undOpen === en.id} onClick={() => setUndOpen(undOpen === en.id ? "" : en.id)}>✖ Not delivered <span aria-hidden="true">▾</span></button>
+                          {undOpen === en.id && (
+                            <ul className="dp-undmenu" role="listbox" aria-label={`Reason ${en.name} was not delivered`}>
+                              {Object.keys(UND_REASONS).map(k => <li key={k} role="option" aria-selected={payMap["UND:" + en.id] === k}><button type="button" onClick={() => setUndelivered(en, k)}>{UND_REASONS[k]}</button></li>)}
+                              {payMap["UND:" + en.id] && <li role="option"><button type="button" className="clr" onClick={() => setUndelivered(en, "")}>↩ Clear the reason</button></li>}
+                            </ul>
+                          )}
+                        </div>
                       </div>
                     )}
                     {isDelivered(en) && <div className="dp-donetag">✔ Delivered</div>}
