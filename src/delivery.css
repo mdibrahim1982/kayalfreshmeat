@@ -309,3 +309,7 @@ select.dp-paysel.paid{border-color:var(--green2);background-color:#e4f6e8;color:
 .dp-findrow input{flex:1;min-width:0}
 .dp-findrow .btn{min-width:44px}
 .dp-more{padding:8px;font-size:.8rem;color:var(--mute)}
+
+.dp-payrow{display:flex;align-items:center;gap:8px;margin:6px 0 2px}
+.dp-payrow select.dp-paysel{flex:0 0 auto;margin:0;height:40px;min-height:40px;max-width:48%}
+.dp-payrow .dp-deliv{flex:1 1 0;width:auto;min-width:0;margin:0;height:40px;padding:0 8px;white-space:nowrap}

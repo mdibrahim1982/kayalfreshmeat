@@ -399,7 +399,7 @@ export default function DeliveryPlanner() {
     const st = c.street && STREET_OPTIONS.some(o => o.street === c.street) ? c.street : matchStreet(c.address);
     setF(old => ({ ...old, name: c.name, mobile: c.mobile, address: c.address || old.address, street: st || old.street, streetOther: st ? "" : old.streetOther }));
     if (st) setSq(st);
-    setErrs({}); setCq(""); setCOpen(false); setTouched(true);
+    setErrs({}); if (document.activeElement && document.activeElement.blur) document.activeElement.blur(); setCq(""); setCOpen(false); setTouched(true);
   };
   const resetForm = () => { setF(EMPTY); setQty({}); setPack({}); setTouched(false); setEditId(""); setEditWebId(""); setEditDate(""); setLegacy([]); setOrig({}); setErrs({}); setSq(""); setIq(""); };
 
@@ -445,7 +445,7 @@ export default function DeliveryPlanner() {
     setErrs({});
     setNotice(isWeb ? `Editing website order #${en.orderId}. Your changes are kept in the planner only; the Orders sheet and the stock counts are not changed.` : "");
     setShowForm(true);
-    window.scrollTo({ top: 0, behavior: "smooth" });
+    window.scrollTo(0, 0);
   }
 
   // Back to the original website order (removes the planner's edited version)
@@ -561,8 +561,8 @@ export default function DeliveryPlanner() {
             <div className="dp-card dp-form">
               <div className="dp-find">
                 <label htmlFor="dp-find">🔎 Find an existing customer <small>(name or mobile)</small></label>
-                <input id="dp-find" value={cq} autoComplete="off" role="combobox" aria-expanded={cOpen && suggestions.length > 0} aria-controls="dp-find-list" placeholder="Type a name or a mobile number…"
-                  onChange={e => { setCq(e.target.value); setCOpen(true); }} onFocus={() => setCOpen(true)} onBlur={() => setTimeout(() => setCOpen(false), 180)} />
+                <input id="dp-find" value={cq} autoComplete="off" aria-expanded={cOpen && suggestions.length > 0} aria-controls="dp-find-list" placeholder="Type a name or a mobile number…"
+                  onChange={e => { setCq(e.target.value); setCOpen(true); }} onBlur={() => setTimeout(() => setCOpen(false), 180)} />
                 {cOpen && suggestions.length > 0 && (
                   <ul className="dp-suggest" id="dp-find-list" role="listbox">
                     {suggestions.map(c => (
@@ -690,14 +690,14 @@ export default function DeliveryPlanner() {
             <div className="dp-find dp-findorder">
               <label htmlFor="dp-oq">🔎 Find an order to edit <small>(name, mobile, order no. or street)</small></label>
               <div className="dp-findrow">
-                <input id="dp-oq" value={oq} autoComplete="off" role="combobox" aria-expanded={oOpen && orderHits.length > 0} aria-controls="dp-oq-list" placeholder="Type a name, mobile number, order no. or street…"
-                  onChange={e => { setOq(e.target.value); setOOpen(true); }} onFocus={() => setOOpen(true)} onBlur={() => setTimeout(() => setOOpen(false), 180)} />
+                <input id="dp-oq" value={oq} autoComplete="off" aria-expanded={oOpen && orderHits.length > 0} aria-controls="dp-oq-list" placeholder="Type a name, mobile number, order no. or street…"
+                  onChange={e => { setOq(e.target.value); setOOpen(true); }} onBlur={() => setTimeout(() => setOOpen(false), 180)} />
                 {oq && <button type="button" className="btn ghost sm" onClick={() => { setOq(""); setOOpen(false); }} aria-label="Clear search">✕</button>}
               </div>
               {oOpen && oqOn && orderHits.length > 0 && (
                 <ul className="dp-suggest" id="dp-oq-list" role="listbox">
                   {orderHits.slice(0, 8).map(en => (
-                    <li key={en.id} role="option"><button type="button" onMouseDown={e => e.preventDefault()} onClick={() => { setOOpen(false); edit(en); }}>
+                    <li key={en.id} role="option"><button type="button" onMouseDown={e => e.preventDefault()} onClick={() => { setOOpen(false); setOq(""); if (document.activeElement && document.activeElement.blur) document.activeElement.blur(); edit(en); }}>
                       <b>{en.name}</b> · {en.mobile}{isDelivered(en) ? " · ✔ delivered" : ""}
                       <small>{en.source === "website" ? `Website #${en.orderId}` : "Hand-entered"} · {en.zone === HOME_PICKUP ? "Home Pickup" : (en.street || en.zone)} · {rupee(en.total)} · tap to edit</small>
                     </button></li>
@@ -820,6 +820,7 @@ export default function DeliveryPlanner() {
                     <ul>{en.items.map((it, k) => <li key={k}>{itemText(it)}{it.amount > 0 && <span> ({rupee(it.amount)})</span>}</li>)}</ul>
                     {en.notes && <div className="dp-note">📝 {en.notes}</div>}
                     {en.addOn && <div className="dp-addon">➕ <b>Add On:</b> {en.addOn}</div>}
+                    <div className="dp-payrow">
                     {stat(en) !== PREPAID && (
                       <select className={"dp-paysel " + (isPaidStatus(stat(en)) ? "paid" : "pend")} value={payMap[en.id] || ""} onChange={e => saveFlag(en.id, e.target.value)} aria-label={`Payment status of ${en.name}`}>
                         <option value="">{stat(en) === "CASH-PENDING" ? "CASH-PENDING" : "Not set"}</option>
@@ -827,6 +828,7 @@ export default function DeliveryPlanner() {
                       </select>
                     )}
                     {!isDelivered(en) && <button type="button" className="dp-deliv" onClick={() => setDelivered(en, true)} aria-label={`Mark ${en.name} as delivered`}>✓ Mark delivered</button>}
+                    </div>
                     {isDelivered(en) && <div className="dp-donetag">✔ Delivered</div>}
                     <div className="dp-ototal">{rupee(en.total)}{en.deliveryCharge > 0 && <small> (incl. {rupee(en.deliveryCharge)} delivery)</small>}</div>
                     {assignFor === en.id && (
