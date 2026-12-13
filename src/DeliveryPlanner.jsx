@@ -18,9 +18,9 @@ const ITEM_BASE = LINES.map(l => ({ key: l.id, line: l, label: l.name, en: engli
 
 const rupee = n => `₹${Number(n || 0).toLocaleString("en-IN")}`;
 const EMPTY = { name: "", mobile: "", address: "", street: "", streetOther: "", pickup: "no", payment: "COD", addOn: "" }; // pickup "yes" = home pickup; payment "COD" = collect cash on delivery
-const TOTALS_TAB = "__totals", CASH_TAB = "__cash", MAP_TAB = "__map";
+const TOTALS_TAB = "__totals", CASH_TAB = "__cash", MAP_TAB = "__map", STATUS_TAB = "__status";
 const UND_REASONS = { "UND-PHONE": "Phone Un Answered", "UND-DOOR": "Door Not Opened", "UND-LOCATION": "Location Not Clear" };
-const tabLabel = t => (t === "Paid" ? "✅ Paid" : t === "Pending" ? "⏳ To collect" : t === "Hide" ? "🚚 Un Delivered" : t === HOME_PICKUP ? "🏠 Home Pickup" : t === TOTALS_TAB ? "📦 Item totals" : t === CASH_TAB ? "💰 Cash flow" : t === MAP_TAB ? "🗺 Map" : t);
+const tabLabel = t => (t === "Orders" ? "Orders" : t === STATUS_TAB ? "📋 Status" : t === HOME_PICKUP ? "🏠 Home Pickup" : t === TOTALS_TAB ? "📦 Item totals" : t === CASH_TAB ? "💰 Cash flow" : t === MAP_TAB ? "🗺 Map" : t);
 const PAY_LABEL = { [PREPAID]: "✅ Paid online", "GPAY-PAID": "GPAY-PAID", "CASH-PAID": "CASH-PAID", "GPAY-PENDING": "GPAY-PENDING", "CASH-PENDING": "CASH-PENDING" };
 // Which website orders have been viewed is remembered in this browser only (never sent anywhere)
 const SEEN_KEY = "kfm-seen-orders", SINCE_KEY = "kfm-seen-since";
@@ -170,18 +170,18 @@ export default function DeliveryPlanner() {
   const allEntries = useMemo(() => [...entries, ...webEntries], [entries, webEntries]);
   const groups = useMemo(() => groupByZone(allEntries), [allEntries]);
   // Main tabs: Paid / To collect / Un Delivered (each split by Home pickup, Zone 1, Zone 2 …) + Map, Item totals, Cash flow
-  const [tab, setTab] = useState("Hide");
+  const [tab, setTab] = useState("Orders");
   const byZone = useMemo(() => Object.fromEntries(groups.map(g => [g.zone, g])), [groups]);
-  const tabs = ["Paid", "Pending", "Hide", MAP_TAB, TOTALS_TAB, CASH_TAB];   // each of the first four lists the orders grouped as Home pickup, Zone 1, Zone 2 …
-  const activeTab = tabs.includes(tab) ? tab : "Hide";
+  const tabs = ["Orders", STATUS_TAB, MAP_TAB, TOTALS_TAB, CASH_TAB];   // Orders lists what is left to deliver, split as Home pickup, Zone 1, Zone 2 …; Status shows every order's updated status
+  const activeTab = tabs.includes(tab) ? tab : "Orders";
   // Payment filter (applies to every zone tab): Paid = paid online or marked GPAY-PAID / CASH-PAID; To collect = still pending
-  const payF = activeTab === "Paid" ? "paid" : activeTab === "Pending" ? "pending" : "all";
+  const payF = "all";
   const stat = en => payStatusOf(en, payMap);
   const flow = useMemo(() => cashFlow(allEntries, payMap), [allEntries, payMap]);
-  const hideDel = activeTab === "Hide";          // the Hide tab leaves out delivered orders so only pending ones are left
+  const hideDel = activeTab === "Orders";          // the Orders tab leaves out delivered orders so only pending ones are left (delivered ones are in the Status tab)
   const isDelivered = en => payMap["DLV:" + en.id] === "DELIVERED";
   const delCount = useMemo(() => allEntries.filter(en => payMap["DLV:" + en.id] === "DELIVERED").length, [allEntries, payMap]);
-  const inTab = (t, en) => t === "Paid" ? isPaidStatus(payStatusOf(en, payMap)) : t === "Pending" ? !isPaidStatus(payStatusOf(en, payMap)) : t === "Hide" ? payMap["DLV:" + en.id] !== "DELIVERED" : true;
+  const inTab = (t, en) => t === "Orders" ? payMap["DLV:" + en.id] !== "DELIVERED" : true;
   const tabCount = t => allEntries.filter(en => inTab(t, en)).length;
   const [oq, setOq] = useState(""), [oOpen, setOOpen] = useState(false);
   const oqOn = oq.trim().length >= 2;
@@ -204,7 +204,10 @@ export default function DeliveryPlanner() {
     return [en.name, en.street, en.address, en.orderId, en.id].some(v => norm(v).includes(nq));
   };
   const orderHits = useMemo(() => (oqOn ? allEntries.filter(en => matchOrder(en, oq)) : []), [allEntries, oq]); // eslint-disable-line react-hooks/exhaustive-deps
-  const special = activeTab === TOTALS_TAB || activeTab === CASH_TAB || activeTab === MAP_TAB;
+  const [stD, setStD] = useState("all"), [stP, setStP] = useState("any");   // Status tab filters: delivery state, payment state
+  const delState = en => (payMap["DLV:" + en.id] === "DELIVERED" ? "delivered" : payMap["UND:" + en.id] ? "undelivered" : "pending");
+  const statusRows = useMemo(() => groups.flatMap(g => g.entries.map(en => ({ en, zone: g.zone, ds: delState(en), paid: isPaidStatus(payStatusOf(en, payMap)) }))), [groups, payMap]); // eslint-disable-line react-hooks/exhaustive-deps
+  const special = activeTab === TOTALS_TAB || activeTab === CASH_TAB || activeTab === MAP_TAB || activeTab === STATUS_TAB;
   const shown = (special ? [] : oqOn ? fGroups : fBy[activeZone] ? [fBy[activeZone]] : [])
     .map(g => (oqOn && !special ? (() => { const l = g.entries.filter(en => matchOrder(en, oq)); return { ...g, entries: l, count: l.length, total: l.reduce((t, en) => t + (+en.total || 0), 0) }; })() : g))
     .filter(g => g.entries.length);
@@ -234,7 +237,7 @@ export default function DeliveryPlanner() {
   }, [newCount]);
   const showNew = () => {
     const en = allEntries.find(isNew); setToast(null); if (!en) return;
-    if (!inTab(activeTab, en)) setTab(isPaidStatus(payStatusOf(en, payMap)) ? "Paid" : "Pending");
+    if (!inTab(activeTab, en)) setTab("Orders");
     const g = groups.find(x => x.entries.includes(en)); if (g) setZt(g.zone);
     setTimeout(() => { const el = document.getElementById("order-" + en.orderId); if (el) el.scrollIntoView({ behavior: "smooth", block: "center" }); }, 120);
   };
@@ -777,7 +780,7 @@ export default function DeliveryPlanner() {
             <TabScroller dep={tabs.length + ":" + allEntries.length} active={activeTab}>
               {tabs.map(t => (
                 <button key={t} type="button" role="tab" aria-selected={activeTab === t} className={"dp-tab" + (activeTab === t ? " on" : "")} onClick={() => setTab(t)}>
-                  {tabLabel(t)}<span className="n">{t === TOTALS_TAB ? totals.filter(x => !x.child).length : t === CASH_TAB ? flow.toCollect.count : t === MAP_TAB ? allEntries.filter(en => !isDelivered(en) && !en.homePickup && en.zone !== HOME_PICKUP).length : tabCount(t)}</span>{t !== TOTALS_TAB && t !== CASH_TAB && t !== MAP_TAB && newIn(t) > 0 && <span className="dp-newbadge" title="New orders">{newIn(t)} new</span>}
+                  {tabLabel(t)}<span className="n">{t === STATUS_TAB ? allEntries.length : t === TOTALS_TAB ? totals.filter(x => !x.child).length : t === CASH_TAB ? flow.toCollect.count : t === MAP_TAB ? allEntries.filter(en => !isDelivered(en) && !en.homePickup && en.zone !== HOME_PICKUP).length : tabCount(t)}</span>{t !== TOTALS_TAB && t !== CASH_TAB && t !== MAP_TAB && newIn(t) > 0 && <span className="dp-newbadge" title="New orders">{newIn(t)} new</span>}
                 </button>
               ))}
             </TabScroller>
@@ -794,6 +797,54 @@ export default function DeliveryPlanner() {
               })}
             </div></div>
           )}
+          {activeTab === STATUS_TAB && groups.length > 0 && (() => {
+            const n = f => statusRows.filter(f).length, amt = f => statusRows.filter(f).reduce((t, r) => t + (+r.en.total || 0), 0);
+            const rows = statusRows.filter(r => (stD === "all" || r.ds === stD) && (stP === "any" || (stP === "paid") === r.paid));
+            return (
+              <section className="dp-card dp-status" aria-label="Order status">
+                <h3>📋 Status · {longDate(date)}</h3>
+                <div className="dp-stsum">
+                  <button type="button" className={"dp-stchip del" + (stD === "delivered" ? " on" : "")} onClick={() => setStD(stD === "delivered" ? "all" : "delivered")}><b>{n(r => r.ds === "delivered")}</b>✔ Delivered</button>
+                  <button type="button" className={"dp-stchip und" + (stD === "undelivered" ? " on" : "")} onClick={() => setStD(stD === "undelivered" ? "all" : "undelivered")}><b>{n(r => r.ds === "undelivered")}</b>❌ Not delivered</button>
+                  <button type="button" className={"dp-stchip pen" + (stD === "pending" ? " on" : "")} onClick={() => setStD(stD === "pending" ? "all" : "pending")}><b>{n(r => r.ds === "pending")}</b>⏳ Pending</button>
+                </div>
+                <div className="dp-stsum">
+                  <button type="button" className={"dp-stchip paid" + (stP === "paid" ? " on" : "")} onClick={() => setStP(stP === "paid" ? "any" : "paid")}><b>{n(r => r.paid)}</b>✅ Paid · {rupee(amt(r => r.paid))}</button>
+                  <button type="button" className={"dp-stchip coll" + (stP === "collect" ? " on" : "")} onClick={() => setStP(stP === "collect" ? "any" : "collect")}><b>{n(r => !r.paid)}</b>💵 To collect · {rupee(amt(r => !r.paid))}</button>
+                </div>
+                {(stD !== "all" || stP !== "any") && <button type="button" className="btn ghost sm" onClick={() => { setStD("all"); setStP("any"); }}>✕ Show all {statusRows.length}</button>}
+                {rows.length === 0 && <p className="dp-hint">No orders match this filter.</p>}
+                <ul className="dp-stlist">
+                  {rows.map(({ en, zone, ds, paid }) => (
+                    <li key={en.id} className={"dp-strow2 " + ds}>
+                      <div className="dp-sthead">
+                        <b>{en.name}</b>
+                        <a className="dp-call" href={`tel:+91${en.mobile}`} aria-label={`Call ${en.name}`}>📞 {en.mobile}</a>
+                      </div>
+                      <div className="dp-stwhere">{zone === HOME_PICKUP ? "🏠 Home pickup" : zone}{en.street ? " · " + en.street : ""} · {rupee(en.total)}</div>
+                      <div className="dp-stpills">
+                        {ds === "delivered" && <span className="dp-pill del">✔ Delivered</span>}
+                        {ds === "undelivered" && <span className="dp-pill und">❌ {UND_REASONS[payMap["UND:" + en.id]]}</span>}
+                        {ds === "pending" && <span className="dp-pill pen">⏳ Pending</span>}
+                        <span className={"dp-pill " + (paid ? "paid" : "coll")}>{stat(en)}</span>
+                      </div>
+                      <div className="dp-stact">
+                        {stat(en) !== PREPAID && (
+                          <select className={"dp-paysel " + (paid ? "paid" : "pend")} value={payMap[en.id] || ""} onChange={e => saveFlag(en.id, e.target.value)} aria-label={`Payment status of ${en.name}`}>
+                            <option value="">{stat(en) === "CASH-PENDING" ? "CASH-PENDING" : "Not set"}</option>
+                            {PAY_STATUSES.filter(st => !(st === "CASH-PENDING" && !payMap[en.id])).map(st => <option key={st} value={st}>{st}</option>)}
+                          </select>
+                        )}
+                        {ds === "delivered" && <button type="button" className="btn ghost sm" onClick={() => setDelivered(en, false)}>↩ Undo delivered</button>}
+                        {ds === "undelivered" && <button type="button" className="btn ghost sm" onClick={() => setUndelivered(en, "")}>↩ Clear reason</button>}
+                        {ds !== "delivered" && <button type="button" className="btn sm" onClick={() => setDelivered(en, true)}>✓ Mark delivered</button>}
+                      </div>
+                    </li>
+                  ))}
+                </ul>
+              </section>
+            );
+          })()}
           {activeTab === MAP_TAB && groups.length > 0 && <MapView entries={allEntries} isDelivered={isDelivered} isPaid={en => isPaidStatus(stat(en))} rupee={rupee} pinPos={pinPos} onPlace={placePin} onReset={resetPin} />}
           {activeTab === CASH_TAB && groups.length > 0 && (
             <section className="dp-card dp-cash" aria-label="Cash flow">
@@ -845,7 +896,7 @@ export default function DeliveryPlanner() {
               </div>
             </section>
           )}
-          {groups.length > 0 && activeTab !== TOTALS_TAB && activeTab !== CASH_TAB && activeTab !== MAP_TAB && !shown.length && <div className="dp-card">{oqOn ? `No order matches “${oq.trim()}” on this date.` : `No ${activeZone === HOME_PICKUP ? "home pickup" : activeZone} orders in ${tabLabel(activeTab).replace(/^\S+\s/, "")} for this date.`}</div>}
+          {groups.length > 0 && !special && !shown.length && <div className="dp-card">{oqOn ? `No order matches “${oq.trim()}” on this date.` : `No pending ${activeZone === HOME_PICKUP ? "home pickup" : activeZone} orders for this date.`}</div>}
           {shown.map(g => (
             <section className="dp-zonecard" key={g.zone}>
               <header><b>{g.zone === UNASSIGNED ? "Unassigned" : g.zone === HOME_PICKUP ? "🏠 Home Pickup" : g.zone}</b><span>{g.count} {g.count === 1 ? "order" : "orders"} · {rupee(g.total)}</span></header>
