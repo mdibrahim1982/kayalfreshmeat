@@ -113,7 +113,9 @@ export default function DeliveryPlanner() {
   const [key, setKeyState] = useState(getAdminKey());
   const setKey = k => { setAdminKey(k); setKeyState(k); };
   const [input, setInput] = useState("");
-  const [date, setDate] = useState(nextSundayISO());
+  const [date, setDate0] = useState(nextSundayISO());
+  const datePicked = useRef(false);   // true once the person chooses a date himself; until then the planner follows the delivery date (special date when set)
+  const setDate = d => { datePicked.current = true; setDate0(d); };
   const [entries, setEntries] = useState([]);
   const [dates, setDates] = useState([]);
   const [webOrders, setWebOrders] = useState([]);   // confirmed website orders (Orders sheet) for the chosen date
@@ -417,6 +419,7 @@ export default function DeliveryPlanner() {
     adminCall("delivery-store-get", key).then(r => {
       if (!live || !r || !r.success) return;
       setStore(r); setStDate(r.closed && r.date ? r.date : r.nextDelivery); setStMsg(r.message || ""); setNtDate(r.noticeDate || ""); setNtMsg(r.noticeMessage || "");
+      if (!datePicked.current && r.nextDelivery) setDate0(r.nextDelivery);   // the planner opens on the date orders are really delivered on
     }).catch(() => {});
     return () => { live = false; };
   }, [key]);
@@ -427,7 +430,8 @@ export default function DeliveryPlanner() {
     try {
       const r = await adminCall("delivery-notice-set", key, { date: clear ? "" : ntDate, message: ntMsg.trim() });
       if (!r.success) fail(r);
-      else { setStore(r); setNtDate(r.noticeDate || ""); if (clear) setNtMsg(""); setNotice(clear ? "Special delivery date removed. Customers get the normal next-Sunday delivery." : `Customers are now told that orders are delivered on ${longDate(r.noticeDate)} and are asked to confirm before ordering.`); }
+      else { setStore(r); setNtDate(r.noticeDate || ""); if (clear) setNtMsg(""); datePicked.current = false; setDate0(r.nextDelivery || nextSundayISO());   // switch the planner to the new delivery date
+         setNotice(clear ? "Special delivery date removed. Customers get the normal next-Sunday delivery." : `Customers are now told that orders are delivered on ${longDate(r.noticeDate)} and are asked to confirm before ordering.`); }
     } catch (e) { setError("Could not save. Check your connection and try again."); }
     setStBusy(false);
   }
@@ -615,7 +619,7 @@ export default function DeliveryPlanner() {
                 <p className="dp-hint">The store stays open, but orders can only be delivered on a later date (a function / event). Customers see a notice and must accept the date before they order.</p>
                 {store && store.noticeDate && <p className="dp-hint"><b>Active:</b> deliveries on {longDate(store.noticeDate)}. It ends by itself after that date.</p>}
                 <label htmlFor="dp-ntdate">Delivery date for new orders</label>
-                <input id="dp-ntdate" type="date" min={store && store.nextDelivery ? store.nextDelivery : undefined} value={ntDate} onChange={e => setNtDate(e.target.value)} />
+                <input id="dp-ntdate" type="date" min={store && (store.normalDelivery || store.nextDelivery) ? (store.normalDelivery || store.nextDelivery) : undefined} value={ntDate} onChange={e => setNtDate(e.target.value)} />
                 <label htmlFor="dp-ntmsg">Reason shown to customers <small>(optional)</small></label>
                 <textarea id="dp-ntmsg" rows={2} maxLength={300} value={ntMsg} onChange={e => setNtMsg(e.target.value)} placeholder="Due to a family function, deliveries this week will be on Sunday 27 December." />
                 <div className="dp-storebtns">
