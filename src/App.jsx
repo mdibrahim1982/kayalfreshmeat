@@ -277,7 +277,11 @@ export default function App() {
   const [orderError, setOrderError] = useState("");
   const [askDate, setAskDate] = useState(false), [dateOk, setDateOk] = useState("");   // special delivery date: "are you fine with it?"
   const [weeklyAvailability, setWeeklyAvailability] = useState({});
-  const [store, setStore] = useState({ closed: false, date: "", message: "", deliveryDate: "", deliveryNote: "" }); // "Close the store" switch (set in the Delivery Planner)
+  // "Close the store" switch + special delivery date (set in the Delivery Planner). The last answer is remembered in this browser, so the
+  // right delivery date shows at once while the sheet is still answering (it can take a second or two on a cold start).
+  const cachedStore = (() => { try { const c = JSON.parse(localStorage.getItem("kfm_store") || "null"); return c && typeof c === "object" ? c : null; } catch (e) { return null; } })();
+  const [store, setStore] = useState(cachedStore || { closed: false, date: "", message: "", deliveryDate: "", deliveryNote: "" });
+  const [storeReady, setStoreReady] = useState(!!cachedStore);   // false = we do not yet know the delivery date, so the date is not shown
 
 useEffect(() => {
   if (!ORDER_ENDPOINT) return;
@@ -297,7 +301,12 @@ useEffect(() => {
       });
 
       setWeeklyAvailability(stock);
-      if (data.store) setStore({ closed: !!data.store.closed, date: String(data.store.date || ""), message: String(data.store.message || ""), deliveryDate: String(data.store.deliveryDate || ""), deliveryNote: String(data.store.deliveryNote || "") });
+      if (data.store) {
+        const st = { closed: !!data.store.closed, date: String(data.store.date || ""), message: String(data.store.message || ""), deliveryDate: String(data.store.deliveryDate || ""), deliveryNote: String(data.store.deliveryNote || "") };
+        setStore(st);
+        try { localStorage.setItem("kfm_store", JSON.stringify(st)); } catch (e) { /* private mode */ }
+      }
+      setStoreReady(true);
 
       // Remove sold-out products from any saved cart.
       setCart(current => {
@@ -326,9 +335,12 @@ useEffect(() => {
     "&t=" + Date.now();
 
   script.async = true;
+  script.onerror = () => setStoreReady(true);
+  const giveUp = setTimeout(() => setStoreReady(true), 6000);   // never leave the date blank if the sheet does not answer
   document.body.appendChild(script);
 
   return () => {
+    clearTimeout(giveUp);
     delete window[callbackName];
     script.remove();
   };
@@ -456,6 +468,7 @@ const stockError = () => {
 
 const open = (skipDateAsk) => {
   if (storeClosed) { setOrderError(closedText); return; }
+  if (!storeReady) { setOrderError(t("dateChecking")); return; }   // still finding out the delivery date (a second or two)
   if (specialDate && skipDateAsk !== true && dateOk !== specialDate) { setAskDate(true); return; }   // tell the customer about the later delivery date first
   const err = stockError();
   setOrderError(err);
@@ -697,7 +710,7 @@ const next = async () => {
       <div className="thanks-tick" aria-hidden="true">✓</div>
       <h2>{t("thanks", { name: f.name })}</h2>
       <p>{t("orderRecorded")}{waBlocked ? t("thanksBlocked") : ""}{payMode === "cod" ? t("thanksCod") : t("thanksPaid")}</p>
-      <p><b>{t("deliveryLbl")}</b> {sunStrUi}, {t("slot")}</p>
+      <p><b>{t("deliveryLbl")}</b> {storeReady ? sunStrUi : "…"}, {t("slot")}</p>
       <div className="cta" style={{ justifyContent: "center" }}>
         <button className="btn" onClick={goHome}>{t("newOrder")}</button>
         <a className="btn wa" href={waUrl()} target="_blank" rel="noreferrer">{t("openWa")}</a>
@@ -748,7 +761,7 @@ const next = async () => {
       <div className="wrap">
         <div className="banner">
           <div className="bk">{t("notice")}</div>
-          <div className="when">{t("nextDelivery")} <b>{sunStrUi}</b></div>
+          <div className="when">{t("nextDelivery")} <b>{storeReady ? sunStrUi : "…"}</b></div>
         </div>
 
         <ProductMenu
