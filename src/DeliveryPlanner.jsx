@@ -20,7 +20,7 @@ const rupee = n => `₹${Number(n || 0).toLocaleString("en-IN")}`;
 const EMPTY = { name: "", mobile: "", address: "", street: "", streetOther: "", pickup: "no", payment: "COD", addOn: "" }; // pickup "yes" = home pickup; payment "COD" = collect cash on delivery
 const TOTALS_TAB = "__totals", CASH_TAB = "__cash", MAP_TAB = "__map";
 const UND_REASONS = { "UND-PHONE": "Phone Un Answered", "UND-DOOR": "Door Not Opened", "UND-LOCATION": "Location Not Clear" };
-const tabLabel = t => (t === "All" ? "All" : t === "Paid" ? "✅ Paid" : t === "Pending" ? "⏳ To collect" : t === "Hide" ? "🚚 Un Delivered" : t === HOME_PICKUP ? "🏠 Home Pickup" : t === TOTALS_TAB ? "📦 Item totals" : t === CASH_TAB ? "💰 Cash flow" : t === MAP_TAB ? "🗺 Map" : t);
+const tabLabel = t => (t === "Paid" ? "✅ Paid" : t === "Pending" ? "⏳ To collect" : t === "Hide" ? "🚚 Un Delivered" : t === HOME_PICKUP ? "🏠 Home Pickup" : t === TOTALS_TAB ? "📦 Item totals" : t === CASH_TAB ? "💰 Cash flow" : t === MAP_TAB ? "🗺 Map" : t);
 const PAY_LABEL = { [PREPAID]: "✅ Paid online", "GPAY-PAID": "GPAY-PAID", "CASH-PAID": "CASH-PAID", "GPAY-PENDING": "GPAY-PENDING", "CASH-PENDING": "CASH-PENDING" };
 // Which website orders have been viewed is remembered in this browser only (never sent anywhere)
 const SEEN_KEY = "kfm-seen-orders", SINCE_KEY = "kfm-seen-since";
@@ -169,11 +169,11 @@ export default function DeliveryPlanner() {
   const webEntries = useMemo(() => webOrders.map(o => websiteEntry(o, overrides[o.orderId], edits[o.orderId])), [webOrders, overrides, edits]);
   const allEntries = useMemo(() => [...entries, ...webEntries], [entries, webEntries]);
   const groups = useMemo(() => groupByZone(allEntries), [allEntries]);
-  // One tab per group (Home Pickup is the default view); "All" shows every group again
-  const [tab, setTab] = useState("All");
+  // Main tabs: Paid / To collect / Un Delivered (each split by Home pickup, Zone 1, Zone 2 …) + Map, Item totals, Cash flow
+  const [tab, setTab] = useState("Hide");
   const byZone = useMemo(() => Object.fromEntries(groups.map(g => [g.zone, g])), [groups]);
-  const tabs = ["All", "Paid", "Pending", "Hide", MAP_TAB, TOTALS_TAB, CASH_TAB];   // each of the first four lists the orders grouped as Home pickup, Zone 1, Zone 2 …
-  const activeTab = tabs.includes(tab) ? tab : "All";
+  const tabs = ["Paid", "Pending", "Hide", MAP_TAB, TOTALS_TAB, CASH_TAB];   // each of the first four lists the orders grouped as Home pickup, Zone 1, Zone 2 …
+  const activeTab = tabs.includes(tab) ? tab : "Hide";
   // Payment filter (applies to every zone tab): Paid = paid online or marked GPAY-PAID / CASH-PAID; To collect = still pending
   const payF = activeTab === "Paid" ? "paid" : activeTab === "Pending" ? "pending" : "all";
   const stat = en => payStatusOf(en, payMap);
@@ -183,20 +183,20 @@ export default function DeliveryPlanner() {
   const delCount = useMemo(() => allEntries.filter(en => payMap["DLV:" + en.id] === "DELIVERED").length, [allEntries, payMap]);
   const inTab = (t, en) => t === "Paid" ? isPaidStatus(payStatusOf(en, payMap)) : t === "Pending" ? !isPaidStatus(payStatusOf(en, payMap)) : t === "Hide" ? payMap["DLV:" + en.id] !== "DELIVERED" : true;
   const tabCount = t => allEntries.filter(en => inTab(t, en)).length;
-  const fGroups = useMemo(() => groups.map(g => {
+  const [oq, setOq] = useState(""), [oOpen, setOOpen] = useState(false);
+  const oqOn = oq.trim().length >= 2;
+  const fGroups = useMemo(() => groups.map(g => {   // searching looks through every tab, so an order is always found
     // pending orders first, delivered ones sink to the bottom (the original order is kept inside each part)
-    const list = g.entries.filter(en => (payF === "all" || (payF === "paid") === isPaidStatus(payStatusOf(en, payMap))) && !(hideDel && payMap["DLV:" + en.id] === "DELIVERED"))
+    const list = g.entries.filter(en => (oqOn || payF === "all" || (payF === "paid") === isPaidStatus(payStatusOf(en, payMap))) && !(!oqOn && hideDel && payMap["DLV:" + en.id] === "DELIVERED"))
       .map((en, i) => ({ en, i, d: payMap["DLV:" + en.id] === "DELIVERED" ? 2 : payMap["UND:" + en.id] ? 1 : 0 })).sort((a, b) => a.d - b.d || a.i - b.i).map(x => x.en);
     return { ...g, entries: list, count: list.length, total: list.reduce((t, en) => t + (+en.total || 0), 0) };
-  }), [groups, payMap, payF, hideDel]);
-  // second row of tabs inside All / Paid / To collect / Hide: Home Pickup, Zone 1, Zone 2 ...
+  }), [groups, payMap, payF, hideDel, oqOn]);
+  // second row of tabs inside Paid / To collect / Un Delivered: Home Pickup, Zone 1, Zone 2 ...
   const [zt, setZt] = useState("");
   const subTabs = [HOME_PICKUP, ...ZONES.map(z => z.id), ...(groups.some(g => g.zone === UNASSIGNED) ? [UNASSIGNED] : [])];
   const activeZone = subTabs.includes(zt) ? zt : (subTabs.find(z => groups.some(g => g.zone === z)) || HOME_PICKUP);   // first zone that has orders until one is chosen
   const fBy = useMemo(() => Object.fromEntries(fGroups.map(g => [g.zone, g])), [fGroups]);
   // Find an order to edit: typing a name / mobile / order no. / street lists the matches from every zone and shows suggestions
-  const [oq, setOq] = useState(""), [oOpen, setOOpen] = useState(false);
-  const oqOn = oq.trim().length >= 2;
   const matchOrder = (en, q) => {
     const t = q.trim(), d = t.replace(/\D/g, "");
     if (d.length >= 3 && d.length >= t.replace(/\s/g, "").length - 1) return String(en.mobile || "").includes(d) || String(en.alt || "").includes(d) || String(en.orderId || en.id || "").includes(d);
@@ -234,7 +234,7 @@ export default function DeliveryPlanner() {
   }, [newCount]);
   const showNew = () => {
     const en = allEntries.find(isNew); setToast(null); if (!en) return;
-    if (!inTab(activeTab, en)) setTab("All");
+    if (!inTab(activeTab, en)) setTab(isPaidStatus(payStatusOf(en, payMap)) ? "Paid" : "Pending");
     const g = groups.find(x => x.entries.includes(en)); if (g) setZt(g.zone);
     setTimeout(() => { const el = document.getElementById("order-" + en.orderId); if (el) el.scrollIntoView({ behavior: "smooth", block: "center" }); }, 120);
   };
@@ -845,7 +845,7 @@ export default function DeliveryPlanner() {
               </div>
             </section>
           )}
-          {groups.length > 0 && activeTab !== TOTALS_TAB && activeTab !== CASH_TAB && activeTab !== MAP_TAB && !shown.length && <div className="dp-card">{oqOn ? `No order matches “${oq.trim()}” on this date.` : activeTab === "All" ? "No orders for this date." : `No ${activeZone === HOME_PICKUP ? "home pickup" : activeZone} orders${activeTab === "All" ? "" : " in " + tabLabel(activeTab).replace(/^\S+\s/, "")} for this date.`}</div>}
+          {groups.length > 0 && activeTab !== TOTALS_TAB && activeTab !== CASH_TAB && activeTab !== MAP_TAB && !shown.length && <div className="dp-card">{oqOn ? `No order matches “${oq.trim()}” on this date.` : `No ${activeZone === HOME_PICKUP ? "home pickup" : activeZone} orders in ${tabLabel(activeTab).replace(/^\S+\s/, "")} for this date.`}</div>}
           {shown.map(g => (
             <section className="dp-zonecard" key={g.zone}>
               <header><b>{g.zone === UNASSIGNED ? "Unassigned" : g.zone === HOME_PICKUP ? "🏠 Home Pickup" : g.zone}</b><span>{g.count} {g.count === 1 ? "order" : "orders"} · {rupee(g.total)}</span></header>
