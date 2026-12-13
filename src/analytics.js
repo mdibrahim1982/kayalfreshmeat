@@ -132,7 +132,16 @@ export function trackPageView() {
 // ---- Admin API. The admin key is only ever sent in the POST body (never in a URL) and is never stored. ----
 export async function adminCall(type, key, extra = {}) {
   if (!ENDPOINT) return { success: false, error: "no_endpoint" };
-  const res = await fetch(ENDPOINT, { method: "POST", mode: "cors", headers: HEADERS, body: JSON.stringify({ type, key, ...extra }) });
-  return res.json();
+  // The sheet handles one update at a time. When it is busy ("busy" / lock timeout) the request never ran, so it is safe to
+  // wait a little and send it again.
+  let r;
+  for (let attempt = 0; attempt < 4; attempt++) {
+    const res = await fetch(ENDPOINT, { method: "POST", mode: "cors", headers: HEADERS, body: JSON.stringify({ type, key, ...extra }) });
+    r = await res.json();
+    if (r && r.success === false && typeof r.error === "string" && /lock timeout|too many simultaneous/i.test(r.error)) r = { ...r, error: "busy" };
+    if (!(r && r.success === false && r.error === "busy")) return r;
+    await new Promise(ok => setTimeout(ok, 1200 * (attempt + 1) + Math.random() * 600));
+  }
+  return r;
 }
 export const fetchStats = key => adminCall("analytics-stats", key);

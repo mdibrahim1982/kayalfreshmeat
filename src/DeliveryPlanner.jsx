@@ -52,6 +52,7 @@ async function copyText(text) {
   }
 }
 const ERRORS = {
+  busy: "The sheet is busy because several people are updating at once. Please wait a few seconds and try again.",
   unauthorized: "Wrong admin key.",
   not_configured: "Admin key is not set. Add ANALYTICS_ADMIN_KEY in Apps Script > Project Settings > Script properties.",
   too_many_attempts: "Too many wrong attempts. Please wait 10 minutes and try again.",
@@ -262,15 +263,19 @@ export default function DeliveryPlanner() {
     catch (e) { if (before) setPinPos(m => ({ ...m, [street]: before })); setError("Could not reset the pin."); }
   }
   const [fly, setFly] = useState("");                   // key of the card / button that is playing its whirl animation
+  const justSaved = useRef({});   // statuses changed on this phone: { key: { v: value, t: time, live: still saving } }
   async function saveFlag(k, status) {
     const before = payMap[k] || "";
     if (before === status) return;
+    justSaved.current[k] = { v: status, t: Date.now(), live: true };
     const put = v => setPayMap(m => { const n = { ...m }; if (v) n[k] = v; else delete n[k]; return n; });
     setError(""); put(status);
     try {
       const r = await adminCall("delivery-pay-set", key, { id: k, status });
-      if (!r.success) { put(before); fail(r); return; }
+      if (!r.success) { delete justSaved.current[k]; put(before); fail(r); return; }
+      justSaved.current[k] = { v: status, t: Date.now(), live: false };
     } catch (e) {
+      delete justSaved.current[k];
       put(before);
       setError("Could not save. Check your connection and try again.");
     }
@@ -350,7 +355,12 @@ export default function DeliveryPlanner() {
   const load = useCallback(async (k, d, quiet) => {
     if (!quiet) { setLoading(true); setError(""); setWarn(""); }
     try {
-      const [a, b, pm, pp] = await Promise.all([adminCall("delivery-list", k, { date: d }), adminCall("delivery-orders", k, { date: d }), adminCall("delivery-pay-list", k, {}).catch(() => null), adminCall("delivery-pins-list", k, {}).catch(() => null)]);
+      // one request carries everything (an older server without the bundle falls back to four separate requests)
+      let a, b, pm, pp;
+      const bun = await adminCall("delivery-bundle", k, { date: d });
+      if (bun && bun.success) { a = bun.list; b = bun.orders; pm = bun.pay; pp = bun.pins; }
+      else if (bun && bun.error === "unknown_action") [a, b, pm, pp] = await Promise.all([adminCall("delivery-list", k, { date: d }), adminCall("delivery-orders", k, { date: d }), adminCall("delivery-pay-list", k, {}).catch(() => null), adminCall("delivery-pins-list", k, {}).catch(() => null)]);
+      else { a = bun; b = bun; }
       const authFail = r => r && (r.error === "unauthorized" || r.error === "not_configured" || r.error === "too_many_attempts");
       if (authFail(a)) { fail(a); setLoading(false); return; }
       if (authFail(b)) { fail(b); setLoading(false); return; }
@@ -359,7 +369,17 @@ export default function DeliveryPlanner() {
       if (a && a.success) setEntries(a.entries); else { setEntries([]); problems.push("Hand-entered orders: " + (ERRORS[a && a.error] || (a && a.error) || "could not be loaded")); }
       if (b && b.success) { setWebOrders(b.orders); setOverrides(b.overrides || {}); setEdits(b.edits || {}); } else { setWebOrders([]); setOverrides({}); setEdits({}); problems.push("Website orders: " + (ERRORS[b && b.error] || (b && b.error) || "could not be loaded")); }
       if (pp && pp.success && pp.pins) setPinPos(pp.pins);
-      if (pm && pm.success && pm.statuses) setPayMap(pm.statuses); // (an older server without payment statuses just keeps the defaults)
+      if (pm && pm.success && pm.statuses) {
+        // A status saved a moment ago may not be in this answer yet (another request was still being written). Keep what this phone
+        // just changed for a minute, so "Mark delivered" / payment / reason never flips back by itself.
+        const merged = { ...pm.statuses }, now = Date.now();
+        Object.keys(justSaved.current).forEach(k => {
+          const o = justSaved.current[k];
+          if (now - o.t > 60000 && !o.live) { delete justSaved.current[k]; return; }
+          if (o.v) merged[k] = o.v; else delete merged[k];
+        });
+        setPayMap(merged); // (an older server without payment statuses just keeps the defaults)
+      }
       setDates(mergeDates(a && a.success ? a.dates : [], b && b.success ? b.dates : []));
       if (problems.length && !quiet) setWarn(problems.join(" "));
     } catch (e) { if (!quiet) setError("Could not reach the server. Check your connection and try again."); }
@@ -369,11 +389,13 @@ export default function DeliveryPlanner() {
   useEffect(() => { if (key) load(key, date); }, [key, date, load]);
   // New website orders show up by themselves: quiet refresh every 20 seconds while the page is open and visible and nothing is being saved
   const busy = useRef(false);
-  busy.current = !!(working || saving || exporting);
+  busy.current = !!(working || saving || exporting || Object.keys(justSaved.current).some(k => justSaved.current[k].live));
   useEffect(() => {
     if (!key) return undefined;
-    const id = setInterval(() => { if (!document.hidden && !busy.current) load(key, date, true); }, 20000);
-    return () => clearInterval(id);
+    const id = setInterval(() => { if (!document.hidden && !busy.current) load(key, date, true); }, 30000);
+    const back = () => { if (!document.hidden && !busy.current) load(key, date, true); };   // refresh as soon as the phone comes back to this page
+    document.addEventListener("visibilitychange", back);
+    return () => { clearInterval(id); document.removeEventListener("visibilitychange", back); };
   }, [key, date, load]);
   useEffect(() => { const t = document.title; document.title = "Delivery Planner"; return () => { document.title = t; }; }, []);
 
