@@ -495,7 +495,8 @@ export default function DeliveryPlanner() {
       // a website order is never changed in the Orders sheet: its edited version is stored separately
       const r = editWebId ? await adminCall("delivery-order-edit", key, { orderId: editWebId, entry }) : await adminCall("delivery-save", key, { entry });
       if (!r.success) fail(r);
-      else { setNotice(`${editId ? "Order updated" : "Order added"} (${tabLabel(entry.zone)}).${r.stockUpdated ? " Products sheet updated." : ""}${(r.notFoundInProducts || []).length ? ` Not found in the Products sheet: ${r.notFoundInProducts.join(", ")}.` : ""}`); resetForm(); setShowForm(false); setWorking("Updating the order list…"); await load(key, date); }
+      else { if (!editId && !editWebId && r.entry && r.entry.deliveryDate && r.entry.deliveryDate !== date) { setDate0(r.entry.deliveryDate); }   // saved on the current delivery date (special date or next Sunday)
+        setNotice(`${editId ? "Order updated" : "Order added"}${!editId && r.movedFrom ? " for " + longDate(r.entry.deliveryDate) : ""} (${tabLabel(entry.zone)}).${r.stockUpdated ? " Products sheet updated." : ""}${(r.notFoundInProducts || []).length ? ` Not found in the Products sheet: ${r.notFoundInProducts.join(", ")}.` : ""}`); resetForm(); setShowForm(false); setWorking("Updating the order list…"); await load(key, (!editId && !editWebId && r.entry && r.entry.deliveryDate) || date); }
     } catch (err) { setError("Could not save. Check your connection and try again."); }
     setSaving(false); setWorking("");
   }
