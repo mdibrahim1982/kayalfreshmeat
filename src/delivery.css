@@ -214,7 +214,7 @@
 .dp-deliv{width:100%;margin:6px 0 2px;font:inherit;font-weight:800;font-size:.9rem;padding:10px;border-radius:10px;border:2px solid var(--green2);background:var(--green);color:#fff;cursor:pointer}
 .dp-donetag{display:inline-block;margin:2px 0 4px;font-weight:800;font-size:.8rem;color:var(--green);background:#e4f6e8;border-radius:999px;padding:2px 10px}
 .dp-order.done{opacity:.6;background:#f3f3f1}
-.dp-order.done ul,.dp-order.done .dp-note,.dp-order.done .dp-paysel,.dp-order.done .dp-addr,.dp-order.done .dp-tags{display:none}
+.dp-order.done ul,.dp-order.done .dp-note,.dp-order.done .dp-addr,.dp-order.done .dp-tags{display:none}
 .dp-order.done .dp-ototal{display:inline-block;margin-left:6px}
 
 @media(max-width:380px){.dp-payfilter .btn b{font-size:.7rem}}
@@ -403,3 +403,6 @@ select.dp-undsel{border:2px solid #c53030;background:#fff;color:#9b1c1c;height:4
 .dp-zonecard{overflow:visible}
 .dp-zonecard>header:first-child{border-radius:12px 12px 0 0}
 .dp-zonecard>:last-child{border-radius:0 0 14px 14px}
+.dp-order.done{opacity:1}
+.dp-order.done .dp-paysel{opacity:1;display:block}
+.dp-order.done .dp-donetag{margin-top:4px}
