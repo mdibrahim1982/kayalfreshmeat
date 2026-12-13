@@ -144,7 +144,9 @@ export default function DeliveryPlanner() {
   const [stDate, setStDate] = useState("");
   const [stMsg, setStMsg] = useState("");
   const [stBusy, setStBusy] = useState(false);
+  const [ntDate, setNtDate] = useState(""), [ntMsg, setNtMsg] = useState("");   // special delivery date shown to customers before they order
   const [stOpen, setStOpen] = useState(false);          // the store settings are folded away until needed
+  const [codes, setCodes] = useState({});   // street codes edited on the map
   const [pinPos, setPinPos] = useState({});            // street pins the delivery person placed on the map ({ street: {x, y} })
   const [payMap, setPayMap] = useState({});            // payment status per order, set by the delivery person ({ orderId: "GPAY-PAID" … })
   const [seen, setSeen] = useState(readSeen);
@@ -259,6 +261,13 @@ export default function DeliveryPlanner() {
     try { const r = await adminCall("delivery-pin-set", key, { street, x, y }); if (!r.success) throw new Error(r.error || "fail"); }
     catch (e) { setPinPos(m => { const n = { ...m }; if (before) n[street] = before; else delete n[street]; return n; }); setError("Could not save the pin. Check your connection and try again."); }
   }
+  async function saveCode(street, code) {
+    const c = String(code || "").trim().toUpperCase().slice(0, 6), before = codes[street];
+    if ((before || "") === c) return;
+    setCodes(m => { const n = { ...m }; if (c) n[street] = c; else delete n[street]; return n; });
+    try { const r = await adminCall("delivery-code-set", key, { street, code: c }); if (!r.success) throw new Error("fail"); }
+    catch (e) { setCodes(m => { const n = { ...m }; if (before) n[street] = before; else delete n[street]; return n; }); setError("Could not save the code. Check your connection and try again."); }
+  }
   async function resetPin(street) {
     const before = pinPos[street];
     setPinPos(m => { const n = { ...m }; delete n[street]; return n; });
@@ -361,7 +370,7 @@ export default function DeliveryPlanner() {
       // one request carries everything (an older server without the bundle falls back to four separate requests)
       let a, b, pm, pp;
       const bun = await adminCall("delivery-bundle", k, { date: d });
-      if (bun && bun.success) { a = bun.list; b = bun.orders; pm = bun.pay; pp = bun.pins; }
+      if (bun && bun.success) { a = bun.list; b = bun.orders; pm = bun.pay; pp = bun.pins; if (bun.codes) setCodes(bun.codes); }
       else if (bun && bun.error === "unknown_action") [a, b, pm, pp] = await Promise.all([adminCall("delivery-list", k, { date: d }), adminCall("delivery-orders", k, { date: d }), adminCall("delivery-pay-list", k, {}).catch(() => null), adminCall("delivery-pins-list", k, {}).catch(() => null)]);
       else { a = bun; b = bun; }
       const authFail = r => r && (r.error === "unauthorized" || r.error === "not_configured" || r.error === "too_many_attempts");
@@ -407,10 +416,21 @@ export default function DeliveryPlanner() {
     let live = true;
     adminCall("delivery-store-get", key).then(r => {
       if (!live || !r || !r.success) return;
-      setStore(r); setStDate(r.closed && r.date ? r.date : r.nextDelivery); setStMsg(r.message || "");
+      setStore(r); setStDate(r.closed && r.date ? r.date : r.nextDelivery); setStMsg(r.message || ""); setNtDate(r.noticeDate || ""); setNtMsg(r.noticeMessage || "");
     }).catch(() => {});
     return () => { live = false; };
   }, [key]);
+  async function saveNotice(clear) {
+    if (stBusy) return;
+    if (!clear && !ntDate) { setError("Choose the delivery date customers should be told about."); return; }
+    setStBusy(true); setError(""); setNotice("");
+    try {
+      const r = await adminCall("delivery-notice-set", key, { date: clear ? "" : ntDate, message: ntMsg.trim() });
+      if (!r.success) fail(r);
+      else { setStore(r); setNtDate(r.noticeDate || ""); if (clear) setNtMsg(""); setNotice(clear ? "Special delivery date removed. Customers get the normal next-Sunday delivery." : `Customers are now told that orders are delivered on ${longDate(r.noticeDate)} and are asked to confirm before ordering.`); }
+    } catch (e) { setError("Could not save. Check your connection and try again."); }
+    setStBusy(false);
+  }
   async function saveStore(close) {
     if (stBusy) return;
     if (close && !stDate) { setError("Choose the date up to which the store stays closed."); return; }
@@ -589,6 +609,18 @@ export default function DeliveryPlanner() {
                 <div className="dp-storebtns">
                   <button type="button" className="btn danger sm" disabled={stBusy || !store} onClick={() => saveStore(true)}>{stBusy ? "Saving…" : store && store.active ? "Update closing" : "Close the store"}</button>
                   {store && store.closed && <button type="button" className="btn sm" disabled={stBusy} onClick={() => saveStore(false)}>Re-open the store now</button>}
+                </div>
+                <hr className="dp-sep" />
+                <h4 className="dp-subh">📅 Special delivery date</h4>
+                <p className="dp-hint">The store stays open, but orders can only be delivered on a later date (a function / event). Customers see a notice and must accept the date before they order.</p>
+                {store && store.noticeDate && <p className="dp-hint"><b>Active:</b> deliveries on {longDate(store.noticeDate)}. It ends by itself after that date.</p>}
+                <label htmlFor="dp-ntdate">Delivery date for new orders</label>
+                <input id="dp-ntdate" type="date" min={store && store.nextDelivery ? store.nextDelivery : undefined} value={ntDate} onChange={e => setNtDate(e.target.value)} />
+                <label htmlFor="dp-ntmsg">Reason shown to customers <small>(optional)</small></label>
+                <textarea id="dp-ntmsg" rows={2} maxLength={300} value={ntMsg} onChange={e => setNtMsg(e.target.value)} placeholder="Due to a family function, deliveries this week will be on Sunday 27 December." />
+                <div className="dp-storebtns">
+                  <button type="button" className="btn sm" disabled={stBusy || !store} onClick={() => saveNotice(false)}>{stBusy ? "Saving…" : store && store.noticeDate ? "Update date" : "Set the date"}</button>
+                  {store && store.noticeDate && <button type="button" className="btn ghost sm" disabled={stBusy} onClick={() => saveNotice(true)}>Remove (normal Sunday)</button>}
                 </div>
               </div>
             )}
@@ -845,7 +877,7 @@ export default function DeliveryPlanner() {
               </section>
             );
           })()}
-          {activeTab === MAP_TAB && groups.length > 0 && <MapView entries={allEntries} isDelivered={isDelivered} isPaid={en => isPaidStatus(stat(en))} rupee={rupee} pinPos={pinPos} onPlace={placePin} onReset={resetPin} />}
+          {activeTab === MAP_TAB && groups.length > 0 && <MapView entries={allEntries} isDelivered={isDelivered} isPaid={en => isPaidStatus(stat(en))} rupee={rupee} pinPos={pinPos} onPlace={placePin} onReset={resetPin} codes={codes} onCode={saveCode} />}
           {activeTab === CASH_TAB && groups.length > 0 && (
             <section className="dp-card dp-cash" aria-label="Cash flow">
               <h3>💰 Cash flow · {longDate(date)}</h3>

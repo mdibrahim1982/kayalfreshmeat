@@ -4,11 +4,11 @@ import { STREET_PINS, MAP_SIZE, ZONE_COLORS, shortOf } from "./streetPins.js";
 import { ZONES, zoneOfStreet, HOME_PICKUP } from "./zones.js";
 
 const ZOOMS = [0.6, 0.8, 1, 1.3, 1.7];
-const SHORT = shortOf;
 
 // Map of the town. Each street is a small zone-coloured button with its order count.
 // "Place pins" mode: tap a street in the list, tap the map where it is, done. Drag a button to fine-tune it.
-export default function MapView({ entries, isDelivered, isPaid, rupee, pinPos = {}, onPlace, onReset }) {
+export default function MapView({ entries, isDelivered, isPaid, rupee, pinPos = {}, onPlace, onReset, codes = {}, onCode }) {
+  const SHORT = st => codes[st] || shortOf(st);          // the code on the button (editable under "Street codes")
   const [zoom, setZoom] = useState(2);
   const [sel, setSel] = useState("");
   const [showDone, setShowDone] = useState(false);
@@ -39,7 +39,7 @@ export default function MapView({ entries, isDelivered, isPaid, rupee, pinPos = 
 
   const pins = [...new Set([...Object.keys(STREET_PINS), ...Object.keys(pinPos)])]
     .map(street => ({ street, zone: zoneOfStreet(street), list: by[street] || [], ...(drag && drag.street === street ? { x: drag.x, y: drag.y } : posOf(street) || {}) }))
-    .filter(p => p.x !== undefined && (edit || showDone ? true : todo(p.list).length > 0));
+    .filter(p => p.x !== undefined);   // a placed pin stays on the map for every delivery date; only its count goes to 0
   const cur = sel ? { street: sel, zone: zoneOfStreet(sel), list: by[sel] || [] } : null;
   const offTodo = off.filter(en => !isDelivered(en));
   const z = ZOOMS[zoom];
@@ -118,8 +118,8 @@ export default function MapView({ entries, isDelivered, isPaid, rupee, pinPos = 
       </div>
 
       <details className="dp-codes">
-        <summary>🔤 Street codes</summary>
-        <div>{allRows.map(r => <span key={r.street} style={{ "--pc": ZONE_COLORS[r.zone] || "#444" }}><b>{SHORT(r.street)}</b> {r.street}</span>)}</div>
+        <summary>🔤 Street codes <small>(tap a code to change it)</small></summary>
+        <div>{allRows.map(r => <CodeBox key={r.street} street={r.street} zone={r.zone} code={SHORT(r.street)} onCode={onCode} />)}</div>
       </details>
 
       {!edit && needPin.length > 0 && (
@@ -173,7 +173,7 @@ export default function MapView({ entries, isDelivered, isPaid, rupee, pinPos = 
         <div className={"dp-mapcanvas" + (armed ? " armed" : "") + (z < 1 ? " small" : "")} ref={canvas} style={{ width: `${1000 * z}px` }} onClick={mapTap}>
           <img src={mapImg} alt="Map of Kayalpatnam streets" draggable="false" />
           {pins.map(p => {
-            const left = todo(p.list).length, done = left === 0 && p.list.length > 0, empty = p.list.length === 0;
+            const left = todo(p.list).length, done = left === 0 && p.list.length > 0 && showDone, empty = left === 0 && !done;
             return (
               <button key={p.street} type="button"
                 className={"dp-mchip" + (sel === p.street ? " sel" : "") + (edit ? " edit" : "") + (done ? " done" : "") + (empty ? " empty" : "") + (drag && drag.street === p.street ? " moving" : "")}
@@ -217,5 +217,18 @@ export default function MapView({ entries, isDelivered, isPaid, rupee, pinPos = 
         </div>
       )}
     </section>
+  );
+}
+
+// One street's code: edit it and tap away (or press Enter) to save. Empty = back to the standard code.
+function CodeBox({ street, zone, code, onCode }) {
+  const [v, setV] = useState(code);
+  useEffect(() => { setV(code); }, [code]);
+  const save = () => { const c = v.trim().toUpperCase(); if (onCode && c !== code) onCode(street, c); if (!c) setV(code); };
+  return (
+    <label className="dp-codebox" style={{ "--pc": ZONE_COLORS[zone] || "#444" }}>
+      <input value={v} maxLength={6} onChange={e => setV(e.target.value.toUpperCase())} onBlur={save} onKeyDown={e => { if (e.key === "Enter") e.currentTarget.blur(); }} aria-label={`Code for ${street}`} autoComplete="off" autoCapitalize="characters" />
+      <span>{street}</span>
+    </label>
   );
 }

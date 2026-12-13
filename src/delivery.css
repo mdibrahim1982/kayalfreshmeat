@@ -425,3 +425,11 @@ select.dp-undsel{border:2px solid #c53030;background:#fff;color:#9b1c1c;height:4
 .dp-pill.paid{background:#e4f6e8;color:#14532d}.dp-pill.coll{background:#fff7d6;color:#7a5200}
 .dp-stact{display:flex;flex-wrap:wrap;gap:6px;align-items:center}
 .dp-stact select.dp-paysel{max-width:100%}
+
+.dp-codes summary small{font-weight:500;color:#555}
+.dp-codebox{display:flex;align-items:center;gap:6px;min-width:0}
+.dp-codebox input{flex:none;width:58px;box-sizing:border-box;text-align:center;font:800 .8rem/1 system-ui,sans-serif;padding:7px 4px;border-radius:999px;border:2px solid var(--pc);background:var(--pc);color:#fff;text-transform:uppercase}
+.dp-codebox input:focus{background:#fff;color:var(--pc);outline:none}
+.dp-codebox span{overflow-wrap:anywhere;font-size:.78rem}
+.dp-sep{border:0;border-top:1px solid var(--line);margin:14px 0}
+.dp-subh{margin:0 0 6px}

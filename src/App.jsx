@@ -46,7 +46,7 @@ export const PRODUCTS = [
   { id: "beef", name: "பீஃப்", kind: "kg", price: 450, q250: 115 },
   { id: "thanikari", name: "தனி கறி", kind: "kg", price: 500 },
   { id: "kottu", name: "கொத்துக்கறி", kind: "kg", price: 500 },
-  { id: "liver", name: "ஈரல்", kind: "kg", price: 450, q250: 115 },
+  { id: "liver", name: "ஈரல்", kind: "kg", price: 500 },
   { id: "brain", name: "மூளை", kind: "unit", variants: [
     { id: "brain-s", label: "சிறியது", price: 120 },
     { id: "brain-l", label: "பெரியது", price: 150 } ] },
@@ -275,8 +275,9 @@ export default function App() {
   const [qrUrl, setQrUrl] = useState("");
   const [loading, setLoading] = useState(false);
   const [orderError, setOrderError] = useState("");
+  const [askDate, setAskDate] = useState(false), [dateOk, setDateOk] = useState("");   // special delivery date: "are you fine with it?"
   const [weeklyAvailability, setWeeklyAvailability] = useState({});
-  const [store, setStore] = useState({ closed: false, date: "", message: "" }); // "Close the store" switch (set in the Delivery Planner)
+  const [store, setStore] = useState({ closed: false, date: "", message: "", deliveryDate: "", deliveryNote: "" }); // "Close the store" switch (set in the Delivery Planner)
 
 useEffect(() => {
   if (!ORDER_ENDPOINT) return;
@@ -296,7 +297,7 @@ useEffect(() => {
       });
 
       setWeeklyAvailability(stock);
-      if (data.store) setStore({ closed: !!data.store.closed, date: String(data.store.date || ""), message: String(data.store.message || "") });
+      if (data.store) setStore({ closed: !!data.store.closed, date: String(data.store.date || ""), message: String(data.store.message || ""), deliveryDate: String(data.store.deliveryDate || ""), deliveryNote: String(data.store.deliveryNote || "") });
 
       // Remove sold-out products from any saved cart.
       setCart(current => {
@@ -349,13 +350,18 @@ useEffect(() => {
       .catch(() => { if (live) setQrUrl(""); });
     return () => { live = false; };
   }, [sheet, step, total, orderId]);
-  const sunISO = (d => `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}-${String(d.getDate()).padStart(2, "0")}`)(nextSunday(now));
+  const isoOf = d => `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}-${String(d.getDate()).padStart(2, "0")}`;
+  // Special delivery date (a function / event): the store is open but orders go out on a later date, which the owner sets in the Delivery Planner
+  const normalSun = nextSunday(now);
+  const specialDate = /^\d{4}-\d{2}-\d{2}$/.test(store.deliveryDate) && store.deliveryDate > isoOf(normalSun) ? store.deliveryDate : "";
+  const dlvDate = specialDate ? new Date(+specialDate.slice(0, 4), +specialDate.slice(5, 7) - 1, +specialDate.slice(8, 10)) : normalSun;
+  const sunISO = isoOf(dlvDate);
   const storeClosed = store.closed && !!store.date && sunISO <= store.date; // closed for this delivery date; re-opens once the next delivery date is later
   const closedText = store.message || t("storeClosedMsg");
-  const sunStr = nextSunday(now).toLocaleDateString("ta-IN", { weekday: "long", day: "numeric", month: "long", year: "numeric" });
+  const sunStr = dlvDate.toLocaleDateString("ta-IN", { weekday: "long", day: "numeric", month: "long", year: "numeric" });
   // the sheet and the WhatsApp message always get the Tamil spelling of the default town, whatever language the customer used
   const areaOut = f.area === DICT.en.areaDefault ? DICT.ta.areaDefault : f.area;
-  const sunStrUi = lang === "en" ? nextSunday(now).toLocaleDateString("en-IN", { weekday: "long", day: "numeric", month: "long", year: "numeric" }) : sunStr;
+  const sunStrUi = lang === "en" ? dlvDate.toLocaleDateString("en-IN", { weekday: "long", day: "numeric", month: "long", year: "numeric" }) : sunStr;
   const up = k => e => {
     setF({ ...f, [k]: e.target.value });
     if (errs[k]) setErrs(x => { const n = { ...x }; delete n[k]; return n; });
@@ -448,8 +454,9 @@ const stockError = () => {
   return "";
 };
 
-const open = () => {
+const open = (skipDateAsk) => {
   if (storeClosed) { setOrderError(closedText); return; }
+  if (specialDate && skipDateAsk !== true && dateOk !== specialDate) { setAskDate(true); return; }   // tell the customer about the later delivery date first
   const err = stockError();
   setOrderError(err);
   if (err) return;
@@ -720,6 +727,15 @@ const next = async () => {
   return (
     <>
       <div className="wrap herowrap"><div className="herosw"><LangSwitch /></div><div className="herobox"><img src={lang === "en" ? bannerImgEn : bannerImg} width="2110" height="1016" decoding="async" fetchpriority="high" alt={t("heroAlt")} /></div></div>
+      {specialDate && !storeClosed && (
+        <div className="wrap">
+          <div className="datebox" role="note">
+            <div className="closed-ic" aria-hidden="true">📅</div>
+            <b>{t("dateBannerTitle", { date: sunStrUi })}</b>
+            {store.deliveryNote && <p>{store.deliveryNote}</p>}
+          </div>
+        </div>
+      )}
       {storeClosed && (
         <div className="wrap">
           <div className="closedbox" role="alert">
@@ -830,6 +846,20 @@ const next = async () => {
         />
       )}
 
+      {askDate && (
+        <div className="calmov dlg" role="alertdialog" aria-modal="true" onClick={() => setAskDate(false)}>
+          <div className="calmcard" onClick={e => e.stopPropagation()}>
+            <div className="calm-ring static" aria-hidden="true"><span className="calm-core">📅</span></div>
+            <h3>{t("dateAskTitle")}</h3>
+            <p>{t("dateAskText", { date: sunStrUi })}</p>
+            {store.deliveryNote && <p><b>{store.deliveryNote}</b></p>}
+            <div className="calm-btns">
+              <button className="btn ghost" onClick={() => setAskDate(false)}>{t("dateWait")}</button>
+              <button className="btn" onClick={() => { setDateOk(specialDate); setAskDate(false); open(true); }}>{t("dateOk")}</button>
+            </div>
+          </div>
+        </div>
+      )}
       {askClear && (
         <div className="calmov dlg" role="alertdialog" aria-modal="true" onClick={() => setAskClear(false)}>
           <div className="calmcard" onClick={e => e.stopPropagation()}>
