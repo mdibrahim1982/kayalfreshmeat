@@ -526,3 +526,8 @@ h2{font-size:1.15rem;font-weight:600}
 /* home pickup note sits beside the question */
 label.pickq{display:flex;flex-wrap:wrap;align-items:baseline;gap:2px 8px}
 .pickq .pickhint{font-size:.78rem;font-weight:700;color:#15803d;background:#e8f5d8;border-radius:999px;padding:1px 10px;white-space:normal}
+
+/* delivery checkbox */
+label.pickchk{display:flex;align-items:center;gap:10px;margin:6px 0 12px;padding:11px 14px;border:2px solid #e6d9a8;border-radius:14px;background:#fff;color:var(--green);font-weight:700;font-size:.9rem;line-height:1.5;cursor:pointer}
+label.pickchk.on{border-color:var(--green2);background:#eaf7e0}
+.pickchk input{width:22px;height:22px;flex:none;accent-color:#15803d;margin:0}

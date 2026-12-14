@@ -1005,16 +1005,10 @@ const next = async () => {
                 </div>
                 {payMode === "cod" && <div className="codnote">{t("codNote", { total })}</div>}
                 <label className="pickq">{t("pickupQ")}{homePickup === "yes" && <span className="pickhint">{t("pickupNote")}</span>}</label>
-                <div className="pmeth" role="radiogroup" aria-label={t("pickupQ")}>
-                  <label className={homePickup === "yes" ? "on" : ""}>
-                    <input type="radio" name="pickup" value="yes" checked={homePickup === "yes"} onChange={() => setHomePickup("yes")} />
-                    <span>{t("pickupYes")}</span>
-                  </label>
-                  <label className={homePickup === "no" ? "on" : ""}>
-                    <input type="radio" name="pickup" value="no" checked={homePickup === "no"} onChange={() => setHomePickup("no")} />
-                    <span>{t("pickupNo")}</span>
-                  </label>
-                </div>
+                <label className={"pickchk" + (homePickup !== "yes" ? " on" : "")}>
+                  <input type="checkbox" checked={homePickup !== "yes"} onChange={e => setHomePickup(e.target.checked ? "no" : "yes")} />
+                  <span>{t("deliverChk", { charge: subtotal > 0 && subtotal < FREE_DELIVERY_FROM ? DELIVERY_CHARGE : 0 })}</span>
+                </label>
                 <button className="btn big" disabled={loading} onClick={payMode === "cod" ? placeCod : next}>{loading ? <><span className="spin" /> {t("loadingBtn")}</> : payMode === "cod" ? t("placeOrder") : t("nextPay")}</button>
               </>
             ) : (
