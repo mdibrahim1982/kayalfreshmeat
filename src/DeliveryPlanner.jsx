@@ -817,7 +817,7 @@ export default function DeliveryPlanner() {
             <TabScroller dep={tabs.length + ":" + allEntries.length} active={activeTab}>
               {tabs.map(t => (
                 <button key={t} type="button" role="tab" aria-selected={activeTab === t} className={"dp-tab" + (activeTab === t ? " on" : "")} onClick={() => setTab(t)}>
-                  {tabLabel(t)}<span className="n">{t === STATUS_TAB ? allEntries.length : t === TOTALS_TAB ? totals.filter(x => !x.child).length : t === CASH_TAB ? flow.toCollect.count : t === MAP_TAB ? allEntries.filter(en => !isDelivered(en) && !en.homePickup && en.zone !== HOME_PICKUP).length : tabCount(t)}</span>{t !== TOTALS_TAB && t !== CASH_TAB && t !== MAP_TAB && newIn(t) > 0 && <span className="dp-newbadge" title="New orders">{newIn(t)} new</span>}
+                  {tabLabel(t)}<span className="n">{t === STATUS_TAB ? allEntries.length : t === TOTALS_TAB ? totals.filter(x => !x.child).length : t === CASH_TAB ? flow.toCollect.count : t === MAP_TAB ? allEntries.filter(en => !isDelivered(en)).length : tabCount(t)}</span>{t !== TOTALS_TAB && t !== CASH_TAB && t !== MAP_TAB && newIn(t) > 0 && <span className="dp-newbadge" title="New orders">{newIn(t)} new</span>}
                 </button>
               ))}
             </TabScroller>

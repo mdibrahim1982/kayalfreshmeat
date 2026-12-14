@@ -29,10 +29,10 @@ export default function MapView({ entries, isDelivered, isPaid, rupee, pinPos = 
   const { by, off } = useMemo(() => {
     const by = {}, off = [];
     entries.forEach(en => {
-      if (en.homePickup || en.zone === HOME_PICKUP) return;
-      const st = canonStreet(en.street);
+      const st = canonStreet(en.street);   // home pickup orders count too, on their street
       if (st) (by[st] = by[st] || []).push(en);
-      if (!st || !(pinPos[st] || STREET_PINS[st])) off.push(en);
+      const pickupNoStreet = (en.homePickup || en.zone === HOME_PICKUP) && !st;   // nothing to place on the map
+      if (!pickupNoStreet && (!st || !(pinPos[st] || STREET_PINS[st]))) off.push(en);
     });
     return { by, off };
   }, [entries, pinPos]);
