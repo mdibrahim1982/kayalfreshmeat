@@ -516,3 +516,9 @@ h2{font-size:1.15rem;font-weight:600}
 .calmcard .calm-btns .btn:active{transform:scale(.97)}
 .calmcard .calm-btns .btn.dgo{order:1;background:linear-gradient(135deg,#22a455,#15803d);color:#fff;box-shadow:0 6px 16px rgba(21,128,61,.35)}
 .calmcard .calm-btns .btn.dwait{order:2;background:linear-gradient(135deg,#fff4d6,#ffe08a);color:#8a4b00;border:1.5px solid #f0b429;box-shadow:0 4px 12px rgba(240,180,41,.3)}
+
+/* Checkout qty fix: the quantity text ("2 kg", "500 g") must never be cut off; Remove drops to its own line when space is short */
+.ci-act{flex-wrap:wrap;row-gap:8px}
+.ci-act .qty{flex:1 1 100%;min-width:0}
+.ci-act .qty span{flex:1 1 auto;min-width:64px;overflow:visible;text-overflow:clip;white-space:nowrap;font-size:.85rem;padding:4px 8px}
+.ci-act .del{flex:none}
