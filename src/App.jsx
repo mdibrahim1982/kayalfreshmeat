@@ -36,7 +36,7 @@ const upiLink = (amount, orderId) =>
   `upi://pay?pa=${UPI_ID}&pn=${encodeURIComponent("Fathima Farzana s.j")}&aid=${UPI_AID}&am=${Number(amount).toFixed(2)}&cu=INR&tr=${orderId}&tn=${encodeURIComponent("Order ID " + orderId)}`;
 const SHOP = "காயல் ஃப்ரெஷ் மீட்";
 const COD_STATUS = "கேஷ் ஆன் டெலிவரி"; // not "pending", so stock is counted for COD orders
-const FIELD_ORDER = ["name", "mobile", "address", "area", "landmark", "location"];
+const FIELD_ORDER = ["dateAgree", "name", "mobile", "address", "area", "landmark", "location"];
 const KNOWN_KEY = m => "kfm-known-" + m; // this phone has ordered before with this mobile number
 
 // Google Maps turn-by-turn navigation link for the delivery person, built from the shared GPS coordinates
@@ -51,8 +51,8 @@ export const PRODUCTS = [
     { id: "brain-s", label: "சிறியது", price: 120 },
     { id: "brain-l", label: "பெரியது", price: 150 } ] },
   { id: "spleen", name: "பல்குத்தி / மண்ணீரல்", kind: "unit", variants: [
-    { id: "spleen-s", label: "சிறியது (60–80 கிராம்)", price: 100 },
-    { id: "spleen-l", label: "பெரியது (160–190 கிராம்)", price: 120 } ] },
+    { id: "spleen-s", label: "சிறியது (60–80 கிராம்)", price: 120 },
+    { id: "spleen-l", label: "பெரியது (160–190 கிராம்)", price: 170 } ] },
   { id: "kudal", name: "குடல்", kind: "kg", price: 200, min: 0.25, step: 0.25 },
   { id: "combo", name: "காம்போ பேக்", sub: "ஈரல் + மாங்கா + கிட்னி", ribbon: "புதிது", kind: "kg", price: 500, min: 0.25, step: 0.25 },
   { id: "tail", name: "வால்", sub: "சூப் தயாரிக்க சிறந்தது", kind: "unit", variants: [
@@ -275,7 +275,7 @@ export default function App() {
   const [qrUrl, setQrUrl] = useState("");
   const [loading, setLoading] = useState(false);
   const [orderError, setOrderError] = useState("");
-  const [askDate, setAskDate] = useState(false), [dateOk, setDateOk] = useState("");   // special delivery date: "are you fine with it?"
+  const [askDate, setAskDate] = useState(false), [dateOk, setDateOk] = useState(""), [dateAgree, setDateAgree] = useState("");   // special delivery date: "are you fine with it?"
   const [weeklyAvailability, setWeeklyAvailability] = useState({});
   // "Close the store" switch + special delivery date (set in the Delivery Planner). The last answer is remembered in this browser, so the
   // right delivery date shows at once while the sheet is still answering (it can take a second or two on a cold start).
@@ -429,6 +429,7 @@ useEffect(() => {
     if (!f.area.trim()) e.area = t("errArea");
     if (!f.landmark.trim()) e.landmark = t("errLandmark");
     if (locRequired && !loc) e.location = t("errLocation");
+    if (specialDate && dateAgree !== specialDate) e.dateAgree = t("errDateAgree", { date: sunStrUi });   // must tick the delivery-date box
     setErrs(e);
     const first = FIELD_ORDER.find(k => e[k]);
     if (first) setTimeout(() => {
@@ -935,6 +936,13 @@ const next = async () => {
                   {deliveryCharge > 0 && <div className="l"><span>{t("deliveryCharge")}</span><span>₹{deliveryCharge}</span></div>}
                   <div className="l t"><span>{t("total")}</span><span>₹{total}</span></div>
                 </div>
+                {specialDate && (
+                  <label className={"dateagree" + (dateAgree === specialDate ? " ok" : "") + (errs.dateAgree ? " bad" : "")} ref={el => { fieldRefs.current.dateAgree = el; }} tabIndex={-1}>
+                    <input type="checkbox" checked={dateAgree === specialDate} onChange={e => { setDateAgree(e.target.checked ? specialDate : ""); setErrs(x => ({ ...x, dateAgree: "" })); }} />
+                    <span><b>📅 {t("dateAgreeLbl", { date: sunStrUi })}</b>{store.deliveryNote && <small>{store.deliveryNote}</small>}</span>
+                  </label>
+                )}
+                {errs.dateAgree && <div className="err">{errs.dateAgree}</div>}
                 <label>{t("lblName")}</label>
                 <input {...fld("name")} value={f.name} onChange={up("name")} placeholder={t("phName")} autoComplete="name" />
                 {errs.name && <div className="err">{errs.name}</div>}
