@@ -839,16 +839,17 @@ export default function DeliveryPlanner() {
             const rows = statusRows.filter(r => (stD === "all" || r.ds === stD) && (stP === "any" || (stP === "paid") === r.paid));
             return (
               <section className="dp-card dp-status" aria-label="Order status">
-                                <div className="dp-stsum">
-                  <button type="button" className={"dp-stchip all" + (stD === "all" ? " on" : "")} onClick={() => setStD("all")}><b>{statusRows.length}</b>All orders</button>
-                  <button type="button" className={"dp-stchip del" + (stD === "delivered" ? " on" : "")} onClick={() => setStD(stD === "delivered" ? "all" : "delivered")}><b>{n(r => r.ds === "delivered")}</b>✔ Delivered</button>
-                  <button type="button" className={"dp-stchip und" + (stD === "undelivered" ? " on" : "")} onClick={() => setStD(stD === "undelivered" ? "all" : "undelivered")}><b>{n(r => r.ds === "undelivered")}</b>❌ Not delivered</button>
-                  <button type="button" className={"dp-stchip pen" + (stD === "pending" ? " on" : "")} onClick={() => setStD(stD === "pending" ? "all" : "pending")}><b>{n(r => r.ds === "pending")}</b>⏳ Pending</button>
+                                <div className="dp-sttabs" role="tablist" aria-label="Delivery filter">
+                  <span className="dp-stlbl">Delivery</span>
+                  {[["all", "All", statusRows.length], ["delivered", "Delivered", n(r => r.ds === "delivered")], ["undelivered", "Not delivered", n(r => r.ds === "undelivered")], ["pending", "Pending", n(r => r.ds === "pending")]].map(([k, l, c]) => (
+                    <button key={k} type="button" role="tab" aria-selected={stD === k} className={"dp-sttab " + k + (stD === k ? " on" : "")} onClick={() => setStD(k)}>{l}<i>{c}</i></button>
+                  ))}
                 </div>
-                <div className="dp-stsum">
-                  <button type="button" className={"dp-stchip all" + (stP === "any" ? " on" : "")} onClick={() => setStP("any")}><b>{statusRows.length}</b>Any payment</button>
-                  <button type="button" className={"dp-stchip paid" + (stP === "paid" ? " on" : "")} onClick={() => setStP(stP === "paid" ? "any" : "paid")}><b>{n(r => r.paid)}</b>✅ Paid · {rupee(amt(r => r.paid))}</button>
-                  <button type="button" className={"dp-stchip coll" + (stP === "collect" ? " on" : "")} onClick={() => setStP(stP === "collect" ? "any" : "collect")}><b>{n(r => !r.paid)}</b>💵 To collect · {rupee(amt(r => !r.paid))}</button>
+                <div className="dp-sttabs" role="tablist" aria-label="Payment filter">
+                  <span className="dp-stlbl">Payment</span>
+                  {[["any", "All", statusRows.length, ""], ["paid", "Paid", n(r => r.paid), rupee(amt(r => r.paid))], ["collect", "To collect", n(r => !r.paid), rupee(amt(r => !r.paid))]].map(([k, l, c]) => (
+                    <button key={k} type="button" role="tab" aria-selected={stP === k} className={"dp-sttab " + k + (stP === k ? " on" : "")} onClick={() => setStP(k)}>{l}<i>{c}</i></button>
+                  ))}
                 </div>
                 {rows.length === 0 && <p className="dp-hint">No orders match this filter.</p>}
                 <ul className="dp-stlist">

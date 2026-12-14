@@ -449,3 +449,13 @@ select.dp-undsel{border:2px solid #c53030;background:#fff;color:#9b1c1c;height:4
 .dp-stchip.pen.on,.dp-stchip.coll.on{background:linear-gradient(135deg,#f76707,#c2410c);border-color:#c2410c}
 .dp-stact .btn.dp-markdel{background:linear-gradient(135deg,#22a455,#15803d);color:#fff;border:0;border-radius:999px;box-shadow:0 3px 8px rgba(21,128,61,.35)}
 .dp-stact .btn.dp-markdel:hover{background:#15803d}
+
+/* Status filters as simple segmented tabs */
+.dp-sttabs{display:flex;align-items:center;gap:0;margin:8px 0 0;background:#f1ecd6;border-radius:12px;padding:3px;overflow:hidden}
+.dp-stlbl{flex:none;padding:0 8px 0 6px;font-size:.66rem;font-weight:800;text-transform:uppercase;letter-spacing:.04em;color:#6b6b55}
+.dp-sttab{flex:1 1 0;min-width:0;border:0;background:transparent;border-radius:9px;padding:7px 2px;font:inherit;font-size:.74rem;font-weight:700;color:#4a4a3a;cursor:pointer;line-height:1.2;display:flex;flex-direction:column;align-items:center;gap:1px}
+.dp-sttab i{font-style:normal;font-size:.68rem;font-weight:800;opacity:.75}
+.dp-sttab.on{background:#14532d;color:#fff;box-shadow:0 2px 6px rgba(0,0,0,.25)}
+.dp-sttab.on i{opacity:1}
+.dp-sttab.undelivered.on{background:#b42318}
+.dp-sttab.pending.on,.dp-sttab.collect.on{background:#c2410c}
