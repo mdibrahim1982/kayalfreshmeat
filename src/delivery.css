@@ -468,3 +468,8 @@ select.dp-undsel{border:2px solid #c53030;background:#fff;color:#9b1c1c;height:4
 .dp-stpb.on{background:var(--pc);color:#fff;box-shadow:0 3px 9px rgba(0,0,0,.28)}
 .dp-stpb.on b{background:#fff;color:var(--pc)}
 .dp-stpb.delivered{--pc:#1b7a35}.dp-stpb.undelivered{--pc:#c53030}.dp-stpb.pending{--pc:#d9650b}
+
+/* Street codes: keep the small code pill and the street name side by side */
+.dp-codes .dp-codebox{display:flex;flex-direction:row;align-items:center;gap:8px;margin:0;padding:0;min-width:0}
+.dp-codes .dp-codebox input{width:58px;min-width:58px;max-width:58px;flex:0 0 58px;padding:7px 4px;margin:0}
+.dp-codes .dp-codebox span{flex:1 1 auto;min-width:0;overflow-wrap:break-word;word-break:normal;font-size:.78rem}

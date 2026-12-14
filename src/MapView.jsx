@@ -2,6 +2,11 @@ import { useEffect, useMemo, useRef, useState } from "react";
 import mapImg from "./kayalMap.js";
 import { STREET_PINS, MAP_SIZE, ZONE_COLORS, shortOf } from "./streetPins.js";
 import { ZONES, zoneOfStreet, HOME_PICKUP } from "./zones.js";
+import { matchStreet } from "./deliveryLogic.js";
+
+// An order's street may be spelt differently (e.g. "Pudukkadai street"): use the listed street name so the count lands on the right button
+const KNOWN = new Set(ZONES.flatMap(z => z.streets));
+const canonStreet = st => (!st || KNOWN.has(st) ? st : matchStreet(st) || st);
 
 const ZOOMS = [0.6, 0.8, 1, 1.3, 1.7];
 
@@ -25,8 +30,9 @@ export default function MapView({ entries, isDelivered, isPaid, rupee, pinPos = 
     const by = {}, off = [];
     entries.forEach(en => {
       if (en.homePickup || en.zone === HOME_PICKUP) return;
-      if (en.street) (by[en.street] = by[en.street] || []).push(en);
-      if (!en.street || !(pinPos[en.street] || STREET_PINS[en.street])) off.push(en);
+      const st = canonStreet(en.street);
+      if (st) (by[st] = by[st] || []).push(en);
+      if (!st || !(pinPos[st] || STREET_PINS[st])) off.push(en);
     });
     return { by, off };
   }, [entries, pinPos]);
