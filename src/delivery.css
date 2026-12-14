@@ -473,3 +473,7 @@ select.dp-undsel{border:2px solid #c53030;background:#fff;color:#9b1c1c;height:4
 .dp-codes .dp-codebox{display:flex;flex-direction:row;align-items:center;gap:8px;margin:0;padding:0;min-width:0}
 .dp-codes .dp-codebox input{width:58px;min-width:58px;max-width:58px;flex:0 0 58px;padding:7px 4px;margin:0}
 .dp-codes .dp-codebox span{flex:1 1 auto;min-width:0;overflow-wrap:break-word;word-break:normal;font-size:.78rem}
+
+/* Smaller street code on the map pins */
+.dp-mchip{font-size:8px;gap:2px;padding:1px 2px 1px 4px}
+.dp-mchipn{font-size:9px;min-width:13px;height:13px}
