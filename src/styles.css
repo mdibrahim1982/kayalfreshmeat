@@ -509,3 +509,10 @@ h2{font-size:1.15rem;font-weight:600}
 .dateagree.ok{border-color:#2f7d32;background:#eaf7ec}
 .dateagree.bad{border-color:#c53030;background:#fde8e8;animation:dgshake .35s}
 @keyframes dgshake{25%{transform:translateX(-5px)}75%{transform:translateX(5px)}}
+
+/* date popup buttons: stacked full-width, wrap inside on small phones */
+.calmcard .calm-btns{display:flex;flex-direction:column;gap:10px;margin-top:14px}
+.calmcard .calm-btns .btn{width:100%;box-sizing:border-box;min-width:0;white-space:normal;overflow-wrap:anywhere;text-align:center;line-height:1.45;padding:13px 14px;border-radius:999px;font-size:.95rem;border:0;transition:transform .12s,box-shadow .12s}
+.calmcard .calm-btns .btn:active{transform:scale(.97)}
+.calmcard .calm-btns .btn.dgo{order:1;background:linear-gradient(135deg,#22a455,#15803d);color:#fff;box-shadow:0 6px 16px rgba(21,128,61,.35)}
+.calmcard .calm-btns .btn.dwait{order:2;background:linear-gradient(135deg,#fff4d6,#ffe08a);color:#8a4b00;border:1.5px solid #f0b429;box-shadow:0 4px 12px rgba(240,180,41,.3)}
