@@ -522,3 +522,7 @@ h2{font-size:1.15rem;font-weight:600}
 .ci-act .qty{flex:1 1 100%;min-width:0}
 .ci-act .qty span{flex:1 1 auto;min-width:64px;overflow:visible;text-overflow:clip;white-space:nowrap;font-size:.85rem;padding:4px 8px}
 .ci-act .del{flex:none}
+
+/* home pickup note sits beside the question */
+label.pickq{display:flex;flex-wrap:wrap;align-items:baseline;gap:2px 8px}
+.pickq .pickhint{font-size:.78rem;font-weight:700;color:#15803d;background:#e8f5d8;border-radius:999px;padding:1px 10px;white-space:normal}

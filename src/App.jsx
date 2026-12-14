@@ -1004,7 +1004,7 @@ const next = async () => {
                   </label>
                 </div>
                 {payMode === "cod" && <div className="codnote">{t("codNote", { total })}</div>}
-                <label>{t("pickupQ")}</label>
+                <label className="pickq">{t("pickupQ")}{homePickup === "yes" && <span className="pickhint">{t("pickupNote")}</span>}</label>
                 <div className="pmeth" role="radiogroup" aria-label={t("pickupQ")}>
                   <label className={homePickup === "yes" ? "on" : ""}>
                     <input type="radio" name="pickup" value="yes" checked={homePickup === "yes"} onChange={() => setHomePickup("yes")} />
@@ -1015,7 +1015,6 @@ const next = async () => {
                     <span>{t("pickupNo")}</span>
                   </label>
                 </div>
-                {homePickup === "yes" && <div className="codnote">{t("pickupNote")}</div>}
                 <button className="btn big" disabled={loading} onClick={payMode === "cod" ? placeCod : next}>{loading ? <><span className="spin" /> {t("loadingBtn")}</> : payMode === "cod" ? t("placeOrder") : t("nextPay")}</button>
               </>
             ) : (
