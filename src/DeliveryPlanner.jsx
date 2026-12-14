@@ -839,17 +839,17 @@ export default function DeliveryPlanner() {
             const rows = statusRows.filter(r => (stD === "all" || r.ds === stD) && (stP === "any" || (stP === "paid") === r.paid));
             return (
               <section className="dp-card dp-status" aria-label="Order status">
-                <h3>📋 Status · {longDate(date)}</h3>
-                <div className="dp-stsum">
+                                <div className="dp-stsum">
+                  <button type="button" className={"dp-stchip all" + (stD === "all" ? " on" : "")} onClick={() => setStD("all")}><b>{statusRows.length}</b>All orders</button>
                   <button type="button" className={"dp-stchip del" + (stD === "delivered" ? " on" : "")} onClick={() => setStD(stD === "delivered" ? "all" : "delivered")}><b>{n(r => r.ds === "delivered")}</b>✔ Delivered</button>
                   <button type="button" className={"dp-stchip und" + (stD === "undelivered" ? " on" : "")} onClick={() => setStD(stD === "undelivered" ? "all" : "undelivered")}><b>{n(r => r.ds === "undelivered")}</b>❌ Not delivered</button>
                   <button type="button" className={"dp-stchip pen" + (stD === "pending" ? " on" : "")} onClick={() => setStD(stD === "pending" ? "all" : "pending")}><b>{n(r => r.ds === "pending")}</b>⏳ Pending</button>
                 </div>
                 <div className="dp-stsum">
+                  <button type="button" className={"dp-stchip all" + (stP === "any" ? " on" : "")} onClick={() => setStP("any")}><b>{statusRows.length}</b>Any payment</button>
                   <button type="button" className={"dp-stchip paid" + (stP === "paid" ? " on" : "")} onClick={() => setStP(stP === "paid" ? "any" : "paid")}><b>{n(r => r.paid)}</b>✅ Paid · {rupee(amt(r => r.paid))}</button>
                   <button type="button" className={"dp-stchip coll" + (stP === "collect" ? " on" : "")} onClick={() => setStP(stP === "collect" ? "any" : "collect")}><b>{n(r => !r.paid)}</b>💵 To collect · {rupee(amt(r => !r.paid))}</button>
                 </div>
-                {(stD !== "all" || stP !== "any") && <button type="button" className="btn ghost sm" onClick={() => { setStD("all"); setStP("any"); }}>✕ Show all {statusRows.length}</button>}
                 {rows.length === 0 && <p className="dp-hint">No orders match this filter.</p>}
                 <ul className="dp-stlist">
                   {rows.map(({ en, zone, ds, paid }) => (
@@ -874,7 +874,7 @@ export default function DeliveryPlanner() {
                         )}
                         {ds === "delivered" && <button type="button" className="btn ghost sm" onClick={() => setDelivered(en, false)}>↩ Undo delivered</button>}
                         {ds === "undelivered" && <button type="button" className="btn ghost sm" onClick={() => setUndelivered(en, "")}>↩ Clear reason</button>}
-                        {ds !== "delivered" && <button type="button" className="btn sm" onClick={() => setDelivered(en, true)}>✓ Mark delivered</button>}
+                        {ds !== "delivered" && <button type="button" className="btn sm dp-markdel" onClick={() => setDelivered(en, true)}>✓ Mark delivered</button>}
                       </div>
                     </li>
                   ))}

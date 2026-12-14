@@ -433,3 +433,19 @@ select.dp-undsel{border:2px solid #c53030;background:#fff;color:#9b1c1c;height:4
 .dp-codebox span{overflow-wrap:anywhere;font-size:.78rem}
 .dp-sep{border:0;border-top:1px solid var(--line);margin:14px 0}
 .dp-subh{margin:0 0 6px}
+
+/* Status tab: stylish filter chips, highlighted default, green Mark delivered */
+.dp-stsum{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:6px}
+.dp-stchip{font-size:.7rem;justify-content:flex-start;overflow-wrap:anywhere;text-align:center}
+.dp-stchip{position:relative;min-width:0;padding:9px 4px 8px;border-radius:16px;background:#fff;box-shadow:0 2px 6px rgba(0,0,0,.08);transition:transform .12s,box-shadow .12s,background .12s,color .12s;line-height:1.25}
+.dp-stchip:active{transform:scale(.96)}
+.dp-stchip b{font-size:1.3rem}
+.dp-stchip.all{border-color:#14532d;color:#14532d}
+.dp-stchip.on{box-shadow:0 5px 14px rgba(0,0,0,.25);transform:translateY(-1px);color:#fff!important}
+.dp-stchip.on::after{content:"\2713";position:absolute;top:3px;right:6px;font-size:.7rem;font-weight:900}
+.dp-stchip.all.on{background:linear-gradient(135deg,#22a455,#14532d);border-color:#14532d}
+.dp-stchip.del.on,.dp-stchip.paid.on{background:linear-gradient(135deg,#2f9e44,#1b6b30);border-color:#1b6b30}
+.dp-stchip.und.on{background:linear-gradient(135deg,#e03131,#9b1c1c);border-color:#9b1c1c}
+.dp-stchip.pen.on,.dp-stchip.coll.on{background:linear-gradient(135deg,#f76707,#c2410c);border-color:#c2410c}
+.dp-stact .btn.dp-markdel{background:linear-gradient(135deg,#22a455,#15803d);color:#fff;border:0;border-radius:999px;box-shadow:0 3px 8px rgba(21,128,61,.35)}
+.dp-stact .btn.dp-markdel:hover{background:#15803d}
