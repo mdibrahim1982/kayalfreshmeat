@@ -869,7 +869,7 @@ const next = async () => {
             <p>{t("dateAskText", { date: sunStrUi })}</p>
             {store.deliveryNote && <p><b>{store.deliveryNote}</b></p>}
             <div className="calm-btns">
-              <button className="btn dwait" onClick={() => setAskDate(false)}>{t("dateWait")}</button>
+              <button className="btn dwait" onClick={() => { setAskDate(false); setCart({}); setDateAgree(""); }}>{t("dateWait")}</button>
               <button className="btn dgo" onClick={() => { setDateOk(specialDate); setAskDate(false); open(true); }}>{t("dateOk")}</button>
             </div>
           </div>
