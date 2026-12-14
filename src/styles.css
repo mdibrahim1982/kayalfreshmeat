@@ -534,3 +534,8 @@ label.pickchk.on{border-color:var(--green2);background:#eaf7e0}
 
 /* Remove: small pill, right-aligned under the quantity pill */
 .ci-act .del{margin-left:auto;padding:2px 10px;font-size:.68rem;line-height:1.5;border-radius:999px}
+
+/* siren icon in the special-delivery-date notice */
+.siren{display:block;margin:0 auto;height:2.2rem;width:auto;max-width:100%}
+.calm-core .siren{height:3.4rem}
+.siren.sm{display:inline-block;height:1.5rem;vertical-align:middle;margin:0 2px 0 0}

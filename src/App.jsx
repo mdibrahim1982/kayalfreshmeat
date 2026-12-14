@@ -7,6 +7,7 @@ import bannerImgEn from "./assets/banner-hd-en.webp"; // English header (tagline
 import footerImgEn from "./assets/footer-en.png";     // English footer (contact + orders text in English)
 import QRCode from "qrcode";
 import qrImg from "./assets/gpay-qr.png";
+import sirenImg from "./assets/siren.png"; // notice siren icon
 import gpayIcon from "./assets/gpay-icon.png";
 
 
@@ -744,7 +745,7 @@ const next = async () => {
       {specialDate && !storeClosed && (
         <div className="wrap">
           <div className="datebox" role="note">
-            <div className="closed-ic" aria-hidden="true">📅</div>
+            <div className="closed-ic" aria-hidden="true"><img className="siren" src={sirenImg} alt="" /></div>
             <b>{t("dateBannerTitle", { date: sunStrUi })}</b>
             {store.deliveryNote && <p>{store.deliveryNote}</p>}
           </div>
@@ -863,7 +864,7 @@ const next = async () => {
       {askDate && (
         <div className="calmov dlg" role="alertdialog" aria-modal="true" onClick={() => setAskDate(false)}>
           <div className="calmcard" onClick={e => e.stopPropagation()}>
-            <div className="calm-ring static" aria-hidden="true"><span className="calm-core">📅</span></div>
+            <div className="calm-ring static" aria-hidden="true"><span className="calm-core"><img className="siren" src={sirenImg} alt="" /></span></div>
             <h3>{t("dateAskTitle")}</h3>
             <p>{t("dateAskText", { date: sunStrUi })}</p>
             {store.deliveryNote && <p><b>{store.deliveryNote}</b></p>}
@@ -939,7 +940,7 @@ const next = async () => {
                 {specialDate && (
                   <label className={"dateagree" + (dateAgree === specialDate ? " ok" : "") + (errs.dateAgree ? " bad" : "")} ref={el => { fieldRefs.current.dateAgree = el; }} tabIndex={-1}>
                     <input type="checkbox" checked={dateAgree === specialDate} onChange={e => { setDateAgree(e.target.checked ? specialDate : ""); setErrs(x => ({ ...x, dateAgree: "" })); }} />
-                    <span><b>📅 {t("dateAgreeLbl", { date: sunStrUi })}</b>{store.deliveryNote && <small>{store.deliveryNote}</small>}</span>
+                    <span><b><img className="siren sm" src={sirenImg} alt="" /> {t("dateAgreeLbl", { date: sunStrUi })}</b>{store.deliveryNote && <small>{store.deliveryNote}</small>}</span>
                   </label>
                 )}
                 {errs.dateAgree && <div className="err">{errs.dateAgree}</div>}
