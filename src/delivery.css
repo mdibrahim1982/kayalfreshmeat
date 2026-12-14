@@ -459,3 +459,12 @@ select.dp-undsel{border:2px solid #c53030;background:#fff;color:#9b1c1c;height:4
 .dp-sttab.on i{opacity:1}
 .dp-sttab.undelivered.on{background:#b42318}
 .dp-sttab.pending.on,.dp-sttab.collect.on{background:#c2410c}
+
+/* Status: three simple pill buttons (tap again to show everything) */
+.dp-stpillbar{display:flex;gap:6px;margin:8px 0 4px}
+.dp-stpb{flex:1 1 0;min-width:0;display:flex;align-items:center;justify-content:center;gap:5px;flex-wrap:wrap;padding:8px 6px;border-radius:999px;border:2px solid var(--pc);background:#fff;color:var(--pc);font:inherit;font-size:.76rem;font-weight:800;line-height:1.2;cursor:pointer;transition:transform .1s}
+.dp-stpb b{background:var(--pc);color:#fff;border-radius:999px;padding:0 7px;font-size:.72rem;min-width:18px;text-align:center}
+.dp-stpb:active{transform:scale(.96)}
+.dp-stpb.on{background:var(--pc);color:#fff;box-shadow:0 3px 9px rgba(0,0,0,.28)}
+.dp-stpb.on b{background:#fff;color:var(--pc)}
+.dp-stpb.delivered{--pc:#1b7a35}.dp-stpb.undelivered{--pc:#c53030}.dp-stpb.pending{--pc:#d9650b}

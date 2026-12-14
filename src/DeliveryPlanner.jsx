@@ -836,19 +836,12 @@ export default function DeliveryPlanner() {
           )}
           {activeTab === STATUS_TAB && groups.length > 0 && (() => {
             const n = f => statusRows.filter(f).length, amt = f => statusRows.filter(f).reduce((t, r) => t + (+r.en.total || 0), 0);
-            const rows = statusRows.filter(r => (stD === "all" || r.ds === stD) && (stP === "any" || (stP === "paid") === r.paid));
+            const rows = statusRows.filter(r => (stD === "all" || r.ds === stD) && true);
             return (
               <section className="dp-card dp-status" aria-label="Order status">
-                                <div className="dp-sttabs" role="tablist" aria-label="Delivery filter">
-                  <span className="dp-stlbl">Delivery</span>
-                  {[["all", "All", statusRows.length], ["delivered", "Delivered", n(r => r.ds === "delivered")], ["undelivered", "Not delivered", n(r => r.ds === "undelivered")], ["pending", "Pending", n(r => r.ds === "pending")]].map(([k, l, c]) => (
-                    <button key={k} type="button" role="tab" aria-selected={stD === k} className={"dp-sttab " + k + (stD === k ? " on" : "")} onClick={() => setStD(k)}>{l}<i>{c}</i></button>
-                  ))}
-                </div>
-                <div className="dp-sttabs" role="tablist" aria-label="Payment filter">
-                  <span className="dp-stlbl">Payment</span>
-                  {[["any", "All", statusRows.length, ""], ["paid", "Paid", n(r => r.paid), rupee(amt(r => r.paid))], ["collect", "To collect", n(r => !r.paid), rupee(amt(r => !r.paid))]].map(([k, l, c]) => (
-                    <button key={k} type="button" role="tab" aria-selected={stP === k} className={"dp-sttab " + k + (stP === k ? " on" : "")} onClick={() => setStP(k)}>{l}<i>{c}</i></button>
+                                <div className="dp-stpillbar" role="group" aria-label="Filter by delivery status">
+                  {[["delivered", "✔ Delivered"], ["undelivered", "✖ Not delivered"], ["pending", "⏳ Pending"]].map(([k, l]) => (
+                    <button key={k} type="button" aria-pressed={stD === k} className={"dp-stpb " + k + (stD === k ? " on" : "")} onClick={() => setStD(stD === k ? "all" : k)}>{l}<b>{n(r => r.ds === k)}</b></button>
                   ))}
                 </div>
                 {rows.length === 0 && <p className="dp-hint">No orders match this filter.</p>}
