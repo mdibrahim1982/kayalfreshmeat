@@ -1,4 +1,5 @@
 import { useState, useEffect, useRef } from "react";
+import { createPortal } from "react-dom";
 import { useI18n, REV } from "./i18n.jsx";
 import { getVisitorId } from "./analytics.js";
 
@@ -7,6 +8,35 @@ import { getVisitorId } from "./analytics.js";
 // and again in the Apps Script).
 const ENDPOINT = import.meta.env.VITE_ORDER_ENDPOINT;
 const LAST_KEY = "kfm_review_last", WAIT_MS = 10 * 60 * 1000, SHOW_FIRST = 4, MAX_TEXT = 600;
+
+// One shared request: the top bar and the list below use the same loaded data.
+let cached, pending, subs = [];
+const OPEN_EVT = "kfm-open-review";
+export const openReviewForm = () => window.dispatchEvent(new Event(OPEN_EVT));
+function loadReviews() {
+  if (cached !== undefined) return;
+  if (pending) return;
+  pending = true;
+  const done = v => { cached = v || {}; pending = false; subs.forEach(f => f(cached)); };
+  if (!ENDPOINT) { done({}); return; }
+  const cb = "kfmReviews_" + Date.now(), sc = document.createElement("script");
+  let fin = false;
+  const finish = v => { if (fin) return; fin = true; clearTimeout(giveUp); try { delete window[cb]; } catch (e) { window[cb] = undefined; } sc.remove(); done(v); };
+  window[cb] = r => finish(r && r.success && Array.isArray(r.reviews) ? r : {});
+  sc.async = true; sc.onerror = () => finish({});
+  const giveUp = setTimeout(() => finish({}), 8000);
+  sc.src = ENDPOINT + "?reviews=1&callback=" + cb + "&t=" + Date.now();
+  document.body.appendChild(sc);
+}
+function useReviewData() {
+  const [data, setData] = useState(cached === undefined ? null : cached);   // null = loading, {} = none / failed
+  useEffect(() => {
+    subs.push(setData);
+    if (cached !== undefined) setData(cached); else loadReviews();
+    return () => { subs = subs.filter(f => f !== setData); };
+  }, []);
+  return data;
+}
 
 const Stars = ({ value, size }) => (
   <span className="rv-stars" style={size ? { fontSize: size } : undefined} role="img" aria-label={`${value} / 5`}>
@@ -20,12 +50,24 @@ const fmtDate = (iso, lang) => {
   try { return d.toLocaleDateString(lang === "en" ? "en-IN" : "ta-IN", { day: "numeric", month: "short", year: "numeric" }); } catch (e) { return iso; }
 };
 
-export default function Reviews() {
+// Small row above the product list: rating summary on the left (jumps to the reviews), "Write review" link on the right.
+export function ReviewBar() {
   const { lang } = useI18n();
   const T = REV[lang === "en" ? "en" : "ta"];
-  const [data, setData] = useState(null);          // null = loading, {} = failed / empty
-  const [showAll, setShowAll] = useState(false);
-  const [formOpen, setFormOpen] = useState(false);
+  const data = useReviewData();
+  const has = data && data.count > 0;
+  return (
+    <div className="rv-bar">
+      {has ? <a className="rv-barsum" href="#reviews"><Stars value={data.avg} /> <b>{data.avg.toFixed(1)}</b> <span>({data.count})</span></a> : <span />}
+      <button type="button" className="rv-link" onClick={openReviewForm}>✍️ {T.link}</button>
+    </div>
+  );
+}
+
+// The review form, shown as a popup
+function ReviewModal({ open, onClose }) {
+  const { lang } = useI18n();
+  const T = REV[lang === "en" ? "en" : "ta"];
   const [rating, setRating] = useState(0);
   const [hover, setHover] = useState(0);
   const [name, setName] = useState("");
@@ -35,22 +77,20 @@ export default function Reviews() {
   const [busy, setBusy] = useState(false);
   const [sent, setSent] = useState(false);
   const openedAt = useRef(0);
+  const boxRef = useRef(null);
 
-  // Load approved reviews (JSONP, like the stock list)
   useEffect(() => {
-    if (!ENDPOINT) { setData({}); return undefined; }
-    const cb = "kfmReviews_" + Date.now(), sc = document.createElement("script");
-    let done = false;
-    const finish = v => { if (!done) { done = true; setData(v || {}); } };
-    window[cb] = r => finish(r && r.success && Array.isArray(r.reviews) ? r : {});
-    sc.async = true; sc.onerror = () => finish({});
-    sc.src = ENDPOINT + "?reviews=1&callback=" + cb + "&t=" + Date.now();
-    const giveUp = setTimeout(() => finish({}), 8000);
-    document.body.appendChild(sc);
-    return () => { clearTimeout(giveUp); delete window[cb]; sc.remove(); };
-  }, []);
+    if (!open) return undefined;
+    openedAt.current = Date.now(); setErr(""); setSent(false);
+    const prev = document.body.style.overflow;
+    document.body.style.overflow = "hidden";                      // the page behind does not scroll
+    const onKey = e => { if (e.key === "Escape") onClose(); };
+    document.addEventListener("keydown", onKey);
+    const f = setTimeout(() => { const el = boxRef.current && boxRef.current.querySelector("button[role=radio]"); if (el) el.focus(); }, 50);
+    return () => { document.body.style.overflow = prev; document.removeEventListener("keydown", onKey); clearTimeout(f); };
+  }, [open]);          // eslint-disable-line react-hooks/exhaustive-deps
 
-  const openForm = () => { openedAt.current = Date.now(); setFormOpen(true); setErr(""); };
+  if (!open) return null;
 
   const submit = async e => {
     e.preventDefault();
@@ -70,7 +110,7 @@ export default function Reviews() {
       const r = await res.json();
       if (r && r.success) {
         try { localStorage.setItem(LAST_KEY, String(Date.now())); } catch (x) { /* ignore */ }
-        setSent(true); setFormOpen(false); setRating(0); setName(""); setText("");
+        setSent(true); setRating(0); setName(""); setText("");
       } else {
         const code = r && r.error;
         setErr(code === "too_fast" ? T.errFast : code === "no_links" ? T.errLinks : code === "rating_required" ? T.errRate : code === "text_required" ? T.errMsg : T.errNet);
@@ -79,9 +119,71 @@ export default function Reviews() {
     setBusy(false);
   };
 
+  const shownStar = hover || rating;
+  return createPortal(
+    <div className="rv-back" onMouseDown={e => { if (e.target === e.currentTarget && !busy) onClose(); }}>
+      <div className="rv-modal" role="dialog" aria-modal="true" aria-labelledby="rv-mh" ref={boxRef}>
+        <div className="rv-formhead">
+          <h3 id="rv-mh">{sent ? "✅" : "✍️"} {sent ? T.thanksTitle : T.formTitle}</h3>
+          <button type="button" className="rv-x" aria-label={T.close} onClick={onClose}>✕</button>
+        </div>
+
+        {sent ? (
+          <>
+            <p className="rv-thanksmsg">{T.thanks}</p>
+            <button type="button" className="rv-send" onClick={onClose}>{T.close}</button>
+          </>
+        ) : (
+          <form onSubmit={submit} noValidate>
+            <div className="rv-lbl" id="rv-rate-l">{T.rate} *</div>
+            <div className="rv-pick" role="radiogroup" aria-labelledby="rv-rate-l" onMouseLeave={() => setHover(0)}>
+              {[1, 2, 3, 4, 5].map(n => (
+                <button key={n} type="button" role="radio" aria-checked={rating === n} aria-label={`${n} – ${T.stars[n - 1]}`}
+                  className={n <= shownStar ? "on" : ""} onMouseEnter={() => setHover(n)} onClick={() => { setRating(n); setErr(""); }}>★</button>
+              ))}
+            </div>
+            <div className="rv-starname" aria-live="polite">{shownStar ? T.stars[shownStar - 1] : ""}</div>
+
+            <label className="rv-lbl" htmlFor="rv-name">{T.name}</label>
+            <input id="rv-name" type="text" maxLength={40} value={name} placeholder={T.namePh} autoComplete="given-name" onChange={e => setName(e.target.value)} />
+
+            <label className="rv-lbl" htmlFor="rv-text">{T.msg} *</label>
+            <textarea id="rv-text" rows={4} maxLength={MAX_TEXT} value={text} placeholder={T.msgPh} onChange={e => { setText(e.target.value); setErr(""); }} />
+            <div className="rv-cnt">{text.length}/{MAX_TEXT}</div>
+
+            {/* honeypot: hidden from people, bots tend to fill it */}
+            <div className="rv-hp" aria-hidden="true">
+              <label htmlFor="rv-web">Website</label>
+              <input id="rv-web" type="text" name="website" tabIndex={-1} autoComplete="off" value={trap} onChange={e => setTrap(e.target.value)} />
+            </div>
+
+            {err && <div className="rv-err" role="alert">⚠️ {err}</div>}
+            <button type="submit" className="rv-send" disabled={busy}>{busy ? T.sending : T.send}</button>
+            <button type="button" className="rv-cancel" onClick={onClose} disabled={busy}>{T.cancel}</button>
+          </form>
+        )}
+      </div>
+    </div>,
+    document.body
+  );
+}
+
+// Reviews list (above the footer) + the popup
+export default function Reviews() {
+  const { lang } = useI18n();
+  const T = REV[lang === "en" ? "en" : "ta"];
+  const data = useReviewData();
+  const [showAll, setShowAll] = useState(false);
+  const [open, setOpen] = useState(false);
+
+  useEffect(() => {
+    const on = () => setOpen(true);
+    window.addEventListener(OPEN_EVT, on);
+    return () => window.removeEventListener(OPEN_EVT, on);
+  }, []);
+
   const list = data && data.reviews ? data.reviews : [];
   const shown = showAll ? list : list.slice(0, SHOW_FIRST);
-  const shownStar = hover || rating;
 
   return (
     <section className="rv" id="reviews" aria-labelledby="rv-h">
@@ -108,41 +210,8 @@ export default function Reviews() {
       </div>
       {!showAll && list.length > SHOW_FIRST && <button type="button" className="rv-more" onClick={() => setShowAll(true)}>{T.more} ({list.length - SHOW_FIRST})</button>}
 
-      {sent && <div className="rv-thanks" role="status">✅ {T.thanks}</div>}
-
-      {!formOpen && !sent && <button type="button" className="rv-open" onClick={openForm}>{T.open}</button>}
-
-      {formOpen && (
-        <form className="rv-form" onSubmit={submit} noValidate>
-          <div className="rv-formhead"><h3>{T.formTitle}</h3><button type="button" className="rv-x" aria-label={T.cancel} onClick={() => { setFormOpen(false); setErr(""); }}>✕</button></div>
-
-          <div className="rv-lbl" id="rv-rate-l">{T.rate} *</div>
-          <div className="rv-pick" role="radiogroup" aria-labelledby="rv-rate-l" onMouseLeave={() => setHover(0)}>
-            {[1, 2, 3, 4, 5].map(n => (
-              <button key={n} type="button" role="radio" aria-checked={rating === n} aria-label={`${n} – ${T.stars[n - 1]}`}
-                className={n <= shownStar ? "on" : ""} onMouseEnter={() => setHover(n)} onClick={() => { setRating(n); setErr(""); }}>★</button>
-            ))}
-          </div>
-          <div className="rv-starname" aria-live="polite">{shownStar ? T.stars[shownStar - 1] : ""}</div>
-
-          <label className="rv-lbl" htmlFor="rv-name">{T.name}</label>
-          <input id="rv-name" type="text" maxLength={40} value={name} placeholder={T.namePh} autoComplete="given-name" onChange={e => setName(e.target.value)} />
-
-          <label className="rv-lbl" htmlFor="rv-text">{T.msg} *</label>
-          <textarea id="rv-text" rows={4} maxLength={MAX_TEXT} value={text} placeholder={T.msgPh} onChange={e => { setText(e.target.value); setErr(""); }} />
-          <div className="rv-cnt">{text.length}/{MAX_TEXT}</div>
-
-          {/* honeypot: hidden from people, bots tend to fill it */}
-          <div className="rv-hp" aria-hidden="true">
-            <label htmlFor="rv-web">Website</label>
-            <input id="rv-web" type="text" name="website" tabIndex={-1} autoComplete="off" value={trap} onChange={e => setTrap(e.target.value)} />
-          </div>
-
-          {err && <div className="rv-err" role="alert">⚠️ {err}</div>}
-          <button type="submit" className="rv-send" disabled={busy}>{busy ? T.sending : T.send}</button>
-          <button type="button" className="rv-cancel" onClick={() => { setFormOpen(false); setErr(""); }} disabled={busy}>{T.cancel}</button>
-        </form>
-      )}
+      <button type="button" className="rv-open" onClick={() => setOpen(true)}>{T.open}</button>
+      <ReviewModal open={open} onClose={() => setOpen(false)} />
     </section>
   );
 }
