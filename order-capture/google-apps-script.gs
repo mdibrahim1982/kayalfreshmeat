@@ -30,6 +30,7 @@ var ORDER_FIELDS = [
   ["items", "Items", /^items$/i],
   ["total", "Total", /^total/i],
   ["itemDetails", "Item Details", /item\s*details/i],
+  ["navLink", "Map Link", /map\s*link|nav(igation)?\s*(link|url)|location\s*(link|url)/i], // the customer's shared location as a Google Maps link (the column is added automatically)
   ["homePickup", "Home Pickup", /home\s*pick/i] // "Yes" when the customer collects the order from home (no delivery charge)
 ];
 
@@ -37,6 +38,30 @@ function isPending_(status) { return /நிலுவை|pending/i.test(String(s
 
 function json_(o) { return ContentService.createTextOutput(JSON.stringify(o)).setMimeType(ContentService.MimeType.JSON); }
 function norm_(s) { return String(s === null || s === undefined ? "" : s).replace(/\s+/g, " ").trim().toLowerCase(); }
+
+// The customer's Google Maps link for an order row: the "Map Link" column if it has one, otherwise the first cell of the row
+// (any column, even one with another name) that holds a Google Maps link.
+var MAPS_URL_RE = /(?:https?:\/\/)?\S*(?:google\.[a-z.]+\/maps|googleusercontent\.com\/maps|maps\.app\.goo\.gl|goo\.gl\/maps|maps\.google\.|g\.page|g\.co\/kgs|share\.google|maps\.apple\.com)\S*/i;
+// Links attached to a cell's text (a clickable label or chip shows words, not the address): all link URLs in one sheet row
+function richLinks_(sh, row, width) {
+  var out = [];
+  try {
+    sh.getRange(row, 1, 1, width).getRichTextValues()[0].forEach(function (rt) {
+      if (!rt) { return; }
+      var u = rt.getLinkUrl(); if (u) { out.push(u); }
+      rt.getRuns().forEach(function (run) { var x = run.getLinkUrl(); if (x) { out.push(x); } });
+    });
+  } catch (e) { /* not available: the plain text is still searched */ }
+  return out;
+}
+function mapLinkInRow_(r, col, extra) {
+  var cells = (col ? [r[col - 1]].concat(r) : r.slice()).concat(extra || []);
+  for (var i = 0; i < cells.length; i++) {
+    var m = MAPS_URL_RE.exec(String(cells[i] === null || cells[i] === undefined ? "" : cells[i]));
+    if (m) { var u = m[0].replace(/[).,;]+$/, ""); return clean_(/^https?:/i.test(u) ? u : "https://" + u, 300); }
+  }
+  return "";
+}
 
 // ---------- Orders ----------
 function ordersColumns_(sh, readOnly) {
@@ -66,9 +91,16 @@ function saveOrder_(d) {
   var ss = SpreadsheetApp.getActiveSpreadsheet();
   var sh = ss.getSheetByName(ORDERS_SHEET) || ss.insertSheet(ORDERS_SHEET);
   var cols = ordersColumns_(sh);
+  // The first order that carries a shared location adds a "Map Link" column at the end of the Orders sheet (nothing else is changed)
+  if (d.navLink && !cols.navLink) { sh.getRange(1, Math.max(sh.getLastColumn(), 1) + 1).setValue("Map Link"); cols = ordersColumns_(sh); }
   var values = {};
   ORDER_FIELDS.forEach(function (f) { values[f[0]] = d[f[0]] === undefined ? "" : d[f[0]]; });
   values.itemDetails = JSON.stringify(d.itemDetails || []);
+  // Website orders follow the same rule: a date in the past (an old page left open) moves to the current delivery date
+  try {
+    var eff = effectiveDeliveryISO_(), dayNow = orderDeliveryDate_(values.delivery, "");
+    if (dayNow && dayNow < eff) { values.delivery = Utilities.formatDate(new Date(eff + "T12:00:00Z"), "UTC", "EEEE, d MMMM yyyy") + " (" + eff + ")"; }
+  } catch (eDate) { /* keep the date the customer saw */ }
 
   var found = 0;
   if (cols.orderId && sh.getLastRow() > 1) {
@@ -234,6 +266,38 @@ function stockDetails_(items) {
 }
 // Does an order created at this time belong to the current week's stock counts?
 function countsForStock_(created) { var day = createdDay_(created); return !!day && day >= weekStart_(); }
+// Weekly limit check for hand-entered orders: returns the products whose weekly limit this order would exceed
+// (an edit only has to fit what is left after taking its own old quantities out).
+function overLimit_(items, oldItems) {
+  var p = productsInfo_(), over = [];
+  if (!p || !p.limit || p.sh.getLastRow() < 2) { return over; }
+  var n = p.sh.getLastRow() - 1;
+  var names = p.sh.getRange(2, p.name, n, 1).getValues();
+  var ordered = p.sh.getRange(2, p.ordered, n, 1).getValues();
+  var limits = p.sh.getRange(2, p.limit, n, 1).getValues();
+  function sum(list) {
+    var t = {}, label = {};
+    stockDetails_(list).forEach(function (it) {
+      var ap = appProduct_(it.name, it.id) || appProduct_(it.id, it.id);
+      var k = ap ? ap.id : "name:" + key_(it.name);
+      t[k] = (t[k] || 0) + num_(it.quantity); label[k] = ap ? ap.name : it.name;
+    });
+    return { t: t, label: label };
+  }
+  var want = sum(items), had = sum(oldItems || []), seen = {};
+  for (var r = 0; r < n; r++) {
+    var ap2 = appProduct_(names[r][0]);
+    var k2 = ap2 ? ap2.id : "name:" + key_(names[r][0]);
+    if (seen[k2] || !want.t[k2]) { continue; }
+    seen[k2] = true;
+    var lim = numberOrNull_(limits[r][0]);
+    if (lim === null) { continue; }
+    var free = Math.max(0, Math.round((lim - (num_(ordered[r][0]) - (had.t[k2] || 0))) * 100) / 100);
+    if (want.t[k2] > free + 0.0001) { over.push({ name: want.label[k2], limit: lim, left: free, wanted: Math.round(want.t[k2] * 100) / 100 }); }
+  }
+  return over;
+}
+
 // The website order code (doPost) uses the script lock, the planner the document lock: take the script lock too
 // whenever the Products sheet is changed, so the two can never overwrite each other's counts.
 function withScriptLock_(fn) {
@@ -636,11 +700,11 @@ function resetAll_() {
 // Sheet "Delivery Plan" (created automatically). Admin only: uses the same ANALYTICS_ADMIN_KEY and the same
 // separate lock as the analytics. It never touches the Orders / Products sheets.
 var DELIVERY_SHEET = "Delivery Plan";
-var DELIVERY_HEADERS = ["ID", "Delivery Date", "Zone", "Street", "Customer Name", "Mobile", "Address", "Items", "Items Value", "Delivery Charge", "Total", "Item Details", "Created At", "Updated At", "Payment"];
-var DP = { id: 1, date: 2, zone: 3, street: 4, name: 5, mobile: 6, address: 7, items: 8, subtotal: 9, charge: 10, total: 11, details: 12, created: 13, updated: 14, payment: 15 };
+var DELIVERY_HEADERS = ["ID", "Delivery Date", "Zone", "Street", "Customer Name", "Mobile", "Address", "Items", "Items Value", "Delivery Charge", "Total", "Item Details", "Created At", "Updated At", "Payment", "Add On"];
+var DP = { id: 1, date: 2, zone: 3, street: 4, name: 5, mobile: 6, address: 7, items: 8, subtotal: 9, charge: 10, total: 11, details: 12, created: 13, updated: 14, payment: 15, addOn: 16 };
 var DELIVERY_ZONES = ["Zone 1", "Zone 2", "Zone 3", "Home Pickup", "Unassigned"];
 var HOME_PICKUP = "Home Pickup";
-var DP_FORMATS = ["@", "@", "@", "@", "@", "@", "@", "@", "0", "0", "0", "@", "@", "@", "@"];
+var DP_FORMATS = ["@", "@", "@", "@", "@", "@", "@", "@", "0", "0", "0", "@", "@", "@", "@", "@"];
 
 function deliverySheet_() {
   var ss = SpreadsheetApp.getActiveSpreadsheet();
@@ -663,7 +727,7 @@ function deliveryEntry_(r) {
     id: String(r[DP.id - 1]), deliveryDate: dayKey_(r[DP.date - 1]), zone: String(r[DP.zone - 1]), street: String(r[DP.street - 1]),
     name: String(r[DP.name - 1]), mobile: String(r[DP.mobile - 1]), address: String(r[DP.address - 1]), items: items,
     subtotal: Number(r[DP.subtotal - 1]) || 0, deliveryCharge: Number(r[DP.charge - 1]) || 0, total: Number(r[DP.total - 1]) || 0,
-    createdAt: String(r[DP.created - 1]),
+    createdAt: String(r[DP.created - 1]), addOn: String(r[DP.addOn - 1] || ""),
     payment: String(r[DP.payment - 1]) === "Paid" ? "Paid" : "COD" // hand-entered orders without a Payment value are cash on delivery
   };
 }
@@ -706,7 +770,7 @@ function deliveryValid_(d) {
   if (bad) { return { error: "An item is not valid." }; }
   var charge = Number(e.deliveryCharge) || 0;
   if (!(charge >= 0 && charge <= 500) || charge !== Math.round(charge)) { return { error: "Delivery charge is not valid." }; }
-  return { ok: { id: String(e.id || ""), date: date, zone: e.zone, street: street, name: name, mobile: mobile, address: address, items: items, subtotal: subtotal, charge: charge, total: subtotal + charge, payment: e.payment === "Paid" ? "Paid" : "COD" } };
+  return { ok: { id: String(e.id || ""), date: date, zone: e.zone, street: street, name: name, mobile: mobile, address: address, items: items, subtotal: subtotal, charge: charge, total: subtotal + charge, payment: e.payment === "Paid" ? "Paid" : "COD", addOn: clean_(e.addOn, 200) } };
 }
 
 // Adds a new entry, or replaces the entry with the same ID
@@ -719,9 +783,19 @@ function deliverySave_(d) {
   var created = row ? String(sh.getRange(row, DP.created).getValue()) : now;
   var oldItems = [];
   if (row) { try { oldItems = JSON.parse(String(sh.getRange(row, DP.details).getValue() || "[]")); } catch (e) { oldItems = []; } }
+  if (countsForStock_(created)) { // a hand-entered order may not go past the weekly limit
+    var over = withScriptLock_(function () { return overLimit_(x.items, oldItems); });
+    if (over.length) {
+      return { success: false, error: "limit", over: over, message: "Weekly limit reached: " + over.map(function (o) { return o.name + " (only " + o.left + " left, you entered " + o.wanted + ")"; }).join(", ") };
+    }
+  }
+  // A new order is never put on a delivery date that has already passed or is still inside the closure window:
+  // it goes to the special delivery date when one is set, else to the next Sunday.
+  var movedFrom = "";
+  if (!row && String(x.date) < effectiveDeliveryISO_()) { movedFrom = x.date; x.date = effectiveDeliveryISO_(); }
   var id = row ? x.id : "D" + Utilities.formatDate(new Date(), ANALYTICS_TZ, "yyMMddHHmmss") + Math.floor(Math.random() * 900 + 100);
   var itemsText = x.items.map(function (i) { return i.name + ": " + i.qtyText + " - Rs." + i.amount; }).join("\n");
-  var values = [id, x.date, x.zone, x.street, x.name, x.mobile, x.address, itemsText, x.subtotal, x.charge, x.total, JSON.stringify(x.items), created, now, x.payment];
+  var values = [id, x.date, x.zone, x.street, x.name, x.mobile, x.address, itemsText, x.subtotal, x.charge, x.total, JSON.stringify(x.items), created, now, x.payment, x.addOn];
   var target = row || Math.max(last, 1) + 1;
   ensureRows_(sh, target);
   var rng = sh.getRange(target, 1, 1, DELIVERY_HEADERS.length);
@@ -735,7 +809,7 @@ function deliverySave_(d) {
       return addOrdered_(stockDetails_(x.items), 1);
     });
   }
-  return { success: true, entry: deliveryEntry_(values), stockUpdated: stockUpdated, notFoundInProducts: missing };
+  return { success: true, entry: deliveryEntry_(values), stockUpdated: stockUpdated, notFoundInProducts: missing, movedFrom: movedFrom };
 }
 
 function deliveryDelete_(d) {
@@ -822,7 +896,7 @@ function deliveryOrders_(d) {
   var cols = ordersColumns_(sh, true), counts = {};
   var rows = sh.getRange(2, 1, sh.getLastRow() - 1, sh.getLastColumn()).getValues();
   function cell(r, k, max) { return cols[k] ? clean_(r[cols[k] - 1], max || 600) : ""; }
-  rows.forEach(function (r) {
+  rows.forEach(function (r, ri) {
     var id = cols.orderId ? String(r[cols.orderId - 1]).trim() : "";
     if (!id) { return; }
     if (cols.status && isPending_(r[cols.status - 1])) { return; }
@@ -837,7 +911,7 @@ function deliveryOrders_(d) {
       orderId: clean_(id, 60), status: cell(r, "status", 60), payment: paymentOf_(cols.status ? r[cols.status - 1] : ""),
       createdAt: cols.time ? (r[cols.time - 1] instanceof Date ? Utilities.formatDate(r[cols.time - 1], ANALYTICS_TZ, "yyyy-MM-dd HH:mm:ss") : clean_(r[cols.time - 1], 40)) : "",
       name: cell(r, "name", 80), mobile: cell(r, "mobile", 20), alt: cell(r, "alt", 20), address: cell(r, "address", 400),
-      area: cell(r, "area", 80), landmark: cell(r, "landmark", 600), notes: cell(r, "notes", 400),
+      area: cell(r, "area", 80), landmark: cell(r, "landmark", 600), notes: cell(r, "notes", 400), navLink: mapLinkInRow_(r, cols.navLink, richLinks_(sh, ri + 2, r.length)),
       items: items, itemDetails: details, homePickup: /^(yes|y|true)/i.test(cell(r, "homePickup", 10)),
       total: Number(String(cols.total ? r[cols.total - 1] : 0).replace(/[^\d.]/g, "")) || 0, deliveryDate: day
     });
@@ -898,7 +972,7 @@ function deliveryOrderEdit_(d) {
   if (v.error) { return { success: false, error: v.error }; }
   var x = v.ok;
   var saved = { name: x.name, mobile: x.mobile, address: x.address, street: x.street, zone: x.zone, homePickup: x.zone === HOME_PICKUP,
-    items: x.items, subtotal: x.subtotal, deliveryCharge: x.charge, total: x.total, payment: x.payment };
+    items: x.items, subtotal: x.subtotal, deliveryCharge: x.charge, total: x.total, payment: x.payment, addOn: x.addOn };
   var sh = editsSheet_(true), last = lastRowInCol_(sh, 1), row = findRow_(sh, 1, last, id);
   var now = Utilities.formatDate(new Date(), ANALYTICS_TZ, "yyyy-MM-dd HH:mm:ss");
   var target = row || Math.max(last, 1) + 1;
@@ -916,6 +990,143 @@ function deliveryOrderReset_(d) {
   var row = findRow_(sh, 1, lastRowInCol_(sh, 1), clean_(d.orderId, 60));
   if (row) { sh.deleteRow(row); }
   return { success: true };
+}
+
+// ---------- Delivery planner: payment status set by the delivery person ----------
+// Sheet "Delivery Payments" (Entry ID | Status | Updated At). Entry ID = the planner's order id ("W" + order no for website
+// orders). Status is one of GPAY-PENDING, GPAY-PAID, CASH-PENDING, CASH-PAID. It never changes the Orders sheet; orders paid on
+// the website before delivery are shown as "paid before delivery" by the planner without a row here.
+var PAYSTATUS_SHEET = "Delivery Payments";
+var PAY_STATUSES = ["GPAY-PENDING", "GPAY-PAID", "CASH-PENDING", "CASH-PAID"];
+function paySheet_(create) {
+  var ss = SpreadsheetApp.getActiveSpreadsheet();
+  var sh = ss.getSheetByName(PAYSTATUS_SHEET);
+  if (!sh && create) {
+    sh = ss.insertSheet(PAYSTATUS_SHEET);
+    sh.getRange(1, 1, 1, 3).setValues([["Entry ID", "Status", "Updated At"]]).setFontWeight("bold");
+    sh.setFrozenRows(1);
+  }
+  return sh;
+}
+var UND_REASONS = ["UND-PHONE", "UND-DOOR", "UND-LOCATION"]; // Phone Un Answered, Door Not Opened, Location Not Clear
+function deliveryPayList_(d) {
+  var sh = paySheet_(false), out = {};
+  if (sh && sh.getLastRow() > 1) {
+    sh.getRange(2, 1, sh.getLastRow() - 1, 2).getValues().forEach(function (r) {
+      var id = String(r[0]), st = String(r[1]);
+      if (id !== "" && (PAY_STATUSES.indexOf(st) >= 0 || (id.indexOf("DLV:") === 0 && st === "DELIVERED") || (id.indexOf("UND:") === 0 && UND_REASONS.indexOf(st) >= 0))) { out[id] = st; }
+    });
+  }
+  return { success: true, statuses: out };
+}
+function deliveryPaySet_(d) {
+  var id = clean_(d.id, 60), st = String(d.status || "");
+  if (!id) { return { success: false, error: "Order is required." }; }
+  // "" clears a flag (Undo). Ids starting with "DLV:" hold the "delivered" flag; every other id holds a payment status.
+  var isDel = id.indexOf("DLV:") === 0, isUnd = id.indexOf("UND:") === 0; // "UND:" ids hold the reason an order could not be delivered
+  if (st !== "" && !(isDel ? st === "DELIVERED" : isUnd ? UND_REASONS.indexOf(st) >= 0 : PAY_STATUSES.indexOf(st) >= 0)) { return { success: false, error: "invalid_status" }; }
+  var sh = paySheet_(true), last = lastRowInCol_(sh, 1), row = findRow_(sh, 1, last, id);
+  var now = Utilities.formatDate(new Date(), ANALYTICS_TZ, "yyyy-MM-dd HH:mm:ss");
+  var target = row || Math.max(last, 1) + 1;
+  ensureRows_(sh, target);
+  var rng = sh.getRange(target, 1, 1, 3);
+  rng.setNumberFormats([["@", "@", "@"]]);
+  rng.setValues([[id, st, now]]);
+  return { success: true, status: st };
+}
+
+// ---------- Delivery planner: street pins placed on the map ----------
+// Sheet "Delivery Map Pins" (Street | X | Y | Updated At). X / Y are pixels on the planner's map picture (2296 x 1623).
+// A street without a row here uses the default position built into the planner. It never touches Orders / Products.
+var PINS_SHEET = "Delivery Map Pins";
+function pinsSheet_(create) {
+  var ss = SpreadsheetApp.getActiveSpreadsheet();
+  var sh = ss.getSheetByName(PINS_SHEET);
+  if (!sh && create) {
+    sh = ss.insertSheet(PINS_SHEET);
+    sh.getRange(1, 1, 1, 4).setValues([["Street", "X", "Y", "Updated At"]]).setFontWeight("bold");
+    sh.setFrozenRows(1);
+  }
+  return sh;
+}
+function deliveryPinsList_(d) {
+  var sh = pinsSheet_(false), out = {};
+  if (sh && sh.getLastRow() > 1) {
+    sh.getRange(2, 1, sh.getLastRow() - 1, 3).getValues().forEach(function (r) {
+      var st = String(r[0]), x = Number(r[1]), y = Number(r[2]);
+      if (st && isFinite(x) && isFinite(y)) { out[st] = { x: x, y: y }; }
+    });
+  }
+  return { success: true, pins: out };
+}
+function deliveryPinSet_(d) {
+  var st = clean_(d.street, 80), x = Number(d.x), y = Number(d.y);
+  if (!st) { return { success: false, error: "Street is required." }; }
+  if (!isFinite(x) || !isFinite(y) || x < 0 || y < 0 || x > 2296 || y > 1623) { return { success: false, error: "invalid_position" }; }
+  var sh = pinsSheet_(true), last = lastRowInCol_(sh, 1), row = findRow_(sh, 1, last, st);
+  var now = Utilities.formatDate(new Date(), ANALYTICS_TZ, "yyyy-MM-dd HH:mm:ss");
+  var target = row || Math.max(last, 1) + 1;
+  ensureRows_(sh, target);
+  var rng = sh.getRange(target, 1, 1, 4);
+  rng.setNumberFormats([["@", "0", "0", "@"]]);
+  rng.setValues([[st, Math.round(x), Math.round(y), now]]);
+  return { success: true };
+}
+function deliveryPinDelete_(d) {
+  var st = clean_(d.street, 80), sh = pinsSheet_(false);
+  if (!st || !sh) { return { success: true }; }
+  var row = findRow_(sh, 1, lastRowInCol_(sh, 1), st);
+  if (row) { sh.deleteRow(row); }
+  return { success: true };
+}
+
+// ---------- Customers: search box in the planner + "first order?" check for the website ----------
+function last10_(v) { return String(v === null || v === undefined ? "" : v).replace(/\D/g, "").slice(-10); }
+// Every customer seen in the Orders sheet and the Delivery Plan sheet (newest first), one per mobile + name. Read-only.
+function deliveryCustomers_(d) {
+  var ss = SpreadsheetApp.getActiveSpreadsheet(), seen = {}, out = [];
+  function add(c) {
+    var m = last10_(c.mobile), key = m + "|" + String(c.name).toLowerCase().trim();
+    if (!/^[6-9]\d{9}$/.test(m) || !String(c.name).trim() || seen[key]) { return; }
+    seen[key] = 1; c.mobile = m; out.push(c);
+  }
+  var dsh = ss.getSheetByName(DELIVERY_SHEET);
+  if (dsh && dsh.getLastRow() > 1) {
+    var drows = dsh.getRange(2, 1, dsh.getLastRow() - 1, DELIVERY_HEADERS.length).getValues();
+    for (var i = drows.length - 1; i >= 0 && out.length < 3000; i--) {
+      var r = drows[i];
+      if (String(r[0]) === "") { continue; }
+      add({ name: clean_(r[DP.name - 1], 80), mobile: r[DP.mobile - 1], address: clean_(r[DP.address - 1], 300), street: clean_(r[DP.street - 1], 80), alt: "", area: "", landmark: "", navLink: "" });
+    }
+  }
+  var sh = ss.getSheetByName(ORDERS_SHEET);
+  if (sh && sh.getLastRow() > 1) {
+    var cols = ordersColumns_(sh, true), rows = sh.getRange(2, 1, sh.getLastRow() - 1, sh.getLastColumn()).getValues();
+    var cell = function (r, k, max) { return cols[k] ? clean_(r[cols[k] - 1], max || 300) : ""; };
+    for (var j = rows.length - 1; j >= 0 && out.length < 3000; j--) {
+      var o = rows[j];
+      add({ name: cell(o, "name", 80), mobile: cols.mobile ? o[cols.mobile - 1] : "", alt: cell(o, "alt", 20), address: cell(o, "address", 300), area: cell(o, "area", 80), landmark: cell(o, "landmark", 300), street: "", navLink: mapLinkInRow_(o, cols.navLink) });
+    }
+  }
+  return { success: true, customers: out };
+}
+// true when this mobile number appears in the Orders or Delivery Plan sheet (the website only receives yes / no)
+function customerKnown_(mobile) {
+  var m = last10_(mobile), ss = SpreadsheetApp.getActiveSpreadsheet();
+  var sh = ss.getSheetByName(ORDERS_SHEET);
+  if (sh && sh.getLastRow() > 1) {
+    var cols = ordersColumns_(sh, true);
+    if (cols.mobile) {
+      var v = sh.getRange(2, cols.mobile, sh.getLastRow() - 1, 1).getValues();
+      for (var i = 0; i < v.length; i++) { if (last10_(v[i][0]) === m) { return true; } }
+    }
+  }
+  var dsh = ss.getSheetByName(DELIVERY_SHEET);
+  if (dsh && dsh.getLastRow() > 1) {
+    var dv = dsh.getRange(2, DP.mobile, dsh.getLastRow() - 1, 1).getValues();
+    for (var k = 0; k < dv.length; k++) { if (last10_(dv[k][0]) === m) { return true; } }
+  }
+  return false;
 }
 
 // ---------- Store closure ("Close the store" switch in the Delivery Planner) ----------
@@ -936,13 +1147,45 @@ function nextDeliveryISO_() {
   var d = new Date(Date.UTC(ist.getUTCFullYear(), ist.getUTCMonth(), ist.getUTCDate() + add));
   return d.toISOString().substring(0, 10);
 }
+// The delivery date orders are really going out on: the special delivery date when one is set, else the next Sunday
+function effectiveDeliveryISO_() { var n = deliveryNotice_(); return n.date || nextDeliveryISO_(); }
 function storeIsClosed_() {
   var c = storeClosure_();
-  return c.closed && nextDeliveryISO_() <= c.date;
+  return c.closed && effectiveDeliveryISO_() <= c.date;
+}
+// "Special delivery date": the store is open, but orders can only be delivered on a later date (a function / event).
+// Kept as {date, message}; it applies until that date has passed. The website tells the customer before they order.
+var NOTICE_PROP = "DELIVERY_NOTICE";
+function deliveryNotice_() {
+  try {
+    var n = JSON.parse(PropertiesService.getScriptProperties().getProperty(NOTICE_PROP) || "null");
+    if (n && /^\d{4}-\d{2}-\d{2}$/.test(String(n.date)) && String(n.date) >= nextDeliveryISO_()) { return { date: String(n.date), message: String(n.message || "") }; }
+  } catch (e) { /* none */ }
+  return { date: "", message: "" };
 }
 function storeStatus_(d) {
-  var c = storeClosure_();
-  return { success: true, closed: c.closed, date: c.date, message: c.message, active: c.closed && nextDeliveryISO_() <= c.date, nextDelivery: nextDeliveryISO_() };
+  var c = storeClosure_(), n = deliveryNotice_();
+  return { success: true, closed: c.closed, date: c.date, message: c.message, active: c.closed && effectiveDeliveryISO_() <= c.date, nextDelivery: effectiveDeliveryISO_(), normalDelivery: nextDeliveryISO_(), noticeDate: n.date, noticeMessage: n.message };
+}
+function deliveryNoticeSet_(d) {
+  var props = PropertiesService.getScriptProperties(), date = String(d.date || "");
+  if (!date) { props.deleteProperty(NOTICE_PROP); return storeStatus_(); }
+  if (!/^\d{4}-\d{2}-\d{2}$/.test(date) || date < nextDeliveryISO_()) { return { success: false, error: "invalid_date" }; }
+  props.setProperty(NOTICE_PROP, JSON.stringify({ date: date, message: clean_(d.message, 300) }));
+  return storeStatus_();
+}
+
+// ---------- Street codes shown on the map buttons (editable in the planner) ----------
+var CODES_PROP = "STREET_CODES";
+function streetCodes_() { try { return JSON.parse(PropertiesService.getScriptProperties().getProperty(CODES_PROP) || "{}") || {}; } catch (e) { return {}; } }
+function deliveryCodesList_(d) { return { success: true, codes: streetCodes_() }; }
+function deliveryCodeSet_(d) {
+  var st = clean_(d.street, 80), code = clean_(d.code, 6).toUpperCase();
+  if (!st) { return { success: false, error: "Street is required." }; }
+  var all = streetCodes_();
+  if (code) { all[st] = code; } else { delete all[st]; }
+  PropertiesService.getScriptProperties().setProperty(CODES_PROP, JSON.stringify(all));
+  return { success: true, codes: all };
 }
 function storeSet_(d) {
   var props = PropertiesService.getScriptProperties();
@@ -958,7 +1201,14 @@ function analyticsAdmin_(d) {
   if (denied) { return denied; }
   switch (d.type) {
     case "analytics-stats": return analyticsStats_();
+    case "analytics-reviews-list": return reviewsAdminList_(d);
+    case "analytics-review-set": return reviewSetStatus_(d);
+    case "analytics-review-delete": return reviewDelete_(d);
     case "analytics-export": return analyticsExport_(d);
+    case "delivery-bundle": return { success: true, list: deliveryList_(d), orders: deliveryOrders_(d), pay: deliveryPayList_(d), pins: deliveryPinsList_(d), codes: streetCodes_() }; // one request instead of four
+    case "delivery-notice-set": return deliveryNoticeSet_(d);
+    case "delivery-codes-list": return deliveryCodesList_(d);
+    case "delivery-code-set": return deliveryCodeSet_(d);
     case "delivery-list": return deliveryList_(d);
     case "delivery-save": return deliverySave_(d);
     case "delivery-delete": return deliveryDelete_(d);
@@ -966,6 +1216,12 @@ function analyticsAdmin_(d) {
     case "delivery-assign": return deliveryAssign_(d);
     case "delivery-order-edit": return deliveryOrderEdit_(d);
     case "delivery-order-reset": return deliveryOrderReset_(d);
+    case "delivery-pay-list": return deliveryPayList_(d);
+    case "delivery-pay-set": return deliveryPaySet_(d);
+    case "delivery-customers": return deliveryCustomers_(d);
+    case "delivery-pins-list": return deliveryPinsList_(d);
+    case "delivery-pin-set": return deliveryPinSet_(d);
+    case "delivery-pin-delete": return deliveryPinDelete_(d);
     case "delivery-store-get": return storeStatus_(d);
     case "delivery-store-set": return storeSet_(d);
     case "analytics-reset-today":
@@ -986,17 +1242,173 @@ function analyticsRoute_(e) {
   if (!d || typeof d.type !== "string") { return null; }
   var isTrack = d.type === "pageview";
   if (!isTrack && d.type.indexOf("analytics-") !== 0 && d.type.indexOf("delivery-") !== 0) { return null; }
+  // Reading never needs the lock, so several phones can load the planner at the same time without queueing.
+  if (READ_ONLY_[d.type]) {
+    try { return json_(analyticsAdmin_(d)); } catch (errR) { return json_({ success: false, error: lockError_(errR) }); }
+  }
   var lock = LockService.getDocumentLock();
   try {
-    lock.waitLock(20000);
+    // a page view gives up quickly (it can be skipped); an update waits its turn and, if the queue is too long, asks the app to retry
+    if (isTrack) { if (!lock.tryLock(3000)) { return json_({ success: false, error: "busy" }); } } else { lock.waitLock(25000); }
     var out = isTrack ? trackVisit_(d) : analyticsAdmin_(d);
     SpreadsheetApp.flush();
     return json_(out);
   } catch (err2) {
-    return json_({ success: false, error: String(err2) });
+    return json_({ success: false, error: lockError_(err2) });
   } finally {
     try { lock.releaseLock(); } catch (e3) { /* not held */ }
   }
+}
+var READ_ONLY_ = { "analytics-stats": 1, "analytics-reviews-list": 1, "delivery-list": 1, "delivery-orders": 1, "delivery-pay-list": 1, "delivery-customers": 1, "delivery-pins-list": 1, "delivery-store-get": 1, "delivery-bundle": 1, "delivery-codes-list": 1 };
+function lockError_(err) { var m = String(err); return /lock timeout|too many simultaneous|service invoked too many/i.test(m) ? "busy" : m; }
+
+// ---------- Customer reviews ----------
+// Sheet "Reviews" (created automatically): Review No | Created At | Name | Rating | Review | Status | Street.
+// New reviews arrive as "Pending". Only rows whose Status is "Approved" are shown on the website.
+// To approve: open the Reviews sheet and choose Approved in the Status column (dropdown). Use Rejected to hide a review.
+// Public (no key needed). Spam protection: hidden honeypot field, minimum fill-in time, 1 review per visitor per 10 minutes,
+// a limit per hour for the whole site, duplicate text check, and links are not accepted. Nothing here touches Orders / Products.
+var REVIEWS_SHEET = "Reviews";
+var REVIEW_HEADERS = ["Review No", "Created At", "Name", "Rating", "Review", "Status", "Street"];   // Street is optional (added after Status so older sheets keep working)
+var REVIEW_STATUSES = ["Pending", "Approved", "Rejected"];
+var REVIEW_MAX_TEXT = 600, REVIEW_MAX_NAME = 40, REVIEW_MAX_STREET = 60, REVIEW_MIN_MS = 3000;
+var REVIEW_VISITOR_WINDOW = 600, REVIEW_PER_HOUR = 20, REVIEW_LIST_MAX = 60, REVIEW_CACHE_SECS = 120;
+
+function reviewsSheet_(create) {
+  var ss = SpreadsheetApp.getActiveSpreadsheet();
+  var sh = ss.getSheetByName(REVIEWS_SHEET);
+  if (!sh && create) {
+    sh = ss.insertSheet(REVIEWS_SHEET);
+    sh.getRange(1, 1, 1, REVIEW_HEADERS.length).setValues([REVIEW_HEADERS]).setFontWeight("bold").setBackground("#d9ead3");
+    sh.setFrozenRows(1);
+    sh.setColumnWidth(2, 130); sh.setColumnWidth(3, 130); sh.setColumnWidth(5, 420); sh.setColumnWidth(6, 100);
+    sh.getRange(2, 5, sh.getMaxRows() - 1, 1).setWrap(true);
+    sh.getRange(2, 6, sh.getMaxRows() - 1, 1).setDataValidation(
+      SpreadsheetApp.newDataValidation().requireValueInList(REVIEW_STATUSES, true).setAllowInvalid(false).build());
+  }
+  // sheet made before the Street column existed: add its header
+  if (sh && String(sh.getRange(1, 7).getValue()).trim() === "") { sh.getRange(1, 7).setValue("Street").setFontWeight("bold").setBackground("#d9ead3"); sh.setColumnWidth(7, 160); }
+  return sh;
+}
+
+// Approved reviews only, newest first. Cached for a couple of minutes so many visitors do not each read the sheet.
+function reviewsList_() {
+  var cache = CacheService.getScriptCache();
+  var hit = cache.get("rv_list");
+  if (hit) { try { return JSON.parse(hit); } catch (e) { /* rebuild */ } }
+  var out = { success: true, count: 0, avg: 0, reviews: [] };
+  var sh = reviewsSheet_(false);
+  if (sh && sh.getLastRow() > 1) {
+    var rows = sh.getRange(2, 1, sh.getLastRow() - 1, REVIEW_HEADERS.length).getValues();
+    var sum = 0;
+    for (var i = rows.length - 1; i >= 0; i--) {
+      var r = rows[i];
+      if (String(r[5]).trim().toLowerCase() !== "approved") { continue; }
+      var rating = Math.round(Number(r[3]));
+      var text = String(r[4] === null || r[4] === undefined ? "" : r[4]).trim();
+      if (!(rating >= 1 && rating <= 5) || !text) { continue; }
+      var when = r[1] instanceof Date ? Utilities.formatDate(r[1], ANALYTICS_TZ, "yyyy-MM-dd") : String(r[1]).substring(0, 10);
+      out.count++; sum += rating;
+      if (out.reviews.length < REVIEW_LIST_MAX) { out.reviews.push({ name: String(r[2] || "").trim(), street: String(r[6] || "").trim(), rating: rating, text: text, date: when }); }
+    }
+    out.avg = out.count ? Math.round(sum / out.count * 10) / 10 : 0;
+  }
+  try { cache.put("rv_list", JSON.stringify(out), REVIEW_CACHE_SECS); } catch (e2) { /* too large: skip caching */ }
+  return out;
+}
+
+function reviewHash_(text) {
+  var b = Utilities.computeDigest(Utilities.DigestAlgorithm.MD5, text.toLowerCase().replace(/\s+/g, " "));
+  return b.map(function (x) { var h = (x < 0 ? x + 256 : x).toString(16); return h.length < 2 ? "0" + h : h; }).join("");
+}
+
+function reviewSubmit_(d) {
+  // Bots fill the hidden field or submit instantly: pretend it worked, save nothing.
+  if (String(d.website || "") !== "" || Number(d.ms) < REVIEW_MIN_MS) { return { success: true }; }
+  var rating = Math.round(Number(d.rating));
+  var text = clean_(d.text, REVIEW_MAX_TEXT);
+  var name = clean_(d.name, REVIEW_MAX_NAME);
+  var street = clean_(d.street, REVIEW_MAX_STREET);
+  if (!(rating >= 1 && rating <= 5)) { return { success: false, error: "rating_required" }; }
+  if (text.length < 3) { return { success: false, error: "text_required" }; }
+  if (/https?:\/\/|www\./i.test(text + " " + name + " " + street)) { return { success: false, error: "no_links" }; }
+  var cache = CacheService.getScriptCache();
+  var vid = /^[A-Za-z0-9_-]{8,64}$/.test(String(d.vid || "")) ? String(d.vid) : "anon";
+  if (cache.get("rv_v_" + vid)) { return { success: false, error: "too_fast" }; }
+  var hourKey = "rv_g_" + Utilities.formatDate(new Date(), ANALYTICS_TZ, "yyyyMMddHH");
+  var hourCount = Number(cache.get(hourKey)) || 0;
+  if (hourCount >= REVIEW_PER_HOUR) { return { success: false, error: "too_fast" }; }
+  var hk = "rv_d_" + reviewHash_(text);
+  if (cache.get(hk)) { return { success: true }; }      // same text again: already received
+  var lock = LockService.getDocumentLock();
+  if (!lock.tryLock(10000)) { return { success: false, error: "busy" }; }
+  try {
+    var sh = reviewsSheet_(true);
+    var row = Math.max(sh.getLastRow(), 1) + 1;
+    ensureRows_(sh, row);
+    var stamp = Utilities.formatDate(new Date(), ANALYTICS_TZ, "yyyy-MM-dd HH:mm");
+    sh.getRange(row, 1, 1, REVIEW_HEADERS.length).setValues([["R" + Utilities.formatDate(new Date(), ANALYTICS_TZ, "yyMMddHHmmss") + Math.floor(10 + Math.random() * 90), stamp, name, rating, text, "Pending", street]]);
+    sh.getRange(row, 2).setNumberFormat("@").setValue(stamp);
+    sh.getRange(row, 5).setWrap(true);
+    sh.getRange(row, 6).setDataValidation(SpreadsheetApp.newDataValidation().requireValueInList(REVIEW_STATUSES, true).setAllowInvalid(false).build());
+    SpreadsheetApp.flush();
+  } finally {
+    try { lock.releaseLock(); } catch (e) { /* not held */ }
+  }
+  cache.put("rv_v_" + vid, "1", REVIEW_VISITOR_WINDOW);
+  cache.put(hourKey, String(hourCount + 1), 3600);
+  cache.put(hk, "1", 86400);
+  return { success: true };
+}
+
+// Admin (dashboard #admin, uses ANALYTICS_ADMIN_KEY): all reviews with their status, and approve / reject / delete.
+function reviewsAdminList_(d) {
+  var out = { success: true, pending: 0, reviews: [] };
+  var sh = reviewsSheet_(false);
+  if (!sh || sh.getLastRow() < 2) { return out; }
+  var rows = sh.getRange(2, 1, sh.getLastRow() - 1, REVIEW_HEADERS.length).getValues();
+  for (var i = rows.length - 1; i >= 0 && out.reviews.length < 300; i--) {
+    var r = rows[i];
+    if (String(r[4] === null || r[4] === undefined ? "" : r[4]).trim() === "" && String(r[0]).trim() === "") { continue; }
+    var st = String(r[5] || "").trim(); var low = st.toLowerCase();
+    st = low === "approved" ? "Approved" : low === "rejected" ? "Rejected" : "Pending";
+    if (st === "Pending") { out.pending++; }
+    out.reviews.push({
+      row: i + 2, no: String(r[0]), created: r[1] instanceof Date ? Utilities.formatDate(r[1], ANALYTICS_TZ, "yyyy-MM-dd HH:mm") : String(r[1]),
+      name: String(r[2] || ""), street: String(r[6] || ""), rating: Math.round(Number(r[3])) || 0, text: String(r[4] === null || r[4] === undefined ? "" : r[4]), status: st
+    });
+  }
+  return out;
+}
+// The row number comes from the list the admin is looking at; the review number must still match, so a changed sheet can never hit the wrong row.
+function reviewRowFor_(sh, d) {
+  var row = Math.floor(Number(d.row));
+  if (!sh || !(row >= 2) || row > sh.getLastRow()) { return 0; }
+  return String(sh.getRange(row, 1).getValue()) === String(d.no) ? row : 0;
+}
+function reviewSetStatus_(d) {
+  var status = String(d.status || "");
+  if (REVIEW_STATUSES.indexOf(status) < 0) { return { success: false, error: "invalid" }; }
+  var sh = reviewsSheet_(false), row = reviewRowFor_(sh, d);
+  if (!row) { return { success: false, error: "review_not_found" }; }
+  sh.getRange(row, 6).setValue(status);
+  CacheService.getScriptCache().remove("rv_list");
+  return { success: true, status: status };
+}
+function reviewDelete_(d) {
+  var sh = reviewsSheet_(false), row = reviewRowFor_(sh, d);
+  if (!row) { return { success: false, error: "review_not_found" }; }
+  sh.deleteRow(row);
+  CacheService.getScriptCache().remove("rv_list");
+  return { success: true };
+}
+
+// POST {type:"review-submit", ...}. Own route, so reviews work even when the store is closed and never use the order lock.
+function reviewRoute_(e) {
+  var d;
+  try { d = JSON.parse(e.postData.contents); } catch (err) { return null; }
+  if (!d || d.type !== "review-submit") { return null; }
+  try { return json_(reviewSubmit_(d)); } catch (err2) { return json_({ success: false, error: lockError_(err2) }); }
 }
 
 // ---------- Web app ----------
@@ -1004,6 +1416,9 @@ function doPost(e) {
   // Website analytics is handled first, with its own lock; the order code below is unchanged
   var analytics = analyticsRoute_(e);
   if (analytics) { return analytics; }
+  // Customer reviews (public, spam-protected)
+  var review = reviewRoute_(e);
+  if (review) { return review; }
   // The store is closed for this delivery date: nothing is saved and the website shows the closing message
   if (storeIsClosed_()) { var cl = storeClosure_(); return json_({ success: false, error: "store_closed", message: cl.message, date: cl.date }); }
   var lock = LockService.getScriptLock();
@@ -1024,7 +1439,23 @@ function doPost(e) {
 
 // Stock levels for the website (JSONP: ?callback=name)
 function doGet(e) {
-  var out = { success: true, products: [], store: { closed: storeIsClosed_(), date: storeClosure_().date, message: storeClosure_().message } };
+  // Approved customer reviews: ?reviews=1 (JSONP with &callback=name). Only "Approved" rows are ever returned.
+  if (e && e.parameter && String(e.parameter.reviews || "") === "1") {
+    var rv;
+    try { rv = reviewsList_(); } catch (errRv) { rv = { success: false, error: "reviews_unavailable" }; }
+    var cbR = e.parameter.callback;
+    if (cbR && /^[A-Za-z0-9_$.]+$/.test(cbR)) { return ContentService.createTextOutput(cbR + "(" + JSON.stringify(rv) + ");").setMimeType(ContentService.MimeType.JAVASCRIPT); }
+    return json_(rv);
+  }
+  // "Is this mobile number new?" (first orders must share the location). Only yes / no goes back, never any customer data.
+  if (e && e.parameter && /^\d{10}$/.test(String(e.parameter.customer || ""))) {
+    var res = { success: true, known: false };
+    try { res.known = customerKnown_(e.parameter.customer); } catch (err) { res = { success: false }; }
+    var cb0 = e.parameter.callback;
+    if (cb0 && /^[A-Za-z0-9_$.]+$/.test(cb0)) { return ContentService.createTextOutput(cb0 + "(" + JSON.stringify(res) + ");").setMimeType(ContentService.MimeType.JAVASCRIPT); }
+    return json_(res);
+  }
+  var out = { success: true, products: [], store: { closed: storeIsClosed_(), date: storeClosure_().date, message: storeClosure_().message, deliveryDate: deliveryNotice_().date, deliveryNote: deliveryNotice_().message } };
   try {
     var p = productsInfo_();
     if (p && p.sh.getLastRow() > 1) {
