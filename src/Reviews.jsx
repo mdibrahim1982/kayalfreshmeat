@@ -142,6 +142,7 @@ function ReviewModal({ open, mode, onClose }) {
       } else {
         const code = r && r.error;
         if (code === "edit_limit" && editing) writeMine({ ...editing, edits: MAX_EDITS });
+        if (code === "edit_not_allowed") { try { localStorage.removeItem(MINE_KEY); } catch (x2) { /* ignore */ } window.dispatchEvent(new Event(MINE_EVT)); }
         setErr(code === "edit_limit" ? T.errLimit : code === "edit_not_allowed" ? T.errEditNA : code === "too_fast" ? T.errFast : code === "no_links" ? T.errLinks : code === "rating_required" ? T.errRate : code === "text_required" ? T.errMsg : T.errNet);
       }
     } catch (x) { setErr(T.errNet); }

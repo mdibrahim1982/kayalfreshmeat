@@ -17,7 +17,7 @@ export default function AdminReviews({ adminKey, onAuthFail }) {
   const fail = r => {
     const code = r && r.error;
     if (code === "unauthorized" || code === "not_configured" || code === "too_many_attempts") { onAuthFail(r); return; }
-    setErr(code === "review_not_found" ? "That review changed in the sheet. The list has been refreshed." : code === "busy" ? "The sheet is busy. Please try again." : "Something went wrong. Please try again.");
+    setErr(code === "review_changed" ? "The customer just edited this review, so it was not approved. The list has been refreshed. Please read it again." : code === "review_not_found" ? "That review changed in the sheet. The list has been refreshed." : code === "busy" ? "The sheet is busy. Please try again." : "Something went wrong. Please try again.");
   };
 
   const load = useCallback(async () => {
@@ -33,8 +33,8 @@ export default function AdminReviews({ adminKey, onAuthFail }) {
   const act = async (rv, type, extra) => {
     setBusy(rv.no); setErr(""); setConfirmDel("");
     try {
-      const r = await adminCall(type, adminKey, { row: rv.row, no: rv.no, ...extra });
-      if (r && r.success) { await load(); } else { fail(r); if (r && r.error === "review_not_found") await load(); }
+      const r = await adminCall(type, adminKey, { row: rv.row, no: rv.no, ver: rv.edits || 0, ...extra });
+      if (r && r.success) { await load(); } else { fail(r); if (r && (r.error === "review_not_found" || r.error === "review_changed")) await load(); }
     } catch (e) { setErr("Could not reach the server. Check your connection."); }
     setBusy("");
   };
