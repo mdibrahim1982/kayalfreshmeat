@@ -12,8 +12,19 @@ const LAST_KEY = "kfm_review_last", WAIT_MS = 10 * 60 * 1000, SHOW_FIRST = 5, MA
 
 // One shared request: the top bar and the list below use the same loaded data.
 let cached, pending, subs = [];
-const OPEN_EVT = "kfm-open-review";
+const OPEN_EVT = "kfm-open-review", EDIT_EVT = "kfm-edit-review", MINE_EVT = "kfm-mine-changed";
 export const openReviewForm = () => window.dispatchEvent(new Event(OPEN_EVT));
+export const openReviewEdit = () => window.dispatchEvent(new Event(EDIT_EVT));
+
+// The customer's own review (kept only in this browser, with the secret key the server gave): lets them edit it, max 2 times, no login.
+const MINE_KEY = "kfm_my_review", MAX_EDITS = 2;
+const readMine = () => { try { const m = JSON.parse(localStorage.getItem(MINE_KEY) || "null"); return m && m.no && m.token ? m : null; } catch (e) { return null; } };
+const writeMine = m => { try { localStorage.setItem(MINE_KEY, JSON.stringify(m)); } catch (e) { /* private mode */ } window.dispatchEvent(new Event(MINE_EVT)); };
+function useMine() {
+  const [m, setM] = useState(readMine);
+  useEffect(() => { const on = () => setM(readMine()); window.addEventListener(MINE_EVT, on); return () => window.removeEventListener(MINE_EVT, on); }, []);
+  return m && (m.edits || 0) < MAX_EDITS ? { ...m, left: MAX_EDITS - (m.edits || 0) } : null;
+}
 function loadReviews() {
   if (cached !== undefined) return;
   if (pending) return;
@@ -56,17 +67,21 @@ export function ReviewBar() {
   const { lang } = useI18n();
   const T = REV[lang === "en" ? "en" : "ta"];
   const data = useReviewData();
+  const mine = useMine();
   const has = data && data.count > 0;
   return (
     <div className="rv-bar">
       {has ? <a className="rv-barsum" href="#reviews"><Stars value={data.avg} /> <b>{data.avg.toFixed(1)}</b> <span>({data.count})</span></a> : <span />}
-      <button type="button" className="rv-link" onClick={openReviewForm}>✍️ {T.link}</button>
+      <span className="rv-links">
+        {mine && <button type="button" className="rv-link" onClick={openReviewEdit}>✏️ {T.editLink(mine.left)}</button>}
+        <button type="button" className="rv-link" onClick={openReviewForm}>✍️ {T.link}</button>
+      </span>
     </div>
   );
 }
 
 // The review form, shown as a popup
-function ReviewModal({ open, onClose }) {
+function ReviewModal({ open, mode, onClose }) {
   const { lang } = useI18n();
   const T = REV[lang === "en" ? "en" : "ta"];
   const [rating, setRating] = useState(0);
@@ -79,19 +94,21 @@ function ReviewModal({ open, onClose }) {
   const [err, setErr] = useState("");
   const [busy, setBusy] = useState(false);
   const [sent, setSent] = useState(false);
+  const [editedMsg, setEditedMsg] = useState(false);
   const openedAt = useRef(0);
   const boxRef = useRef(null);
 
   useEffect(() => {
     if (!open) return undefined;
     openedAt.current = Date.now(); setErr(""); setSent(false);
+    if (mode === "edit") { const m = readMine(); if (m) { setRating(m.rating || 0); setName(m.name || ""); setStreet(m.street || ""); setText(m.text || ""); } }
     const prev = document.body.style.overflow;
     document.body.style.overflow = "hidden";                      // the page behind does not scroll
     const onKey = e => { if (e.key === "Escape") onClose(); };
     document.addEventListener("keydown", onKey);
     const f = setTimeout(() => { const el = boxRef.current && boxRef.current.querySelector("button[role=radio]"); if (el) el.focus(); }, 50);
     return () => { document.body.style.overflow = prev; document.removeEventListener("keydown", onKey); clearTimeout(f); };
-  }, [open]);          // eslint-disable-line react-hooks/exhaustive-deps
+  }, [open, mode]);          // eslint-disable-line react-hooks/exhaustive-deps
 
   if (!open) return null;
 
@@ -101,22 +118,31 @@ function ReviewModal({ open, onClose }) {
     if (!rating) { setErr(T.errRate); return; }
     if (text.trim().length < 3) { setErr(T.errMsg); return; }
     if (/https?:\/\/|www\./i.test(text + " " + name + " " + street)) { setErr(T.errLinks); return; }
+    const editing = mode === "edit" && readMine();
     let last = 0; try { last = Number(localStorage.getItem(LAST_KEY)) || 0; } catch (x) { /* private mode */ }
-    if (Date.now() - last < WAIT_MS) { setErr(T.errFast); return; }
+    if (!editing && Date.now() - last < WAIT_MS) { setErr(T.errFast); return; }
     if (!ENDPOINT) { setErr(T.errNet); return; }
     setBusy(true); setErr("");
     try {
       const res = await fetch(ENDPOINT, {
         method: "POST", mode: "cors", headers: { "Content-Type": "text/plain;charset=utf-8" },
-        body: JSON.stringify({ type: "review-submit", rating, name: name.trim(), street: street.trim(), text: text.trim(), website: trap, ms: Date.now() - openedAt.current, vid: getVisitorId() }),
+        body: JSON.stringify({ type: editing ? "review-edit" : "review-submit", ...(editing ? { no: editing.no, token: editing.token } : {}), rating, name: name.trim(), street: street.trim(), text: text.trim(), website: trap, ms: Date.now() - openedAt.current, vid: getVisitorId() }),
       });
       const r = await res.json();
       if (r && r.success) {
-        try { localStorage.setItem(LAST_KEY, String(Date.now())); } catch (x) { /* ignore */ }
-        setSent(true); setRating(0); setName(""); setStreet(""); setText("");
+        const fields = { rating, name: name.trim(), street: street.trim(), text: text.trim() };
+        if (editing) {
+          writeMine({ ...editing, ...fields, edits: MAX_EDITS - (typeof r.editsLeft === "number" ? r.editsLeft : MAX_EDITS - (editing.edits || 0) - 1) });
+        } else {
+          try { localStorage.setItem(LAST_KEY, String(Date.now())); } catch (x) { /* ignore */ }
+          if (r.no && r.token) writeMine({ no: r.no, token: r.token, ...fields, edits: 0 });
+        }
+        setEditedMsg(!!editing); setSent(true);
+        if (!editing) { setRating(0); setName(""); setStreet(""); setText(""); }
       } else {
         const code = r && r.error;
-        setErr(code === "too_fast" ? T.errFast : code === "no_links" ? T.errLinks : code === "rating_required" ? T.errRate : code === "text_required" ? T.errMsg : T.errNet);
+        if (code === "edit_limit" && editing) writeMine({ ...editing, edits: MAX_EDITS });
+        setErr(code === "edit_limit" ? T.errLimit : code === "edit_not_allowed" ? T.errEditNA : code === "too_fast" ? T.errFast : code === "no_links" ? T.errLinks : code === "rating_required" ? T.errRate : code === "text_required" ? T.errMsg : T.errNet);
       }
     } catch (x) { setErr(T.errNet); }
     setBusy(false);
@@ -130,17 +156,18 @@ function ReviewModal({ open, onClose }) {
     <div className="rv-back" onMouseDown={e => { if (e.target === e.currentTarget && !busy) onClose(); }}>
       <div className="rv-modal" role="dialog" aria-modal="true" aria-labelledby="rv-mh" ref={boxRef}>
         <div className="rv-formhead">
-          <h3 id="rv-mh">{sent ? "✅" : "✍️"} {sent ? T.thanksTitle : T.formTitle}</h3>
+          <h3 id="rv-mh">{sent ? "✅" : mode === "edit" ? "✏️" : "✍️"} {sent ? T.thanksTitle : mode === "edit" ? T.editTitle : T.formTitle}</h3>
           <button type="button" className="rv-x" aria-label={T.close} onClick={onClose}>✕</button>
         </div>
 
         {sent ? (
           <>
-            <p className="rv-thanksmsg">{T.thanks}</p>
+            <p className="rv-thanksmsg">{editedMsg ? T.thanksEdit : T.thanks}</p>
             <button type="button" className="rv-send" onClick={onClose}>{T.close}</button>
           </>
         ) : (
           <form onSubmit={submit} noValidate>
+            {mode === "edit" && <p className="rv-editnote">{T.editNote(MAX_EDITS - (((readMine() || {}).edits) || 0))}</p>}
             <div className="rv-lbl" id="rv-rate-l">{T.rate} *</div>
             <div className="rv-pick" role="radiogroup" aria-labelledby="rv-rate-l" onMouseLeave={() => setHover(0)}>
               {[1, 2, 3, 4, 5].map(n => (
@@ -175,7 +202,7 @@ function ReviewModal({ open, onClose }) {
             </div>
 
             {err && <div className="rv-err" role="alert">⚠️ {err}</div>}
-            <button type="submit" className="rv-send" disabled={busy}>{busy ? T.sending : T.send}</button>
+            <button type="submit" className="rv-send" disabled={busy}>{busy ? T.sending : mode === "edit" ? T.saveEdit : T.send}</button>
             <button type="button" className="rv-cancel" onClick={onClose} disabled={busy}>{T.cancel}</button>
           </form>
         )}
@@ -202,11 +229,15 @@ export default function Reviews() {
   const [view, setView] = useState("top");          // "top" | "all" | 1..5 (a star rating)
   const [showAll, setShowAll] = useState(false);
   const [open, setOpen] = useState(false);
+  const [mode, setMode] = useState("new");
+  const mine = useMine();
 
   useEffect(() => {
-    const on = () => setOpen(true);
-    window.addEventListener(OPEN_EVT, on);
-    return () => window.removeEventListener(OPEN_EVT, on);
+    const onNew = () => { setMode("new"); setOpen(true); };
+    const onEdit = () => { if (readMine()) { setMode("edit"); setOpen(true); } };
+    window.addEventListener(OPEN_EVT, onNew);
+    window.addEventListener(EDIT_EVT, onEdit);
+    return () => { window.removeEventListener(OPEN_EVT, onNew); window.removeEventListener(EDIT_EVT, onEdit); };
   }, []);
 
   const list = data && data.reviews ? data.reviews : [];
@@ -263,8 +294,9 @@ export default function Reviews() {
       {view !== "top" && !showAll && pool.length > SHOW_FIRST && <button type="button" className="rv-more" onClick={() => setShowAll(true)}>{T.more} ({pool.length - SHOW_FIRST})</button>}
       {view === "top" && list.length > shown.length && <button type="button" className="rv-more" onClick={() => { setView("all"); setShowAll(false); }}>{T.seeAll} ({total})</button>}
 
-      <button type="button" className="rv-open" onClick={() => setOpen(true)}>{T.open}</button>
-      <ReviewModal open={open} onClose={() => setOpen(false)} />
+      <button type="button" className="rv-open" onClick={() => { setMode("new"); setOpen(true); }}>{T.open}</button>
+      {mine && <button type="button" className="rv-more" onClick={() => { setMode("edit"); setOpen(true); }}>✏️ {T.editLink(mine.left)}</button>}
+      <ReviewModal open={open} mode={mode} onClose={() => setOpen(false)} />
     </section>
   );
 }

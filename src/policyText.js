@@ -8,7 +8,7 @@ export const POLICIES = {
     en: { title: "Delivery Policy", sections: [
       { h: "Delivery area", p: ["We deliver within Kayalpatnam town only. The streets we cover are listed below (Zone 1, Zone 2 and Zone 3). If your street is not on the list, please call or WhatsApp us before ordering; we may be able to arrange it or you can choose home pickup."] },
       { h: "Delivery schedule", ul: [
-        "Orders are taken from Monday to Saturday and delivered on Sunday morning, between 9:30 am and 11:30 am.",
+        "Orders are taken from Monday to Saturday and delivered on Sunday morning, between 8:00 am and 10:30 am.",
         "The ordering window closes on Saturday at 9 pm. Orders placed after that are delivered on the next delivery date.",
         "On festival or special occasions we may announce a special delivery date. The date is always shown on the website, and you are asked to confirm it before you place the order."] },
       { h: "Delivery charge", ul: [
@@ -24,7 +24,7 @@ export const POLICIES = {
     ta: { title: "டெலிவரி கொள்கை", sections: [
       { h: "டெலிவரி பகுதி", p: ["காயல்பட்டினம் நகருக்குள் மட்டுமே டெலிவரி செய்யப்படும். எங்கள் டெலிவரி தெருக்கள் கீழே பட்டியலிடப்பட்டுள்ளன (மண்டலம் 1, 2, 3). உங்கள் தெரு பட்டியலில் இல்லையெனில், ஆர்டர் செய்யும் முன் எங்களை அழைக்கவும் அல்லது WhatsApp செய்யவும்; அல்லது வீட்டில் வந்து பெற்றுக்கொள்ளும் (Home pickup) முறையைத் தேர்ந்தெடுக்கலாம்."] },
       { h: "டெலிவரி நேரம்", ul: [
-        "திங்கள் முதல் சனி வரை முன்பதிவு; ஞாயிறு காலை 9:30 முதல் 11:30 வரை டெலிவரி.",
+        "திங்கள் முதல் சனி வரை முன்பதிவு; ஞாயிறு காலை 8:00 முதல் 10:30 வரை டெலிவரி.",
         "சனிக்கிழமை இரவு 9 மணிக்கு முன்பதிவு நிறைவடையும். அதன் பின் செய்யும் ஆர்டர்கள் அடுத்த டெலிவரி தேதியில் வழங்கப்படும்.",
         "பண்டிகை / சிறப்பு நாட்களில் சிறப்பு டெலிவரி தேதி அறிவிக்கப்படலாம். அந்தத் தேதி இணையதளத்தில் காட்டப்படும்; ஆர்டர் செய்யும் முன் அதை உறுதிசெய்ய வேண்டும்."] },
       { h: "டெலிவரி கட்டணம்", ul: [

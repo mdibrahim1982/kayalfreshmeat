@@ -616,3 +616,6 @@ footer .copy{display:block;color:var(--mute);font-size:.72rem;margin-top:4px}
 .rv-listhead{display:flex;align-items:center;justify-content:space-between;gap:8px;flex-wrap:wrap;margin:6px 0}
 .rv-listhead h3{margin:0;font-size:1.02rem;color:var(--green)}
 .rv-back2{border:0;background:transparent;color:var(--red);font:inherit;font-weight:700;font-size:.88rem;text-decoration:underline;cursor:pointer;padding:6px 0}
+.rv-links{display:flex;flex-wrap:wrap;justify-content:flex-end;gap:2px 14px;margin-left:auto}
+.rv-links .rv-link{margin-left:0}
+.rv-editnote{margin:4px 0 6px;font-size:.82rem;color:var(--mute);background:#fff8dc;border-radius:8px;padding:6px 10px}
