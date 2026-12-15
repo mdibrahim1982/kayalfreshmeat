@@ -8,7 +8,7 @@ import { STREET_OPTIONS } from "./zones.js";
 // No login. Spam protection: hidden honeypot field, minimum fill-in time, one review per 10 minutes per device (checked here
 // and again in the Apps Script).
 const ENDPOINT = import.meta.env.VITE_ORDER_ENDPOINT;
-const LAST_KEY = "kfm_review_last", WAIT_MS = 10 * 60 * 1000, SHOW_FIRST = 4, MAX_TEXT = 600;
+const LAST_KEY = "kfm_review_last", WAIT_MS = 10 * 60 * 1000, SHOW_FIRST = 5, MAX_TEXT = 600;
 
 // One shared request: the top bar and the list below use the same loaded data.
 let cached, pending, subs = [];
@@ -185,11 +185,21 @@ function ReviewModal({ open, onClose }) {
   );
 }
 
+// Top reviews: 3 five-star, 1 four-star and 1 three-star (newest of each); if a group is short, the best remaining fill the five places.
+const TOP_MIX = [[5, 3], [4, 1], [3, 1]], TOP_N = 5;
+function topReviews(list) {
+  const out = [];
+  TOP_MIX.forEach(([star, n]) => list.filter(r => r.rating === star).slice(0, n).forEach(r => out.push(r)));
+  if (out.length < TOP_N) list.filter(r => !out.includes(r)).sort((a, b) => b.rating - a.rating).slice(0, TOP_N - out.length).forEach(r => out.push(r));
+  return out.sort((a, b) => b.rating - a.rating);
+}
+
 // Reviews list (above the footer) + the popup
 export default function Reviews() {
   const { lang } = useI18n();
   const T = REV[lang === "en" ? "en" : "ta"];
   const data = useReviewData();
+  const [view, setView] = useState("top");          // "top" | "all" | 1..5 (a star rating)
   const [showAll, setShowAll] = useState(false);
   const [open, setOpen] = useState(false);
 
@@ -200,21 +210,46 @@ export default function Reviews() {
   }, []);
 
   const list = data && data.reviews ? data.reviews : [];
-  const shown = showAll ? list : list.slice(0, SHOW_FIRST);
+  const dist = [5, 4, 3, 2, 1].map(n => (data && data.dist && data.dist[n] !== undefined ? Number(data.dist[n]) : list.filter(r => r.rating === n).length));
+  const total = data && data.count ? data.count : list.length;
+  const pick = v => { setView(prev => (prev === v ? "top" : v)); setShowAll(false); };
+
+  const pool = view === "top" ? topReviews(list) : view === "all" ? list : list.filter(r => r.rating === view);
+  const shown = view === "top" || showAll ? pool : pool.slice(0, SHOW_FIRST);
+  const heading = view === "top" ? T.topTitle : view === "all" ? T.allTitle : T.starTitle(view);
 
   return (
     <section className="rv" id="reviews" aria-labelledby="rv-h">
       <h2 id="rv-h">⭐ {T.title}</h2>
 
-      {data && data.count > 0 && (
-        <div className="rv-sum">
-          <b>{data.avg.toFixed(1)}</b> <Stars value={data.avg} size="1.25rem" />
-          <span>{T.outOf} · {T.count(data.count)}</span>
+      {data === null && <p className="rv-mute">{T.loading}</p>}
+      {data !== null && list.length === 0 && <p className="rv-mute">{T.none}</p>}
+
+      {data && total > 0 && (
+        <div className="rv-sumbox">
+          <div className="rv-sum">
+            <b>{data.avg ? data.avg.toFixed(1) : (list.reduce((a, r) => a + r.rating, 0) / (list.length || 1)).toFixed(1)}</b>
+            <div><Stars value={data.avg || 0} size="1.25rem" /><span>{T.outOf} · {T.count(total)}</span></div>
+          </div>
+          <div className="rv-hist" role="group" aria-label={T.byStar}>
+            {[5, 4, 3, 2, 1].map((n, i) => (
+              <button key={n} type="button" className={"rv-hrow" + (view === n ? " on" : "")} disabled={!dist[i]} aria-pressed={view === n} onClick={() => pick(n)}>
+                <span className="rv-hl">{n} ★</span>
+                <span className="rv-bar2"><span style={{ width: `${total ? Math.round((dist[i] / total) * 100) : 0}%` }} /></span>
+                <span className="rv-hp2">{total ? Math.round((dist[i] / total) * 100) : 0}%</span>
+              </button>
+            ))}
+          </div>
+          <div className="rv-hint">{T.hint}</div>
         </div>
       )}
 
-      {data === null && <p className="rv-mute">{T.loading}</p>}
-      {data !== null && list.length === 0 && <p className="rv-mute">{T.none}</p>}
+      {list.length > 0 && (
+        <div className="rv-listhead">
+          <h3>{heading}{view !== "top" && view !== "all" ? ` (${pool.length})` : ""}</h3>
+          {view !== "top" && <button type="button" className="rv-back2" onClick={() => { setView("top"); setShowAll(false); }}>← {T.backTop}</button>}
+        </div>
+      )}
 
       <div className="rv-list">
         {shown.map((r, i) => (
@@ -225,7 +260,8 @@ export default function Reviews() {
           </article>
         ))}
       </div>
-      {!showAll && list.length > SHOW_FIRST && <button type="button" className="rv-more" onClick={() => setShowAll(true)}>{T.more} ({list.length - SHOW_FIRST})</button>}
+      {view !== "top" && !showAll && pool.length > SHOW_FIRST && <button type="button" className="rv-more" onClick={() => setShowAll(true)}>{T.more} ({pool.length - SHOW_FIRST})</button>}
+      {view === "top" && list.length > shown.length && <button type="button" className="rv-more" onClick={() => { setView("all"); setShowAll(false); }}>{T.seeAll} ({total})</button>}
 
       <button type="button" className="rv-open" onClick={() => setOpen(true)}>{T.open}</button>
       <ReviewModal open={open} onClose={() => setOpen(false)} />
