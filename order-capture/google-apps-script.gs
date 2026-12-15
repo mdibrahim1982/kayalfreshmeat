@@ -1263,15 +1263,15 @@ var READ_ONLY_ = { "analytics-stats": 1, "analytics-reviews-list": 1, "delivery-
 function lockError_(err) { var m = String(err); return /lock timeout|too many simultaneous|service invoked too many/i.test(m) ? "busy" : m; }
 
 // ---------- Customer reviews ----------
-// Sheet "Reviews" (created automatically): Review No | Created At | Name | Rating | Review | Status | Street.
+// Sheet "Reviews" (created automatically): Review No | Created At | Name | Rating | Review | Status | Street | Edit Key | Edits.
 // New reviews arrive as "Pending". Only rows whose Status is "Approved" are shown on the website.
 // To approve: open the Reviews sheet and choose Approved in the Status column (dropdown). Use Rejected to hide a review.
 // Public (no key needed). Spam protection: hidden honeypot field, minimum fill-in time, 1 review per visitor per 10 minutes,
 // a limit per hour for the whole site, duplicate text check, and links are not accepted. Nothing here touches Orders / Products.
 var REVIEWS_SHEET = "Reviews";
-var REVIEW_HEADERS = ["Review No", "Created At", "Name", "Rating", "Review", "Status", "Street"];   // Street is optional (added after Status so older sheets keep working)
+var REVIEW_HEADERS = ["Review No", "Created At", "Name", "Rating", "Review", "Status", "Street", "Edit Key", "Edits"];   // Street is optional; Edit Key + Edits let a customer edit their own review (max 2 times) without logging in. Added after Status so older sheets keep working.
 var REVIEW_STATUSES = ["Pending", "Approved", "Rejected"];
-var REVIEW_MAX_TEXT = 600, REVIEW_MAX_NAME = 40, REVIEW_MAX_STREET = 60, REVIEW_MIN_MS = 3000;
+var REVIEW_MAX_TEXT = 600, REVIEW_MAX_NAME = 40, REVIEW_MAX_STREET = 60, REVIEW_MAX_EDITS = 2, REVIEW_MIN_MS = 3000;
 var REVIEW_VISITOR_WINDOW = 600, REVIEW_PER_HOUR = 20, REVIEW_LIST_MAX = 150, REVIEW_CACHE_SECS = 120;
 
 function reviewsSheet_(create) {
@@ -1286,8 +1286,12 @@ function reviewsSheet_(create) {
     sh.getRange(2, 6, sh.getMaxRows() - 1, 1).setDataValidation(
       SpreadsheetApp.newDataValidation().requireValueInList(REVIEW_STATUSES, true).setAllowInvalid(false).build());
   }
-  // sheet made before the Street column existed: add its header
-  if (sh && String(sh.getRange(1, 7).getValue()).trim() === "") { sh.getRange(1, 7).setValue("Street").setFontWeight("bold").setBackground("#d9ead3"); sh.setColumnWidth(7, 160); }
+  // sheet made before the Street / Edit Key / Edits columns existed: add the missing headers
+  if (sh) {
+    for (var c = 7; c <= REVIEW_HEADERS.length; c++) {
+      if (String(sh.getRange(1, c).getValue()).trim() === "") { sh.getRange(1, c).setValue(REVIEW_HEADERS[c - 1]).setFontWeight("bold").setBackground("#d9ead3"); sh.setColumnWidth(c, c === 7 ? 160 : 110); }
+    }
+  }
   return sh;
 }
 
@@ -1342,12 +1346,14 @@ function reviewSubmit_(d) {
   if (cache.get(hk)) { return { success: true }; }      // same text again: already received
   var lock = LockService.getDocumentLock();
   if (!lock.tryLock(10000)) { return { success: false, error: "busy" }; }
+  var token = Utilities.getUuid().replace(/-/g, "").substring(0, 20);
+  var reviewNo = "R" + Utilities.formatDate(new Date(), ANALYTICS_TZ, "yyMMddHHmmss") + Math.floor(10 + Math.random() * 90);
   try {
     var sh = reviewsSheet_(true);
     var row = Math.max(sh.getLastRow(), 1) + 1;
     ensureRows_(sh, row);
     var stamp = Utilities.formatDate(new Date(), ANALYTICS_TZ, "yyyy-MM-dd HH:mm");
-    sh.getRange(row, 1, 1, REVIEW_HEADERS.length).setValues([["R" + Utilities.formatDate(new Date(), ANALYTICS_TZ, "yyMMddHHmmss") + Math.floor(10 + Math.random() * 90), stamp, name, rating, text, "Pending", street]]);
+    sh.getRange(row, 1, 1, REVIEW_HEADERS.length).setValues([[reviewNo, stamp, name, rating, text, "Pending", street, token, 0]]);
     sh.getRange(row, 2).setNumberFormat("@").setValue(stamp);
     sh.getRange(row, 5).setWrap(true);
     sh.getRange(row, 6).setDataValidation(SpreadsheetApp.newDataValidation().requireValueInList(REVIEW_STATUSES, true).setAllowInvalid(false).build());
@@ -1358,7 +1364,8 @@ function reviewSubmit_(d) {
   cache.put("rv_v_" + vid, "1", REVIEW_VISITOR_WINDOW);
   cache.put(hourKey, String(hourCount + 1), 3600);
   cache.put(hk, "1", 86400);
-  return { success: true };
+  // the customer keeps no, token in their own browser, so they can edit this review later (no login)
+  return { success: true, no: reviewNo, token: token, editsLeft: REVIEW_MAX_EDITS };
 }
 
 // Admin (dashboard #admin, uses ANALYTICS_ADMIN_KEY): all reviews with their status, and approve / reject / delete.
@@ -1403,12 +1410,53 @@ function reviewDelete_(d) {
   return { success: true };
 }
 
-// POST {type:"review-submit", ...}. Own route, so reviews work even when the store is closed and never use the order lock.
+// Customer edits their own review: needs the review number + secret key given at submit time (kept in their browser).
+// At most REVIEW_MAX_EDITS edits. An edited review goes back to "Pending" so it is checked again before it is shown.
+function reviewEdit_(d) {
+  if (String(d.website || "") !== "") { return { success: true }; }
+  var rating = Math.round(Number(d.rating));
+  var text = clean_(d.text, REVIEW_MAX_TEXT);
+  var name = clean_(d.name, REVIEW_MAX_NAME);
+  var street = clean_(d.street, REVIEW_MAX_STREET);
+  if (!(rating >= 1 && rating <= 5)) { return { success: false, error: "rating_required" }; }
+  if (text.length < 3) { return { success: false, error: "text_required" }; }
+  if (/https?:\/\/|www\./i.test(text + " " + name + " " + street)) { return { success: false, error: "no_links" }; }
+  var no = String(d.no || ""), tok = String(d.token || "");
+  if (!/^R[0-9]{6,20}$/.test(no) || !/^[0-9a-f]{20}$/.test(tok)) { return { success: false, error: "edit_not_allowed" }; }
+  var cache = CacheService.getScriptCache();
+  if (cache.get("rv_e_" + no)) { return { success: false, error: "too_fast" }; }
+  var lock = LockService.getDocumentLock();
+  if (!lock.tryLock(10000)) { return { success: false, error: "busy" }; }
+  var left;
+  try {
+    var sh = reviewsSheet_(false);
+    if (!sh || sh.getLastRow() < 2) { return { success: false, error: "edit_not_allowed" }; }
+    var ids = sh.getRange(2, 1, sh.getLastRow() - 1, 1).getValues(), row = 0;
+    for (var i = 0; i < ids.length; i++) { if (String(ids[i][0]) === no) { row = i + 2; break; } }
+    if (!row) { return { success: false, error: "edit_not_allowed" }; }
+    var meta = sh.getRange(row, 8, 1, 2).getValues()[0];
+    if (String(meta[0]) !== tok) { return { success: false, error: "edit_not_allowed" }; }
+    var used = Number(meta[1]) || 0;
+    if (used >= REVIEW_MAX_EDITS) { return { success: false, error: "edit_limit" }; }
+    sh.getRange(row, 3, 1, 4).setValues([[name, rating, text, "Pending"]]);
+    sh.getRange(row, 7).setValue(street);
+    sh.getRange(row, 9).setValue(used + 1);
+    left = REVIEW_MAX_EDITS - used - 1;
+    SpreadsheetApp.flush();
+  } finally {
+    try { lock.releaseLock(); } catch (e) { /* not held */ }
+  }
+  cache.put("rv_e_" + no, "1", 20);
+  cache.remove("rv_list");
+  return { success: true, editsLeft: left };
+}
+
+// POST {type:"review-submit"|"review-edit", ...}. Own route, so reviews work even when the store is closed and never use the order lock.
 function reviewRoute_(e) {
   var d;
   try { d = JSON.parse(e.postData.contents); } catch (err) { return null; }
-  if (!d || d.type !== "review-submit") { return null; }
-  try { return json_(reviewSubmit_(d)); } catch (err2) { return json_({ success: false, error: lockError_(err2) }); }
+  if (!d || (d.type !== "review-submit" && d.type !== "review-edit")) { return null; }
+  try { return json_(d.type === "review-edit" ? reviewEdit_(d) : reviewSubmit_(d)); } catch (err2) { return json_({ success: false, error: lockError_(err2) }); }
 }
 
 // ---------- Web app ----------
