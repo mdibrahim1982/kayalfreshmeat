@@ -14,3 +14,22 @@
 .adm-stat small{display:block;color:var(--mute);font-size:.75rem}
 .adm-error{background:#ffe9e7;color:var(--red2);border:1px solid #f3b3ae;border-radius:10px;padding:10px 12px;margin:10px 0;font-size:.9rem}
 .adm-note{color:var(--mute);font-size:.8rem;text-align:center;margin-top:14px}
+
+/* review moderation */
+.adm-h .rvm-badge{display:inline-block;margin-left:6px;background:var(--red);color:#fff;border-radius:999px;font-size:.72rem;padding:2px 9px;vertical-align:middle}
+.rvm-tabs{display:flex;flex-wrap:wrap;gap:6px;margin-bottom:10px}
+.rvm-tabs button{border:2px solid var(--green);background:#fff;color:var(--green);border-radius:999px;padding:6px 12px;font:inherit;font-weight:700;font-size:.8rem;cursor:pointer}
+.rvm-tabs button.on{background:var(--green);color:#fff}
+.rvm-tabs .rvm-ref{margin-left:auto;border-color:var(--line);color:var(--ink)}
+.rvm-mute{color:var(--mute);font-size:.85rem;margin:8px 0}
+.rvm-item{border:1px solid var(--line);border-left:5px solid #e0b100;border-radius:10px;padding:10px 12px;margin:10px 0;background:#fffdf3}
+.rvm-item.st-approved{border-left-color:#2a9d4b;background:#f4fbf3}
+.rvm-item.st-rejected{border-left-color:#b9b2a5;background:#f6f4f0}
+.rvm-top{display:flex;justify-content:space-between;align-items:center;gap:8px}
+.rvm-stars span{color:#d8cfa8}.rvm-stars span.on{color:#f5a300}
+.rvm-st{font-size:.72rem;font-weight:800;border-radius:999px;padding:2px 9px;background:#ffe9a8;color:#6a4500}
+.rvm-st.st-approved{background:#cdeccc;color:#14532d}.rvm-st.st-rejected{background:#e3e0d8;color:#555}
+.rvm-text{margin:6px 0 4px;font-size:.95rem;line-height:1.55;white-space:pre-line;overflow-wrap:anywhere}
+.rvm-meta{font-size:.76rem;color:var(--mute)}
+.rvm-act{display:flex;flex-wrap:wrap;gap:6px;margin-top:8px}
+.rvm-ok{background:var(--green);color:#fff}

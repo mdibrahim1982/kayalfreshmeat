@@ -2,6 +2,7 @@ import { useState, useEffect, useCallback } from "react";
 import { fetchStats, adminCall } from "./analytics.js";
 import { toCsv, PLATFORMS, buildTaggedLink } from "./analyticsUtils.js";
 import { getAdminKey, setAdminKey } from "./adminSession.js";
+import AdminReviews from "./AdminReviews.jsx";
 import "./admin.css";
 
 const RESET_TODAY = "RESET TODAY";
@@ -144,6 +145,8 @@ export default function AdminAnalytics() {
               ))}
             </div>
           ) : (!error && <div className="adm-card">Loading…</div>)}
+
+          <AdminReviews adminKey={key} onAuthFail={fail} />
 
           {data && (
             <>
