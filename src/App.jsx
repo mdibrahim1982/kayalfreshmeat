@@ -1,5 +1,5 @@
 import { useState, useEffect, useRef } from "react";
-import { useI18n, LangSwitch, PRODUCT_EN, PROD_DESC, DICT } from "./i18n.jsx";
+import { useI18n, LangSwitch, PRODUCT_EN, DICT } from "./i18n.jsx";
 import Art from "./Art.jsx";
 import bannerImg from "./assets/banner-hd.webp"; // 2x, sharpened
 import { BUSINESS, POLICY_LINKS } from "./business.js";
@@ -797,7 +797,6 @@ const next = async () => {
       <div className="body">
         <h3>{prodName(p, lang)}</h3>
         {p.sub && <small>{prodSub(p, lang)}</small>}
-        {PROD_DESC[p.id] && <p className="pdesc">{PROD_DESC[p.id][lang === "en" ? "en" : "ta"]}</p>}
 
         {p.variants ? p.variants.map(v => (
           <div className="var" key={v.id}>

@@ -2,6 +2,7 @@ import { useState, useEffect, useRef } from "react";
 import { createPortal } from "react-dom";
 import { useI18n, REV } from "./i18n.jsx";
 import { getVisitorId } from "./analytics.js";
+import { STREET_OPTIONS } from "./zones.js";
 
 // Customer reviews: shows Approved reviews from the "Reviews" sheet and lets anyone send a new one (saved as Pending).
 // No login. Spam protection: hidden honeypot field, minimum fill-in time, one review per 10 minutes per device (checked here
@@ -72,6 +73,8 @@ function ReviewModal({ open, onClose }) {
   const [hover, setHover] = useState(0);
   const [name, setName] = useState("");
   const [text, setText] = useState("");
+  const [street, setStreet] = useState("");
+  const [sugOpen, setSugOpen] = useState(false);
   const [trap, setTrap] = useState("");             // honeypot: real visitors never see or fill this
   const [err, setErr] = useState("");
   const [busy, setBusy] = useState(false);
@@ -97,7 +100,7 @@ function ReviewModal({ open, onClose }) {
     if (busy) return;
     if (!rating) { setErr(T.errRate); return; }
     if (text.trim().length < 3) { setErr(T.errMsg); return; }
-    if (/https?:\/\/|www\./i.test(text + " " + name)) { setErr(T.errLinks); return; }
+    if (/https?:\/\/|www\./i.test(text + " " + name + " " + street)) { setErr(T.errLinks); return; }
     let last = 0; try { last = Number(localStorage.getItem(LAST_KEY)) || 0; } catch (x) { /* private mode */ }
     if (Date.now() - last < WAIT_MS) { setErr(T.errFast); return; }
     if (!ENDPOINT) { setErr(T.errNet); return; }
@@ -105,12 +108,12 @@ function ReviewModal({ open, onClose }) {
     try {
       const res = await fetch(ENDPOINT, {
         method: "POST", mode: "cors", headers: { "Content-Type": "text/plain;charset=utf-8" },
-        body: JSON.stringify({ type: "review-submit", rating, name: name.trim(), text: text.trim(), website: trap, ms: Date.now() - openedAt.current, vid: getVisitorId() }),
+        body: JSON.stringify({ type: "review-submit", rating, name: name.trim(), street: street.trim(), text: text.trim(), website: trap, ms: Date.now() - openedAt.current, vid: getVisitorId() }),
       });
       const r = await res.json();
       if (r && r.success) {
         try { localStorage.setItem(LAST_KEY, String(Date.now())); } catch (x) { /* ignore */ }
-        setSent(true); setRating(0); setName(""); setText("");
+        setSent(true); setRating(0); setName(""); setStreet(""); setText("");
       } else {
         const code = r && r.error;
         setErr(code === "too_fast" ? T.errFast : code === "no_links" ? T.errLinks : code === "rating_required" ? T.errRate : code === "text_required" ? T.errMsg : T.errNet);
@@ -120,6 +123,9 @@ function ReviewModal({ open, onClose }) {
   };
 
   const shownStar = hover || rating;
+  const q = street.trim().toLowerCase();
+  const sugg = q ? STREET_OPTIONS.filter(o => o.street.toLowerCase().includes(q) && o.street.toLowerCase() !== q).slice(0, 6) : STREET_OPTIONS.slice(0, 6);
+  const pick = v => { setStreet(v); setSugOpen(false); };
   return createPortal(
     <div className="rv-back" onMouseDown={e => { if (e.target === e.currentTarget && !busy) onClose(); }}>
       <div className="rv-modal" role="dialog" aria-modal="true" aria-labelledby="rv-mh" ref={boxRef}>
@@ -146,6 +152,17 @@ function ReviewModal({ open, onClose }) {
 
             <label className="rv-lbl" htmlFor="rv-name">{T.name}</label>
             <input id="rv-name" type="text" maxLength={40} value={name} placeholder={T.namePh} autoComplete="given-name" onChange={e => setName(e.target.value)} />
+
+            <label className="rv-lbl" htmlFor="rv-street">{T.street}</label>
+            <div className="rv-sugwrap">
+              <input id="rv-street" type="text" maxLength={60} value={street} placeholder={T.streetPh} autoComplete="off" role="combobox" aria-expanded={sugOpen && sugg.length > 0} aria-controls="rv-sug"
+                onChange={e => { setStreet(e.target.value); setSugOpen(true); }} onFocus={() => setSugOpen(true)} onBlur={() => setTimeout(() => setSugOpen(false), 150)} />
+              {sugOpen && sugg.length > 0 && (
+                <ul className="rv-sug" id="rv-sug" role="listbox">
+                  {sugg.map(o => <li key={o.street} role="option" onMouseDown={e => { e.preventDefault(); pick(o.street); }} onTouchStart={() => pick(o.street)}>{o.street}</li>)}
+                </ul>
+              )}
+            </div>
 
             <label className="rv-lbl" htmlFor="rv-text">{T.msg} *</label>
             <textarea id="rv-text" rows={4} maxLength={MAX_TEXT} value={text} placeholder={T.msgPh} onChange={e => { setText(e.target.value); setErr(""); }} />
@@ -204,7 +221,7 @@ export default function Reviews() {
           <article className="rv-card" key={i}>
             <div className="rv-head"><Stars value={r.rating} /><time dateTime={r.date}>{fmtDate(r.date, lang)}</time></div>
             <p className="rv-text">{r.text}</p>
-            <div className="rv-by">— {r.name || T.anon}</div>
+            <div className="rv-by">— {r.name || T.anon}{r.street && <span className="rv-st"> · {r.street}</span>}</div>
           </article>
         ))}
       </div>
