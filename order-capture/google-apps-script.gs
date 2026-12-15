@@ -1272,7 +1272,7 @@ var REVIEWS_SHEET = "Reviews";
 var REVIEW_HEADERS = ["Review No", "Created At", "Name", "Rating", "Review", "Status", "Street"];   // Street is optional (added after Status so older sheets keep working)
 var REVIEW_STATUSES = ["Pending", "Approved", "Rejected"];
 var REVIEW_MAX_TEXT = 600, REVIEW_MAX_NAME = 40, REVIEW_MAX_STREET = 60, REVIEW_MIN_MS = 3000;
-var REVIEW_VISITOR_WINDOW = 600, REVIEW_PER_HOUR = 20, REVIEW_LIST_MAX = 60, REVIEW_CACHE_SECS = 120;
+var REVIEW_VISITOR_WINDOW = 600, REVIEW_PER_HOUR = 20, REVIEW_LIST_MAX = 150, REVIEW_CACHE_SECS = 120;
 
 function reviewsSheet_(create) {
   var ss = SpreadsheetApp.getActiveSpreadsheet();
@@ -1296,7 +1296,7 @@ function reviewsList_() {
   var cache = CacheService.getScriptCache();
   var hit = cache.get("rv_list");
   if (hit) { try { return JSON.parse(hit); } catch (e) { /* rebuild */ } }
-  var out = { success: true, count: 0, avg: 0, reviews: [] };
+  var out = { success: true, count: 0, avg: 0, dist: { "1": 0, "2": 0, "3": 0, "4": 0, "5": 0 }, reviews: [] };
   var sh = reviewsSheet_(false);
   if (sh && sh.getLastRow() > 1) {
     var rows = sh.getRange(2, 1, sh.getLastRow() - 1, REVIEW_HEADERS.length).getValues();
@@ -1308,7 +1308,7 @@ function reviewsList_() {
       var text = String(r[4] === null || r[4] === undefined ? "" : r[4]).trim();
       if (!(rating >= 1 && rating <= 5) || !text) { continue; }
       var when = r[1] instanceof Date ? Utilities.formatDate(r[1], ANALYTICS_TZ, "yyyy-MM-dd") : String(r[1]).substring(0, 10);
-      out.count++; sum += rating;
+      out.count++; sum += rating; out.dist[String(rating)]++;
       if (out.reviews.length < REVIEW_LIST_MAX) { out.reviews.push({ name: String(r[2] || "").trim(), street: String(r[6] || "").trim(), rating: rating, text: text, date: when }); }
     }
     out.avg = out.count ? Math.round(sum / out.count * 10) / 10 : 0;
