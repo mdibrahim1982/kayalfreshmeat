@@ -344,7 +344,7 @@ export const REV = {
     link: "கருத்து எழுத", editLink: n => `என் கருத்தைத் திருத்த (${n} வாய்ப்பு)`, editTitle: "உங்கள் கருத்தைத் திருத்துங்கள்", editNote: n => `இதை இன்னும் ${n} முறை திருத்தலாம். திருத்திய கருத்து மீண்டும் சரிபார்க்கப்பட்ட பின்பே காட்டப்படும்.`, saveEdit: "மாற்றத்தைச் சேமி", thanksEdit: "மாற்றம் சேமிக்கப்பட்டது. சரிபார்த்த பின் கருத்து இங்கு காட்டப்படும்.", errLimit: "இந்தக் கருத்தை ஏற்கெனவே 2 முறை திருத்திவிட்டீர்கள்.", errEditNA: "இந்தக் கருத்தை இனி திருத்த இயலாது (அது நீக்கப்பட்டிருக்கலாம்).",  topTitle: "சிறந்த கருத்துகள்", allTitle: "அனைத்து கருத்துகள்", starTitle: n => `${n} நட்சத்திர கருத்துகள்`, seeAll: "அனைத்து கருத்துகளையும் பார்க்க", backTop: "சிறந்த கருத்துகள்", byStar: "நட்சத்திரம் வாரியாக", hint: "ஒரு நட்சத்திர வரிசையைத் தொட்டு அந்த மதிப்பீட்டின் கருத்துகளைப் பாருங்கள்", street: "தெரு பெயர் (விருப்பம்)", streetPh: "தெருவின் பெயரைத் தட்டச்சு செய்யவும்", close: "மூடு", thanksTitle: "நன்றி!", send: "கருத்தை அனுப்பு", cancel: "வேண்டாம், மூடு", sending: "அனுப்புகிறது…", open: "✍️ கருத்து எழுத",
     errRate: "நட்சத்திர மதிப்பீட்டைத் தேர்ந்தெடுக்கவும்.", errMsg: "உங்கள் கருத்தை எழுதவும்.", errLinks: "இணைப்புகளைச் சேர்க்க வேண்டாம்.",
     errFast: "சற்று முன்புதான் கருத்து அனுப்பினீர்கள். சில நிமிடம் கழித்து முயற்சிக்கவும்.", errNet: "அனுப்ப முடியவில்லை. இணையத்தைச் சரிபார்த்து மீண்டும் முயற்சிக்கவும்.",
-    thanks: "நன்றி! உங்கள் கருத்து பெறப்பட்டது. சரிபார்த்த பின் இங்கு காட்டப்படும். தேவைப்பட்டால் 2 முறை திருத்தலாம்.",
+    thanks: "நன்றி! உங்கள் கருத்து பெறப்பட்டது. சரிபார்த்த பின் இங்கு காட்டப்படும். இந்தப் பக்கத்தைப் புதுப்பிக்கும் / மூடும் வரை 2 முறை திருத்தலாம்.",
   },
   en: {
     title: "Customer Reviews", none: "No reviews yet. Be the first to write one!", loading: "Loading…",
@@ -354,7 +354,7 @@ export const REV = {
     link: "Write review", editLink: n => `Edit my review (${n} left)`, editTitle: "Edit your review", editNote: n => `You can edit this ${n} more time${n === 1 ? "" : "s"}. An edited review is checked again before it is shown.`, saveEdit: "Save changes", thanksEdit: "Changes saved. Your review will appear here after we check it.", errLimit: "You have already edited this review 2 times.", errEditNA: "This review can no longer be edited (it may have been removed).",  topTitle: "Top reviews", allTitle: "All reviews", starTitle: n => `${n}-star reviews`, seeAll: "See all reviews", backTop: "Top reviews", byStar: "Reviews by star rating", hint: "Tap a star row to see only those reviews", street: "Street name (optional)", streetPh: "Start typing your street…", close: "Close", thanksTitle: "Thank you!", send: "Submit review", cancel: "No thanks, close", sending: "Sending…", open: "✍️ Write a review",
     errRate: "Please choose a star rating.", errMsg: "Please write your review.", errLinks: "Please do not add links.",
     errFast: "You just sent a review. Please try again in a few minutes.", errNet: "Could not send. Please check your internet and try again.",
-    thanks: "Thank you! We received your review. It will appear here after we check it. You can edit it up to 2 times from this device.",
+    thanks: "Thank you! We received your review. It will appear here after we check it. You can edit it up to 2 times until you refresh or leave this page.",
   },
 };
 

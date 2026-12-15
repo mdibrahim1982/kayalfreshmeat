@@ -16,10 +16,12 @@ const OPEN_EVT = "kfm-open-review", EDIT_EVT = "kfm-edit-review", MINE_EVT = "kf
 export const openReviewForm = () => window.dispatchEvent(new Event(OPEN_EVT));
 export const openReviewEdit = () => window.dispatchEvent(new Event(EDIT_EVT));
 
-// The customer's own review (kept only in this browser, with the secret key the server gave): lets them edit it, max 2 times, no login.
-const MINE_KEY = "kfm_my_review", MAX_EDITS = 2;
-const readMine = () => { try { const m = JSON.parse(localStorage.getItem(MINE_KEY) || "null"); return m && m.no && m.token ? m : null; } catch (e) { return null; } };
-const writeMine = m => { try { localStorage.setItem(MINE_KEY, JSON.stringify(m)); } catch (e) { /* private mode */ } window.dispatchEvent(new Event(MINE_EVT)); };
+// The customer's own review (with the secret key the server gave) lets them edit it, max 2 times, no login.
+// It is kept in memory only: refreshing or closing the page forgets it, and the edit option goes away.
+const MAX_EDITS = 2;
+let mineMem = null;
+const readMine = () => mineMem;
+const writeMine = m => { mineMem = m; window.dispatchEvent(new Event(MINE_EVT)); };
 function useMine() {
   const [m, setM] = useState(readMine);
   useEffect(() => { const on = () => setM(readMine()); window.addEventListener(MINE_EVT, on); return () => window.removeEventListener(MINE_EVT, on); }, []);
@@ -142,7 +144,7 @@ function ReviewModal({ open, mode, onClose }) {
       } else {
         const code = r && r.error;
         if (code === "edit_limit" && editing) writeMine({ ...editing, edits: MAX_EDITS });
-        if (code === "edit_not_allowed") { try { localStorage.removeItem(MINE_KEY); } catch (x2) { /* ignore */ } window.dispatchEvent(new Event(MINE_EVT)); }
+        if (code === "edit_not_allowed") writeMine(null);
         setErr(code === "edit_limit" ? T.errLimit : code === "edit_not_allowed" ? T.errEditNA : code === "too_fast" ? T.errFast : code === "no_links" ? T.errLinks : code === "rating_required" ? T.errRate : code === "text_required" ? T.errMsg : T.errNet);
       }
     } catch (x) { setErr(T.errNet); }
