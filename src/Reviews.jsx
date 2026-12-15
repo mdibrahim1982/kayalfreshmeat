@@ -114,7 +114,7 @@ export default function Reviews() {
 
       {formOpen && (
         <form className="rv-form" onSubmit={submit} noValidate>
-          <h3>{T.formTitle}</h3>
+          <div className="rv-formhead"><h3>{T.formTitle}</h3><button type="button" className="rv-x" aria-label={T.cancel} onClick={() => { setFormOpen(false); setErr(""); }}>✕</button></div>
 
           <div className="rv-lbl" id="rv-rate-l">{T.rate} *</div>
           <div className="rv-pick" role="radiogroup" aria-labelledby="rv-rate-l" onMouseLeave={() => setHover(0)}>
@@ -140,6 +140,7 @@ export default function Reviews() {
 
           {err && <div className="rv-err" role="alert">⚠️ {err}</div>}
           <button type="submit" className="rv-send" disabled={busy}>{busy ? T.sending : T.send}</button>
+          <button type="button" className="rv-cancel" onClick={() => { setFormOpen(false); setErr(""); }} disabled={busy}>{T.cancel}</button>
         </form>
       )}
     </section>

@@ -579,3 +579,7 @@ footer .copy{display:block;color:var(--mute);font-size:.72rem;margin-top:4px}
 .rv-err{margin:10px 0 0;background:var(--warn);color:var(--warnink);border-radius:10px;padding:9px 12px;font-weight:600;font-size:.9rem}
 .rv-send{display:block;width:100%;margin-top:12px;min-height:50px;border:0;border-radius:999px;background:var(--red);color:#fff;font:inherit;font-weight:800;font-size:1.05rem;cursor:pointer;box-shadow:0 3px 0 var(--red2)}
 .rv-send:disabled{opacity:.6}
+.rv-formhead{display:flex;justify-content:space-between;align-items:center;gap:8px}
+.rv-formhead h3{margin:0}
+.rv-x{flex:0 0 auto;width:40px;height:40px;border:0;border-radius:50%;background:#f1e9cc;color:var(--ink);font-size:1.1rem;cursor:pointer}
+.rv-cancel{display:block;width:100%;margin-top:8px;min-height:46px;border-radius:999px;background:#fff;color:var(--mute);border:2px solid var(--line);font:inherit;font-weight:700;cursor:pointer}
