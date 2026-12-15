@@ -114,3 +114,12 @@ For planning deliveries: enter an order (customer name, mobile, address, street/
 - **Home pickup:** checkout has an **"Is Home pickup?"** radio under the payment method. Yes = no delivery charge. The answer is saved in a new `Home Pickup` column of the Orders sheet (created automatically with the next order; older rows count as "No"). In the planner these orders form their own **Home Pickup** group (after Zone 3, before Unassigned), whatever their street. Hand-entered orders have the same radio, and a street is optional for them.
 - **Edit a website order:** tap **✎ Edit** (same form as hand-entered orders: name, mobile, address, street, items, delivery charge, home pickup). The Orders sheet is never changed, so stock counts and payment records stay as they were; the edited version is kept in a small sheet, `Delivery Order Edits`, and shown with an **Edited** tag. **↺ Original** (or deleting that row) goes back to the website order. Items that are no longer in the product list (for example kidney) are kept exactly as ordered.
 - **Apps Script:** paste the latest `order-capture/google-apps-script.gs` (it also contains the hand-entered "Delivery Plan" functions) and create a new deployment version. Until then the planner shows "The Apps Script is out of date".
+
+
+## Customer reviews
+
+- **What it does:** a "Customer Reviews" section above the footer shows **Approved** reviews (stars, name, text, date) and has a simple form (stars required, name optional, message required). No login or OTP.
+- **Storage:** a new `Reviews` sheet (created automatically on the first review) through the same Apps Script. Columns: Review No, Created At, Name, Rating, Review, Status. New reviews are always `Pending`.
+- **Approving:** open the `Reviews` sheet and choose `Approved` in the Status dropdown (`Rejected` hides a review). The website picks it up within about 2 minutes.
+- **Spam protection:** hidden honeypot field, minimum fill-in time (3 s), 1 review per device per 10 minutes, a site-wide limit of 20 per hour, duplicate-text check, links are not accepted, text is cleaned so a sheet cannot run it as a formula.
+- **Deploy:** paste the updated `order-capture/google-apps-script.gs`, then Deploy > Manage deployments > Edit > New version > Deploy. Then upload the website files and redeploy the site.
