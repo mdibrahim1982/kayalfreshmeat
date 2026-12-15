@@ -3,6 +3,7 @@ import { useI18n, LangSwitch, PRODUCT_EN, PROD_DESC, DICT } from "./i18n.jsx";
 import Art from "./Art.jsx";
 import bannerImg from "./assets/banner-hd.webp"; // 2x, sharpened
 import { BUSINESS, POLICY_LINKS } from "./business.js";
+import Reviews from "./Reviews.jsx";
 import footerImg from "./assets/footer.png";
 import bannerImgEn from "./assets/banner-hd-en.webp"; // English header (tagline in English)
 import footerImgEn from "./assets/footer-en.png";     // English footer (contact + orders text in English)
@@ -834,6 +835,8 @@ const next = async () => {
         <div className="disc">🛵 <b>{t("discDeliveryHead")}</b> {t("discDelivery", { limit: FREE_DELIVERY_FROM, fee: DELIVERY_CHARGE })}</div>
         <div className="disc">📷 <b>{t("discNoteHead")}</b> {t("discNote")}</div>
       </div>
+
+      <Reviews />
 
       <footer id="contact" style={{ paddingBottom: items.length ? 96 : undefined }}>
         <img className="foot-img" src={lang === "en" ? footerImgEn : footerImg} alt={t("footAlt")} />

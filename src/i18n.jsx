@@ -334,6 +334,30 @@ export const PRODUCT_EN = {
   tail: { name: "Tail", sub: "Best for soup preparation", variants: { "tail-s": "Small", "tail-l": "Large" } },
 };
 
+// Customer reviews section texts
+export const REV = {
+  ta: {
+    title: "வாடிக்கையாளர் கருத்துகள்", none: "இன்னும் கருத்துகள் இல்லை. முதல் கருத்தை நீங்கள் எழுதுங்கள்!", loading: "ஏற்றுகிறது…",
+    outOf: "5-க்கு", count: n => `${n} கருத்துகள்`, more: "மேலும் காட்டு", anon: "வாடிக்கையாளர்",
+    formTitle: "உங்கள் கருத்தை எழுதுங்கள்", rate: "உங்கள் மதிப்பீடு", stars: ["மிகவும் மோசம்", "மோசம்", "சுமார்", "நன்று", "மிக நன்று"],
+    name: "உங்கள் பெயர் (விருப்பம்)", namePh: "பெயர்", msg: "உங்கள் கருத்து", msgPh: "எங்கள் இறைச்சி, டெலிவரி பற்றி எழுதுங்கள்…",
+    send: "கருத்தை அனுப்பு", sending: "அனுப்புகிறது…", open: "✍️ கருத்து எழுத",
+    errRate: "நட்சத்திர மதிப்பீட்டைத் தேர்ந்தெடுக்கவும்.", errMsg: "உங்கள் கருத்தை எழுதவும்.", errLinks: "இணைப்புகளைச் சேர்க்க வேண்டாம்.",
+    errFast: "சற்று முன்புதான் கருத்து அனுப்பினீர்கள். சில நிமிடம் கழித்து முயற்சிக்கவும்.", errNet: "அனுப்ப முடியவில்லை. இணையத்தைச் சரிபார்த்து மீண்டும் முயற்சிக்கவும்.",
+    thanks: "நன்றி! உங்கள் கருத்து பெறப்பட்டது. சரிபார்த்த பின் இங்கு காட்டப்படும்.",
+  },
+  en: {
+    title: "Customer Reviews", none: "No reviews yet. Be the first to write one!", loading: "Loading…",
+    outOf: "out of 5", count: n => (n === 1 ? "1 review" : `${n} reviews`), more: "Show more", anon: "Customer",
+    formTitle: "Write your review", rate: "Your rating", stars: ["Very poor", "Poor", "Okay", "Good", "Excellent"],
+    name: "Your name (optional)", namePh: "Name", msg: "Your review", msgPh: "Tell us about our meat and delivery…",
+    send: "Submit review", sending: "Sending…", open: "✍️ Write a review",
+    errRate: "Please choose a star rating.", errMsg: "Please write your review.", errLinks: "Please do not add links.",
+    errFast: "You just sent a review. Please try again in a few minutes.", errNet: "Could not send. Please check your internet and try again.",
+    thanks: "Thank you! We received your review. It will appear here after we check it.",
+  },
+};
+
 // Short product descriptions shown on each product card
 export const PROD_DESC = {
   beef: { ta: "புதிய பீஃப் கறி, கிலோ கணக்கில். 250 கிராமும் கிடைக்கும்.", en: "Fresh beef curry cut, sold by the kg. 250 g also available." },
