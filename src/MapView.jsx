@@ -108,7 +108,6 @@ export default function MapView({ entries, isDelivered, isPaid, rupee, pinPos = 
   return (
     <section className="dp-card dp-mapview" aria-label="Map of orders">
       <div className="dp-maptop">
-        <h3>🗺 KAYAL PATNAM TOWN MAP</h3>
         <div className="dp-mapctl">
           <button type="button" className="btn ghost sm" aria-label="Zoom out" disabled={zoom === 0} onClick={() => setZoom(zoom - 1)}>−</button>
           <button type="button" className="btn ghost sm" aria-label="Zoom in" disabled={zoom === ZOOMS.length - 1} onClick={() => setZoom(zoom + 1)}>＋</button>

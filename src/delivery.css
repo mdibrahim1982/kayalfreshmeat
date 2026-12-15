@@ -254,7 +254,7 @@
 .dp-order.done .dp-map{display:none}
 
 /* Map tab */
-.dp-maptop{display:flex;justify-content:space-between;align-items:center;flex-wrap:wrap;gap:8px}
+.dp-maptop{display:flex;justify-content:flex-end;align-items:center;flex-wrap:wrap;gap:8px}
 .dp-maptop h3{margin:0}
 .dp-mapctl{display:flex;gap:6px;flex-wrap:wrap}
 .dp-mapctl .btn{min-width:44px;min-height:40px;font-size:1rem}
