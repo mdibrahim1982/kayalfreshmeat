@@ -334,6 +334,19 @@ export const PRODUCT_EN = {
   tail: { name: "Tail", sub: "Best for soup preparation", variants: { "tail-s": "Small", "tail-l": "Large" } },
 };
 
+// Short product descriptions shown on each product card
+export const PROD_DESC = {
+  beef: { ta: "புதிய பீஃப் கறி, கிலோ கணக்கில். 250 கிராமும் கிடைக்கும்.", en: "Fresh beef curry cut, sold by the kg. 250 g also available." },
+  thanikari: { ta: "எலும்பில்லா தனி இறைச்சி, கிலோ கணக்கில்.", en: "Boneless meat only, sold by the kg." },
+  kottu: { ta: "கொத்துக்கறி (கீமா) – புதிதாக அரைத்த இறைச்சி, கிலோ கணக்கில்.", en: "Freshly minced meat (keema), sold by the kg." },
+  liver: { ta: "புதிய ஈரல், கிலோ கணக்கில்.", en: "Fresh liver, sold by the kg." },
+  brain: { ta: "புதிய மூளை, எண்ணிக்கையில் (சிறியது / பெரியது).", en: "Fresh brain, sold per piece (small / large)." },
+  spleen: { ta: "புதிய பல்குத்தி (மண்ணீரல்), எண்ணிக்கையில் (சிறியது / பெரியது).", en: "Fresh spleen (palkuthi), sold per piece (small / large)." },
+  kudal: { ta: "சுத்தம் செய்த புதிய குடல், குறைந்தது 250 கிராம்.", en: "Fresh intestine, minimum 250 g." },
+  combo: { ta: "ஈரல், மாங்கா மற்றும் கிட்னி சேர்ந்த காம்போ பேக், கிலோ கணக்கில்.", en: "Combo pack of liver, maanga and kidney, sold by the kg." },
+  tail: { ta: "சூப் தயாரிக்க ஏற்ற வால், எண்ணிக்கையில் (சிறியது / பெரியது).", en: "Tail, ideal for soup, sold per piece (small / large)." },
+};
+
 const KEY = "kfm-lang";
 const fill = (s, params) => (params ? s.replace(/\{(\w+)\}/g, (m, k) => (params[k] !== undefined ? params[k] : m)) : s);
 

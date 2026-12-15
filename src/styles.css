@@ -539,3 +539,10 @@ label.pickchk.on{border-color:var(--green2);background:#eaf7e0}
 .siren{display:block;margin:0 auto;height:2.2rem;width:auto;max-width:100%}
 .calm-core .siren{height:3.4rem}
 .siren.sm{display:inline-block;height:1.5rem;vertical-align:middle;margin:0 2px 0 0}
+
+/* business details, product descriptions and policy links */
+.pdesc{margin:2px 0 6px;font-size:.78rem;line-height:1.45;color:var(--mute)}
+.contact .bizname{font-weight:800;letter-spacing:.08em;color:var(--green);font-size:1.02rem}
+.polinks{display:flex;flex-wrap:wrap;justify-content:center;gap:4px 14px;margin:10px 0 4px;font-size:.82rem}
+.polinks a{color:var(--green);font-weight:600;text-decoration:underline}
+footer .copy{display:block;color:var(--mute);font-size:.72rem;margin-top:4px}

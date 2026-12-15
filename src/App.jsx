@@ -1,7 +1,8 @@
 import { useState, useEffect, useRef } from "react";
-import { useI18n, LangSwitch, PRODUCT_EN, DICT } from "./i18n.jsx";
+import { useI18n, LangSwitch, PRODUCT_EN, PROD_DESC, DICT } from "./i18n.jsx";
 import Art from "./Art.jsx";
 import bannerImg from "./assets/banner-hd.webp"; // 2x, sharpened
+import { BUSINESS, POLICY_LINKS } from "./business.js";
 import footerImg from "./assets/footer.png";
 import bannerImgEn from "./assets/banner-hd-en.webp"; // English header (tagline in English)
 import footerImgEn from "./assets/footer-en.png";     // English footer (contact + orders text in English)
@@ -793,6 +794,7 @@ const next = async () => {
       <div className="body">
         <h3>{prodName(p, lang)}</h3>
         {p.sub && <small>{prodSub(p, lang)}</small>}
+        {PROD_DESC[p.id] && <p className="pdesc">{PROD_DESC[p.id][lang === "en" ? "en" : "ta"]}</p>}
 
         {p.variants ? p.variants.map(v => (
           <div className="var" key={v.id}>
@@ -837,9 +839,15 @@ const next = async () => {
         <img className="foot-img" src={lang === "en" ? footerImgEn : footerImg} alt={t("footAlt")} />
         <div className="contact">
           <b>{t("contact")}</b><br />
-          {t("shop")}<br />
-          {t("street")}<br /><span className="nw">{t("street2")}</span><br />{t("town")}
+          <span className="bizname">{BUSINESS.name}</span><br />
+          {t("street")}<br /><span className="nw">{t("street2")}</span><br />{t("town")}<br />
+          📞 <a href={`tel:+91${BUSINESS.phone}`}>{BUSINESS.phoneShow}</a><br />
+          ✉️ <a href={`mailto:${BUSINESS.email}`}>{BUSINESS.email}</a>
         </div>
+        <nav className="polinks" aria-label={lang === "en" ? "Policies" : "கொள்கைகள்"}>
+          {POLICY_LINKS.map(l => <a key={l.id} href={l.hash} target="_blank" rel="noopener">{l[lang === "en" ? "en" : "ta"]}</a>)}
+        </nav>
+        <small className="copy">© {new Date().getFullYear()} {BUSINESS.name}</small>
       </footer>
 
       {confirming && (
