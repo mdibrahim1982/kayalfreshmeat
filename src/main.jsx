@@ -1,4 +1,4 @@
-import React, { Suspense, useState, useEffect } from "react";
+import React, { Suspense, useState, useEffect, useRef } from "react";
 import ReactDOM from "react-dom/client";
 import App from "./App.jsx";
 import "./styles.css";
@@ -21,14 +21,32 @@ function Root() {
   const [admin, setAdmin] = useState(isAdminRoute());
   const [delivery, setDelivery] = useState(isDeliveryRoute());
   const [policy, setPolicy] = useState(isPolicyRoute());
+  const [shopSeen, setShopSeen] = useState(!isPolicyRoute());   // the shop is mounted once it has been visible
+  const savedY = useRef(0);
   useEffect(() => {
-    const onHash = () => { setAdmin(isAdminRoute()); setDelivery(isDeliveryRoute()); setPolicy(isPolicyRoute()); };
+    const onHash = () => {
+      const toPolicy = isPolicyRoute();
+      // remember where the customer was in the shop so they come back to the same spot
+      if (toPolicy && !policyRef.current) savedY.current = window.scrollY;
+      policyRef.current = toPolicy;
+      setAdmin(isAdminRoute()); setDelivery(isDeliveryRoute()); setPolicy(toPolicy);
+      if (!toPolicy) setShopSeen(true);
+    };
+    const policyRef = { current: isPolicyRoute() };
     window.addEventListener("hashchange", onHash);
     return () => window.removeEventListener("hashchange", onHash);
   }, []);
-  if (policy) return <LangProvider><Suspense fallback={null}><Policies /></Suspense></LangProvider>;
+  // coming back from a policy page: scroll the shop back to where it was
+  useEffect(() => { if (!policy && shopSeen && savedY.current) { const y = savedY.current; savedY.current = 0; requestAnimationFrame(() => window.scrollTo(0, y)); } }, [policy, shopSeen]);
   if (delivery) return <Suspense fallback={null}><DeliveryPlanner /></Suspense>;
-  return admin ? <Suspense fallback={null}><AdminAnalytics /></Suspense> : <LangProvider><App /></LangProvider>;
+  if (admin) return <Suspense fallback={null}><AdminAnalytics /></Suspense>;
+  // The shop stays mounted (just hidden) while a policy page is open, so the cart and the form are not lost.
+  return (
+    <LangProvider>
+      {shopSeen && <div style={policy ? { display: "none" } : undefined}><App /></div>}
+      {policy && <Suspense fallback={null}><Policies /></Suspense>}
+    </LangProvider>
+  );
 }
 
 ReactDOM.createRoot(document.getElementById("root")).render(

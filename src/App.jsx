@@ -848,7 +848,7 @@ const next = async () => {
           ✉️ <a href={`mailto:${BUSINESS.email}`}>{BUSINESS.email}</a>
         </div>
         <nav className="polinks" aria-label={lang === "en" ? "Policies" : "கொள்கைகள்"}>
-          {POLICY_LINKS.map(l => <a key={l.id} href={l.hash} target="_blank" rel="noopener">{l[lang === "en" ? "en" : "ta"]}</a>)}
+          {POLICY_LINKS.map(l => <a key={l.id} href={l.hash}>{l[lang === "en" ? "en" : "ta"]}</a>)}
         </nav>
         <small className="copy">© {new Date().getFullYear()} {BUSINESS.name}</small>
       </footer>

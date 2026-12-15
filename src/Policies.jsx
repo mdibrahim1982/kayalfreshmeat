@@ -23,6 +23,11 @@ export default function Policies() {
   }, []);
   const L = lang === "en" ? "en" : "ta";
   const doc = POLICIES[id][L];
+  useEffect(() => { window.scrollTo(0, 0); }, []);
+  useEffect(() => {
+    const before = document.title;
+    return () => { document.title = before; };   // put the shop's page title back when leaving
+  }, []);
   useEffect(() => { document.title = `${doc.title} – ${BUSINESS.name}`; }, [doc.title]);
 
   return (
