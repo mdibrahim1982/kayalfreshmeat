@@ -1,7 +1,8 @@
 // Payment request sent to the customer on WhatsApp when the delivery person marks an order delivered
 // while its payment is still pending (GPAY-PENDING / CASH-PENDING).
-// WhatsApp only makes http(s) links tappable, so the message carries a link to this site (#pay=...) and that
-// page opens the GPay / UPI app with the amount filled in. Same payee as the QR on the order page (App.jsx).
+// The message carries the raw upi://pay link (payee, amount and order id filled in) so GPay opens directly.
+// Some phones do not make upi:// text tappable in WhatsApp; payPageLink() (https .../#pay=amount_order) is kept as an alternative.
+// Same payee as the QR on the order page (App.jsx).
 export const UPI_ID = "fathma.ibrahm-1@okicici";            // change here if the payee ever changes
 export const UPI_NAME = "Fathima Farzana s.j";
 export const UPI_AID = "uGICAgIDNwczzAQ";
@@ -30,7 +31,7 @@ export const orderRef = en => en.orderId || en.id;
 
 // Thank-you + payment request (Tamil first, English below)
 export function payMessage(en) {
-  const amt = rupee(en.total), link = payPageLink(en.total, orderRef(en));
+  const amt = rupee(en.total), link = upiUrl(en.total, orderRef(en));   // raw upi://pay link: opens GPay straight away, amount and order id filled in
   return [
     `வணக்கம் ${en.name} 🙏`,
     `உங்கள் ${BIZ} ஆர்டர் டெலிவரி செய்யப்பட்டது. நன்றி!`,
@@ -40,7 +41,7 @@ export function payMessage(en) {
     link,
     ``,
     `Hello ${en.name}, your ${BIZ} order has been delivered. Thank you!`,
-    `Amount to pay: *${amt}*. Tap the link above to pay with GPay.`,
+    `Amount to pay: *${amt}*. Tap the link above to pay with GPay (if it is not tappable, copy it and open it in your browser).`,
     `(If already paid, please ignore this message.)`,
     ``,
     `மீண்டும் ஆர்டர் செய்ய: ${window.location.origin}`,
