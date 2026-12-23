@@ -5,7 +5,7 @@ import { LINES, fmtQty, DELIVERY_CHARGE, FREE_DELIVERY_FROM } from "./App.jsx"; 
 import { ZONES, STREET_OPTIONS, OTHER_STREET, UNASSIGNED, HOME_PICKUP, zoneOfStreet } from "./zones.js";
 import { PRODUCT_EN } from "./i18n.jsx";
 import Combo from "./Combo.jsx";
-import { waPayUrl, canRequestPay } from "./payLink.js";
+import { waPayUrl, canRequestPay, orderRef } from "./payLink.js";
 import { buildItems, sumItems, incQty, decQty, chargeSuggested, validateEntry, groupByZone, nextSundayISO, longDate, filterOptions, norm, websiteEntry, isUrl, lineForItem, qtyFromText, itemTotals, groupCurry, isNewOrder, matchStreet, composeAddress, mapLinkOf, PACKS, packOk, packShort, packFromText, PAY_STATUSES, PREPAID, payStatusOf, isPaidStatus, cashFlow } from "./deliveryLogic.js";
 import Stickers from "./Stickers.jsx";
 import MapView from "./MapView.jsx";
@@ -866,6 +866,7 @@ export default function DeliveryPlanner() {
                         <a className="dp-call" href={`tel:+91${en.mobile}`} aria-label={`Call ${en.name}`}>📞 {en.mobile}</a>
                       </div>
                       <div className="dp-stwhere">{zone === HOME_PICKUP ? "🏠 Home pickup" : zone}{en.street ? " · " + en.street : ""} · {rupee(en.total)}</div>
+                      <div className="dp-storder">Order ID: <b>{orderRef(en)}</b></div>
                       <div className="dp-stpills">
                         {ds === "delivered" && <span className="dp-pill del">✔ Delivered</span>}
                         {ds === "undelivered" && <span className="dp-pill und">❌ {UND_REASONS[payMap["UND:" + en.id]]}</span>}

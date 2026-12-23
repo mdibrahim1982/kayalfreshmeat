@@ -418,6 +418,7 @@ select.dp-undsel{border:2px solid #c53030;background:#fff;color:#9b1c1c;height:4
 .dp-strow2{border:2px solid var(--line);border-left-width:6px;border-radius:12px;padding:8px 10px;background:#fff}
 .dp-strow2.delivered{border-left-color:#2f7d32}.dp-strow2.undelivered{border-left-color:#c53030}.dp-strow2.pending{border-left-color:#e8590c}
 .dp-sthead{display:flex;justify-content:space-between;gap:8px;flex-wrap:wrap;align-items:baseline}
+.dp-storder{font-size:.78rem;color:#666;margin:0 0 6px;user-select:all;-webkit-user-select:all}.dp-storder b{color:#14532d;letter-spacing:.2px}
 .dp-stwhere{font-size:.82rem;color:#555;margin:2px 0 6px;overflow-wrap:anywhere}
 .dp-stpills{display:flex;flex-wrap:wrap;gap:6px;margin-bottom:6px}
 .dp-pill{padding:3px 10px;border-radius:999px;font-size:.78rem;font-weight:800}
