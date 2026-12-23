@@ -5,6 +5,7 @@ import { LINES, fmtQty, DELIVERY_CHARGE, FREE_DELIVERY_FROM } from "./App.jsx"; 
 import { ZONES, STREET_OPTIONS, OTHER_STREET, UNASSIGNED, HOME_PICKUP, zoneOfStreet } from "./zones.js";
 import { PRODUCT_EN } from "./i18n.jsx";
 import Combo from "./Combo.jsx";
+import { waPayUrl, canRequestPay } from "./payLink.js";
 import { buildItems, sumItems, incQty, decQty, chargeSuggested, validateEntry, groupByZone, nextSundayISO, longDate, filterOptions, norm, websiteEntry, isUrl, lineForItem, qtyFromText, itemTotals, groupCurry, isNewOrder, matchStreet, composeAddress, mapLinkOf, PACKS, packOk, packShort, packFromText, PAY_STATUSES, PREPAID, payStatusOf, isPaidStatus, cashFlow } from "./deliveryLogic.js";
 import Stickers from "./Stickers.jsx";
 import MapView from "./MapView.jsx";
@@ -314,8 +315,19 @@ export default function DeliveryPlanner() {
     if (!reason) { saveFlag("UND:" + en.id, ""); return; }
     setFly(en.id); setTimeout(() => { setFly(f => (f === en.id ? "" : f)); saveFlag("UND:" + en.id, reason); }, 700);
   };
+  // Payment still pending: WhatsApp opens with a thank-you + GPay payment link for the customer (the rep only taps Send).
+  // It is opened right here in the tap (before the card animation) so the browser does not block it.
+  const [payAsk, setPayAsk] = useState(null);   // set when the browser blocked the WhatsApp window: shows a tap-to-open bar
+  const askPay = en => {
+    if (isPaidStatus(stat(en)) || !canRequestPay(en)) return false;
+    const url = waPayUrl(en);
+    const w = window.open(url, "_blank");
+    if (!w) setPayAsk({ name: en.name, url });
+    return true;
+  };
   const setDelivered = (en, on) => {
     if (!on) { saveFlag("DLV:" + en.id, ""); return; }
+    askPay(en);
     setFly(en.id); setTimeout(() => { setFly(f => (f === en.id ? "" : f)); saveFlag("DLV:" + en.id, "DELIVERED"); if (payMap["UND:" + en.id]) saveFlag("UND:" + en.id, ""); }, 700);
   };
   const totals = useMemo(() => groupCurry(itemTotals(allEntries, LINES), allEntries, LINES), [allEntries]);
@@ -593,6 +605,7 @@ export default function DeliveryPlanner() {
 
       {error && <div className="dp-error" role="alert">{error}</div>}
       {notice && <div className="dp-ok" role="status">{notice}</div>}
+      {payAsk && <div className="dp-ok" role="status">💬 Payment link for <b>{payAsk.name}</b> is ready: <a className="btn sm" href={payAsk.url} target="_blank" rel="noreferrer" onClick={() => setPayAsk(null)}>Open WhatsApp</a> <button type="button" className="btn ghost sm" onClick={() => setPayAsk(null)}>✕</button></div>}
       {working && <div className="dp-working" role="status" aria-live="polite"><span className="dp-spin" aria-hidden="true" />{working}</div>}
 
       {key && (
@@ -867,6 +880,7 @@ export default function DeliveryPlanner() {
                           </select>
                         )}
                         {ds === "delivered" && <button type="button" className="btn ghost sm" onClick={() => setDelivered(en, false)}>↩ Undo delivered</button>}
+                        {ds === "delivered" && !paid && canRequestPay(en) && <button type="button" className="btn sm" onClick={() => askPay(en)}>💬 Send payment link</button>}
                         {ds === "undelivered" && <button type="button" className="btn ghost sm" onClick={() => setUndelivered(en, "")}>↩ Clear reason</button>}
                         {ds !== "delivered" && <button type="button" className="btn sm dp-markdel" onClick={() => setDelivered(en, true)}>✓ Mark delivered</button>}
                       </div>
@@ -989,7 +1003,10 @@ export default function DeliveryPlanner() {
                   </div>
                   <div className="dp-oact">
                     {isDelivered(en) ? (
-                      <button className="btn ghost sm" onClick={() => setDelivered(en, false)} aria-label={`Undo delivered for ${en.name}`}>↩ Undo</button>
+                      <>
+                        <button className="btn ghost sm" onClick={() => setDelivered(en, false)} aria-label={`Undo delivered for ${en.name}`}>↩ Undo</button>
+                        {!isPaidStatus(stat(en)) && canRequestPay(en) && <button className="btn sm" onClick={() => askPay(en)} aria-label={`Send payment link to ${en.name}`}>💬 Pay link</button>}
+                      </>
                     ) : en.source === "website" ? (
                       <>
                         <button className="btn ghost sm" onClick={() => edit(en)} aria-label={`Edit ${en.name}`}>✎ Edit</button>

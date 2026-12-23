@@ -124,3 +124,11 @@ For planning deliveries: enter an order (customer name, mobile, address, street/
 - **Spam protection:** hidden honeypot field, minimum fill-in time (3 s), 1 review per device per 10 minutes, a site-wide limit of 20 per hour, duplicate-text check, links are not accepted, text is cleaned so a sheet cannot run it as a formula.
 - **Editing:** after sending, a customer can edit their own review up to **2 times** until they refresh or leave the page (the edit option is kept in memory only; no login: the sheet stores a secret Edit Key and an Edits counter, shown in columns H and I; keep them private). An edited review goes back to `Pending` so you approve it again.
 - **Deploy:** paste the updated `order-capture/google-apps-script.gs`, then Deploy > Manage deployments > Edit > New version > Deploy. Then upload the website files and redeploy the site.
+
+## Payment request on "Mark delivered" (Delivery Planner)
+
+When the delivery person taps **✓ Mark delivered** on an order whose payment is still pending (`GPAY-PENDING` / `CASH-PENDING`), WhatsApp opens with a ready message to the customer's mobile number: a thank-you (Tamil + English), the amount to pay and a link. The delivery person only taps **Send**. Paid orders (paid online, `GPAY-PAID`, `CASH-PAID`) send nothing. If the customer has already handed over cash, set the status to `CASH-PAID` first.
+
+- The link is `https://<your site>/#pay=<amount>_<order id>`. WhatsApp only makes web links tappable, so this page opens GPay / PhonePe with the payee and amount filled in (`src/PayPage.jsx`).
+- Delivered orders that are still unpaid show **💬 Send payment link** (Status tab) / **💬 Pay link** (order card) to send it again.
+- The payee UPI ID is in `src/payLink.js` (`UPI_ID`, same as the QR on the order page). No Apps Script change.
