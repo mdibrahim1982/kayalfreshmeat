@@ -29,22 +29,22 @@ export function parsePayHash(hash) {
 const rupee = n => `₹${Number(n || 0).toLocaleString("en-IN")}`;
 export const orderRef = en => en.orderId || en.id;
 
-// Thank-you + payment request (Tamil first, English below)
+// Thank-you + payment request (Tamil, with an Arabic greeting and closing du'a)
 export function payMessage(en) {
   const amt = rupee(en.total), link = upiUrl(en.total, orderRef(en));   // raw upi://pay link: opens GPay straight away, amount and order id filled in
   return [
-    `வணக்கம் ${en.name} 🙏`,
+    `السلام عليكم ورحمة الله وبركته`,
+    `${en.name},`,
     `உங்கள் ${BIZ} ஆர்டர் டெலிவரி செய்யப்பட்டது. நன்றி!`,
     ``,
     `💰 செலுத்த வேண்டிய தொகை: *${amt}*`,
     `👇 ஜிபே (GPay) மூலம் செலுத்த இந்த இணைப்பைத் தொடுங்கள்:`,
     link,
     ``,
-    `Hello ${en.name}, your ${BIZ} order has been delivered. Thank you!`,
-    `Amount to pay: *${amt}*. Tap the link above to pay with GPay (if it is not tappable, copy it and open it in your browser).`,
-    `(If already paid, please ignore this message.)`,
-    ``,
+    `ஏற்கனவே செலுத்தியிருந்தால் இந்தச் செய்தியைப் புறக்கணிக்கவும்.`,
     `மீண்டும் ஆர்டர் செய்ய: ${window.location.origin}`,
+    ``,
+    `جزاك الله خيرا`,
   ].join("\n");
 }
 export const waPayUrl = en => `https://wa.me/91${String(en.mobile || "").replace(/\D/g, "").slice(-10)}?text=${encodeURIComponent(payMessage(en))}`;
