@@ -5,7 +5,7 @@ import { LINES, fmtQty, DELIVERY_CHARGE, FREE_DELIVERY_FROM } from "./App.jsx"; 
 import { ZONES, STREET_OPTIONS, OTHER_STREET, UNASSIGNED, HOME_PICKUP, zoneOfStreet } from "./zones.js";
 import { PRODUCT_EN } from "./i18n.jsx";
 import Combo from "./Combo.jsx";
-import { waPayUrl, canRequestPay, orderRef } from "./payLink.js";
+import { waPayUrl, canRequestPay, orderRef, waThanksUrl, canThank } from "./payLink.js";
 import { buildItems, sumItems, incQty, decQty, chargeSuggested, validateEntry, groupByZone, nextSundayISO, longDate, filterOptions, norm, websiteEntry, isUrl, lineForItem, qtyFromText, itemTotals, groupCurry, isNewOrder, matchStreet, composeAddress, mapLinkOf, PACKS, packOk, packShort, packFromText, PAY_STATUSES, PREPAID, payStatusOf, isPaidStatus, cashFlow } from "./deliveryLogic.js";
 import Stickers from "./Stickers.jsx";
 import MapView from "./MapView.jsx";
@@ -318,12 +318,17 @@ export default function DeliveryPlanner() {
   // Payment still pending: WhatsApp opens with a thank-you + GPay payment link for the customer (the rep only taps Send).
   // It is opened right here in the tap (before the card animation) so the browser does not block it.
   const [payAsk, setPayAsk] = useState(null);   // set when the browser blocked the WhatsApp window: shows a tap-to-open bar
+  const openWa = (en, url) => { const w = window.open(url, "_blank"); if (!w) setPayAsk({ name: en.name, url }); return true; };
+  // Pending payment -> thank-you + GPay payment request.  Already paid -> thank-you with the review and re-order links.
   const askPay = en => {
-    if (isPaidStatus(stat(en)) || !canRequestPay(en)) return false;
-    const url = waPayUrl(en);
-    const w = window.open(url, "_blank");
-    if (!w) setPayAsk({ name: en.name, url });
-    return true;
+    if (isPaidStatus(stat(en))) return canThank(en) ? openWa(en, waThanksUrl(en)) : false;
+    return canRequestPay(en) ? openWa(en, waPayUrl(en)) : false;
+  };
+  // Payment status changed in a drop-down: a delivered order that has just become paid (GPAY-PAID / CASH-PAID) gets the thank-you note
+  const onPayChange = (en, value) => {
+    const wasPaid = isPaidStatus(stat(en));
+    saveFlag(en.id, value);
+    if (isDelivered(en) && !wasPaid && (value === "GPAY-PAID" || value === "CASH-PAID") && canThank(en)) openWa(en, waThanksUrl(en));
   };
   const setDelivered = (en, on) => {
     if (!on) { saveFlag("DLV:" + en.id, ""); return; }
@@ -875,13 +880,13 @@ export default function DeliveryPlanner() {
                       </div>
                       <div className="dp-stact">
                         {stat(en) !== PREPAID && (
-                          <select className={"dp-paysel " + (paid ? "paid" : "pend")} value={payMap[en.id] || ""} onChange={e => saveFlag(en.id, e.target.value)} aria-label={`Payment status of ${en.name}`}>
+                          <select className={"dp-paysel " + (paid ? "paid" : "pend")} value={payMap[en.id] || ""} onChange={e => onPayChange(en, e.target.value)} aria-label={`Payment status of ${en.name}`}>
                             <option value="">{stat(en) === "CASH-PENDING" ? "CASH-PENDING" : "Not set"}</option>
                             {PAY_STATUSES.filter(st => !(st === "CASH-PENDING" && !payMap[en.id])).map(st => <option key={st} value={st}>{st}</option>)}
                           </select>
                         )}
                         {ds === "delivered" && <button type="button" className="btn ghost sm" onClick={() => setDelivered(en, false)}>↩ Undo delivered</button>}
-                        {ds === "delivered" && !paid && canRequestPay(en) && <button type="button" className="btn sm" onClick={() => askPay(en)}>💬 Send payment link</button>}
+                        {ds === "delivered" && (paid ? canThank(en) : canRequestPay(en)) && <button type="button" className="btn sm" onClick={() => askPay(en)}>{paid ? "💬 Send thanks note" : "💬 Send payment link"}</button>}
                         {ds === "undelivered" && <button type="button" className="btn ghost sm" onClick={() => setUndelivered(en, "")}>↩ Clear reason</button>}
                         {ds !== "delivered" && <button type="button" className="btn sm dp-markdel" onClick={() => setDelivered(en, true)}>✓ Mark delivered</button>}
                       </div>
@@ -972,7 +977,7 @@ export default function DeliveryPlanner() {
                     {en.addOn && <div className="dp-addon">📝 {en.addOn}</div>}
                     <div className="dp-payrow">
                     {stat(en) !== PREPAID && (
-                      <select className={"dp-paysel " + (isPaidStatus(stat(en)) ? "paid" : "pend")} value={payMap[en.id] || ""} onChange={e => saveFlag(en.id, e.target.value)} aria-label={`Payment status of ${en.name}`}>
+                      <select className={"dp-paysel " + (isPaidStatus(stat(en)) ? "paid" : "pend")} value={payMap[en.id] || ""} onChange={e => onPayChange(en, e.target.value)} aria-label={`Payment status of ${en.name}`}>
                         <option value="">{stat(en) === "CASH-PENDING" ? "CASH-PENDING" : "Not set"}</option>
                         {PAY_STATUSES.filter(st => !(st === "CASH-PENDING" && !payMap[en.id])).map(st => <option key={st} value={st}>{st}</option>)}
                       </select>
@@ -1006,7 +1011,7 @@ export default function DeliveryPlanner() {
                     {isDelivered(en) ? (
                       <>
                         <button className="btn ghost sm" onClick={() => setDelivered(en, false)} aria-label={`Undo delivered for ${en.name}`}>↩ Undo</button>
-                        {!isPaidStatus(stat(en)) && canRequestPay(en) && <button className="btn sm" onClick={() => askPay(en)} aria-label={`Send payment link to ${en.name}`}>💬 Pay link</button>}
+                        {(isPaidStatus(stat(en)) ? canThank(en) : canRequestPay(en)) && <button className="btn sm" onClick={() => askPay(en)} aria-label={`Send WhatsApp message to ${en.name}`}>{isPaidStatus(stat(en)) ? "💬 Thanks" : "💬 Pay link"}</button>}
                       </>
                     ) : en.source === "website" ? (
                       <>

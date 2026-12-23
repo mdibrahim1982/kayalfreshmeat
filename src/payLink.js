@@ -45,5 +45,25 @@ export function payMessage(en) {
     `மீண்டும் ஆர்டர் செய்ய: ${window.location.origin}`,
   ].join("\n");
 }
+// Thank-you note for a customer who has already paid: thanks, a link to write a review, and the site link for more orders
+export function thanksMessage(en) {
+  const site = window.location.origin;
+  return [
+    `السلام عليكم ورحمة الله وبركته`,
+    `${en.name},`,
+    `உங்கள் ${BIZ} ஆர்டர் டெலிவரி செய்யப்பட்டது. جزاك الله خيرا`,
+    ``,
+    `✅ உங்கள் கட்டணம் பெறப்பட்டது.`,
+    ``,
+    `⭐ எங்கள் இறைச்சி, சேவை பிடித்திருந்தால் உங்கள் கருத்தை எழுதுங்கள்:`,
+    `${site}/#write-review`,
+    ``,
+    `🥩 மீண்டும் ஆர்டர் செய்ய:`,
+    site,
+  ].join("\n");
+}
+const waTo = (en, text) => `https://wa.me/91${String(en.mobile || "").replace(/\D/g, "").slice(-10)}?text=${encodeURIComponent(text)}`;
+export const waThanksUrl = en => waTo(en, thanksMessage(en));
+export const canThank = en => /^\d{10}$/.test(String(en.mobile || "").replace(/\D/g, "").slice(-10));
 export const waPayUrl = en => `https://wa.me/91${String(en.mobile || "").replace(/\D/g, "").slice(-10)}?text=${encodeURIComponent(payMessage(en))}`;
 export const canRequestPay = en => /^\d{10}$/.test(String(en.mobile || "").replace(/\D/g, "").slice(-10)) && Number(en.total) > 0;

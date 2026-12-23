@@ -71,6 +71,12 @@ export function ReviewBar() {
   const data = useReviewData();
   const mine = useMine();
   const has = data && data.count > 0;
+  // A link like  <site>/#write-review  (sent to customers on WhatsApp) opens the review popup straight away
+  useEffect(() => {
+    if (window.location.hash !== "#write-review") return undefined;
+    const t = setTimeout(() => { openReviewForm(); try { window.history.replaceState(null, "", window.location.pathname + window.location.search); } catch (e) { /* ignore */ } }, 700);
+    return () => clearTimeout(t);
+  }, []);
   return (
     <div className="rv-bar">
       {has ? <a className="rv-barsum" href="#reviews"><Stars value={data.avg} /> <b>{data.avg.toFixed(1)}</b> <span>({data.count})</span></a> : <span />}

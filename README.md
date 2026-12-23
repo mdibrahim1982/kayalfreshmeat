@@ -132,3 +132,5 @@ When the delivery person taps **✓ Mark delivered** on an order whose payment i
 - The message contains the raw `upi://pay?pa=…&am=…&tr=<order id>` link, so GPay opens directly with the amount and order ID filled in. If a phone does not make it tappable, the customer can copy it.
 - Delivered orders that are still unpaid show **💬 Send payment link** (Status tab) / **💬 Pay link** (order card) to send it again.
 - The payee UPI ID is in `src/payLink.js` (`UPI_ID`, same as the QR on the order page). No Apps Script change.
+
+**Thank-you note for paid customers.** If the order is already paid (paid online, `GPAY-PAID` or `CASH-PAID`) when it is marked delivered, WhatsApp opens with a thank-you note instead, with a "write a review" link (`<site>/#write-review`, which opens the review popup) and the site link for more orders. When a delivered order's status is later changed from pending to `GPAY-PAID` / `CASH-PAID` in the Status tab, the same thank-you note opens. Paid delivered orders also have a **💬 Send thanks note** button to send it again.
