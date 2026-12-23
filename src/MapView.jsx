@@ -23,6 +23,7 @@ export default function MapView({ entries, isDelivered, isPaid, rupee, pinPos = 
   const [fq, setFq] = useState("");
   const [drag, setDrag] = useState(null);        // { street, x, y } while a button is being dragged
   const [flash, setFlash] = useState("");
+  const [draft, setDraft] = useState(null);      // { street, x, y }: the highlighted pin of the armed street, moved by drag or tap and saved with "Pin here"
   const canvas = useRef(null), box = useRef(null);
 
   const posOf = street => pinPos[street] || STREET_PINS[street] || null;
@@ -45,7 +46,7 @@ export default function MapView({ entries, isDelivered, isPaid, rupee, pinPos = 
 
   const pins = [...new Set([...Object.keys(STREET_PINS), ...Object.keys(pinPos)])]
     .map(street => ({ street, zone: zoneOfStreet(street), list: by[street] || [], ...(drag && drag.street === street ? { x: drag.x, y: drag.y } : posOf(street) || {}) }))
-    .filter(p => p.x !== undefined);   // a placed pin stays on the map for every delivery date; only its count goes to 0
+    .filter(p => p.x !== undefined && !(draft && draft.street === p.street));   // a placed pin stays on the map for every delivery date; only its count goes to 0
   const cur = sel ? { street: sel, zone: zoneOfStreet(sel), list: by[sel] || [] } : null;
   const offTodo = off.filter(en => !isDelivered(en));
   const z = ZOOMS[zoom];
@@ -58,6 +59,17 @@ export default function MapView({ entries, isDelivered, isPaid, rupee, pinPos = 
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [zoom, pins.length === 0]);
 
+  useEffect(() => {
+    if (!armed) { setDraft(null); return; }
+    const cv = canvas.current, bx = box.current; if (!cv || !bx) return;
+    const cr = cv.getBoundingClientRect(), br = bx.getBoundingClientRect();
+    const old = pinPos[armed] || STREET_PINS[armed];
+    const px = Math.min(Math.max(br.left + br.width / 2 - cr.left, 0), cr.width), py = Math.min(Math.max(br.top + br.height / 2 - cr.top, 0), cr.height);
+    setDraft(old ? { street: armed, x: old.x, y: old.y } : { street: armed, x: Math.round(px / cr.width * MAP_SIZE.w), y: Math.round(py / cr.height * MAP_SIZE.h) });
+    bx.scrollIntoView({ behavior: "smooth", block: "center" });   // bring the map into view so the highlighted pin can be seen and moved
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [armed]);
+
   useEffect(() => { if (!flash) return undefined; const t = setTimeout(() => setFlash(""), 3500); return () => clearTimeout(t); }, [flash]);
 
   const toMap = e => {
@@ -66,12 +78,23 @@ export default function MapView({ entries, isDelivered, isPaid, rupee, pinPos = 
     return { x: Math.round(((e.clientX - r.left) / r.width) * MAP_SIZE.w), y: Math.round(((e.clientY - r.top) / r.height) * MAP_SIZE.h) };
   };
 
-  // tap on the map while a street is armed = place it there
+  // tap on the map while a street is armed = move its highlighted pin there; "Pin here" saves it
   const mapTap = e => {
     if (!edit || !armed) return;
     const p = toMap(e); if (!p) return;
-    onPlace && onPlace(armed, p.x, p.y);
-    setFlash(`📌 ${armed} placed. Drag its button to fine-tune.`); setSel(armed); setArmed("");
+    setDraft({ street: armed, x: p.x, y: p.y });
+  };
+  const confirmPin = () => {
+    if (!draft) return;
+    onPlace && onPlace(draft.street, draft.x, draft.y);
+    setFlash(`📌 ${draft.street} pinned. Drag its button to fine-tune.`); setSel(draft.street); setArmed("");
+  };
+  // dragging the highlighted pin of the armed street (nothing is saved until "Pin here")
+  const startDraftDrag = e => {
+    e.stopPropagation();
+    const move = ev => { const q = toMap(ev); if (q) setDraft(d => (d ? { ...d, x: q.x, y: q.y } : d)); };
+    const up = () => { window.removeEventListener("pointermove", move); window.removeEventListener("pointerup", up); window.removeEventListener("pointercancel", up); };
+    window.addEventListener("pointermove", move); window.addEventListener("pointerup", up); window.addEventListener("pointercancel", up);
   };
 
   // dragging an existing button: the position lives in a ref and the screen is updated at most once per frame;
@@ -140,16 +163,18 @@ export default function MapView({ entries, isDelivered, isPaid, rupee, pinPos = 
         </div>
       )}
 
+      {edit && armed && (
+        <div className="dp-armed" role="status">
+          <span>📍 Drag the glowing pin (or tap the map) to <b>{armed}</b>, then press Pin here</span>
+          <span className="dp-armedbtns">
+            <button type="button" className="btn sm dp-pinhere" onClick={confirmPin}>📌 Pin here</button>
+            <button type="button" className="btn ghost sm" onClick={() => setArmed("")}>Cancel</button>
+          </span>
+        </div>
+      )}
       {edit && (
         <div className="dp-place">
-          {armed ? (
-            <div className="dp-armed" role="status">
-              👆 Tap the map where <b>{armed}</b> is
-              <button type="button" className="btn ghost sm" onClick={() => setArmed("")}>Cancel</button>
-            </div>
-          ) : (
-            <p className="dp-hint">1. Tap a street below. 2. Tap its place on the map. Drag a button on the map to move it.</p>
-          )}
+          {!armed && <p className="dp-hint">1. Tap a street below. 2. Drag its glowing pin on the map (or tap the map), then press Pin here. Drag a button on the map to move it.</p>}
           <div className="dp-placebar">
             <input className="dp-fq" value={fq} onChange={e => setFq(e.target.value)} placeholder="Search a street…" aria-label="Search a street" autoComplete="off" />
             <button type="button" className={"btn ghost sm" + (onlyOrders && !fq ? " on" : "")} onClick={() => setOnlyOrders(v => !v)}>{onlyOrders ? "With orders" : "All streets"}</button>
@@ -177,6 +202,14 @@ export default function MapView({ entries, isDelivered, isPaid, rupee, pinPos = 
       <div className="dp-mapscroll" ref={box}>
         <div className={"dp-mapcanvas" + (armed ? " armed" : "") + (z < 1 ? " small" : "")} ref={canvas} style={{ width: `${1000 * z}px` }} onClick={mapTap}>
           <img src={mapImg} alt="Map of Kayalpatnam streets" draggable="false" />
+          {draft && (
+            <div className="dp-mchip draft edit" role="button" tabIndex={0} aria-label={`Move the pin of ${draft.street}`}
+              style={{ left: `${(draft.x / MAP_SIZE.w) * 100}%`, top: `${(draft.y / MAP_SIZE.h) * 100}%`, "--pc": ZONE_COLORS[zoneOfStreet(draft.street)] || "#e8590c", touchAction: "none" }}
+              onPointerDown={startDraftDrag} onClick={e => e.stopPropagation()}>
+              <span className="dp-draftname">{draft.street}</span>
+              <span className="dp-mchiptxt">{SHORT(draft.street)}</span><b className="dp-mchipn">↔</b>
+            </div>
+          )}
           {pins.map(p => {
             const left = todo(p.list).length, done = left === 0 && p.list.length > 0 && showDone, empty = left === 0 && !done;
             return (

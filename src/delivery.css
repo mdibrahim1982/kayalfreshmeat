@@ -478,3 +478,14 @@ select.dp-undsel{border:2px solid #c53030;background:#fff;color:#9b1c1c;height:4
 /* Smaller street code on the map pins */
 .dp-mchip{font-size:8px;gap:2px;padding:1px 2px 1px 4px}
 .dp-mchipn{font-size:9px;min-width:13px;height:13px}
+
+/* the highlighted pin of the street being placed */
+.dp-mchip.draft{z-index:12;padding:3px 4px 3px 8px;font-size:12px;border:2.5px solid #fff;background:#e8590c;background:var(--pc);box-shadow:0 0 0 4px #ffd43b,0 0 14px 6px rgba(255,212,59,.9);animation:dpdraft 1s ease-in-out infinite;cursor:grab}
+.dp-mchip.draft .dp-mchipn{font-size:12px;min-width:18px;height:18px}
+.dp-mapcanvas.small .dp-mchip.draft .dp-mchiptxt{display:inline}
+.dp-draftname{position:absolute;left:50%;bottom:calc(100% + 7px);transform:translateX(-50%);background:#111;color:#fff;border-radius:8px;padding:3px 8px;font:700 12px/1.2 system-ui,sans-serif;white-space:nowrap;pointer-events:none}
+.dp-draftname::after{content:"";position:absolute;left:50%;top:100%;margin-left:-5px;border:5px solid transparent;border-top-color:#111}
+@keyframes dpdraft{50%{box-shadow:0 0 0 7px #ffd43b,0 0 22px 10px rgba(255,212,59,.55)}}
+.dp-armed{flex-wrap:wrap}.dp-armedbtns{display:flex;gap:6px}
+.dp-armed .dp-pinhere{background:#14532d;color:#fff}
+@media (prefers-reduced-motion:reduce){.dp-mchip.draft{animation:none}}
