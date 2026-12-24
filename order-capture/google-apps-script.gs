@@ -573,20 +573,29 @@ function analyticsAuth_(d) {
   var cache = CacheService.getScriptCache();
   var fails = Number(cache.get("an_fail")) || 0;
   if (fails >= 10) { return { success: false, error: "too_many_attempts" }; }
-  var props = PropertiesService.getScriptProperties();
-  var key = props.getProperty("ANALYTICS_ADMIN_KEY"), repKey = props.getProperty("DELIVERY_KEY");
+  var props = PropertiesService.getScriptProperties(), all = props.getProperties();
+  var key = all["ANALYTICS_ADMIN_KEY"];
   if (!key) { return { success: false, error: "not_configured" }; }
   var given = String(d.key || "");
-  // Two roles: the admin key opens everything; the salesman key (Script Property DELIVERY_KEY, optional) opens only what REP_ALLOWED_ lists.
-  var role = "";
-  if (safeEq_(given, String(key))) { role = "admin"; }
-  else if (repKey && String(repKey) !== String(key) && safeEq_(given, String(repKey))) { role = "rep"; }
+  // Roles: the admin key opens everything. Each salesman has his own password, kept as a Script property named SALESMAN_<Name>
+  // (the old single DELIVERY_KEY still works and shows as "Salesman"). A salesman opens only what REP_ALLOWED_ lists.
+  var role = "", id = "", name = "";
+  if (safeEq_(given, String(key))) { role = "admin"; id = "admin"; name = String(all["ADMIN_NAME"] || "Admin"); }
+  else {
+    var names = Object.keys(all);
+    for (var n = 0; n < names.length; n++) {   // every password is compared (no early exit)
+      var pn = names[n], isMan = pn.indexOf("SALESMAN_") === 0 && pn.length > 9, isOld = pn === "DELIVERY_KEY";
+      if (!(isMan || isOld) || !all[pn] || String(all[pn]) === String(key)) { continue; }
+      if (safeEq_(given, String(all[pn])) && !role) { role = "rep"; id = isOld ? "legacy" : pn.substring(9); name = isOld ? "Salesman" : pn.substring(9).replace(/_/g, " "); }
+    }
+  }
   if (!role) { cache.put("an_fail", String(fails + 1), 600); return { success: false, error: "unauthorized" }; }
   if (fails) { cache.remove("an_fail"); }
-  ROLE_ = role;
+  ROLE_ = role; USER_ID_ = id; USER_NAME_ = name.substring(0, 30);
   return null;
 }
-var ROLE_ = "";   // "admin" or "rep" for the request being handled
+var ROLE_ = "", USER_ID_ = "", USER_NAME_ = "";   // who is logged in for the request being handled: "admin" or "rep", his id and the name shown in the welcome line
+function sessId_() { return ROLE_ === "admin" ? "admin" : "rep_" + USER_ID_; }
 // What the salesman key may do: see the orders and mark them delivered / not delivered / paid. Nothing else.
 var REP_ALLOWED_ = { "delivery-bundle": 1, "delivery-list": 1, "delivery-orders": 1, "delivery-pay-list": 1, "delivery-pay-set": 1, "delivery-store-get": 1, "delivery-login": 1, "delivery-logout": 1 };
 
@@ -1213,33 +1222,45 @@ function storeSet_(d) {
 // resume it, e.g. after a refresh. The admin can release the salesman's login ("delivery-session-reset").
 var SESSION_IDLE_MIN = 5;
 function sessionLogin_(d) {
-  var props = PropertiesService.getScriptProperties(), now = Date.now();
-  var cur = props.getProperty("SESSION_" + ROLE_), seen = Number(props.getProperty("SEEN_" + ROLE_)) || 0;
+  var props = PropertiesService.getScriptProperties(), now = Date.now(), sk = sessId_();
+  var cur = props.getProperty("SESSION_" + sk), seen = Number(props.getProperty("SEEN_" + sk)) || 0;
   var mine = cur && d.sid && safeEq_(String(d.sid), String(cur));
   if (cur && !mine && now - seen < SESSION_IDLE_MIN * 60000) { return { success: false, error: "login_in_use" }; }
   var sid = Utilities.getUuid().replace(/-/g, "") + Math.floor(Math.random() * 1e9).toString(36);
-  props.setProperty("SESSION_" + ROLE_, sid); props.setProperty("SEEN_" + ROLE_, String(now));
-  return { success: true, role: ROLE_, sid: sid };
+  props.setProperty("SESSION_" + sk, sid); props.setProperty("SEEN_" + sk, String(now));
+  return { success: true, role: ROLE_, name: USER_NAME_, sid: sid };
 }
 function sessionLogout_(d) {
-  var props = PropertiesService.getScriptProperties(), cur = props.getProperty("SESSION_" + ROLE_);
-  if (cur && d.sid && safeEq_(String(d.sid), String(cur))) { props.deleteProperty("SESSION_" + ROLE_); props.deleteProperty("SEEN_" + ROLE_); }
+  var props = PropertiesService.getScriptProperties(), sk = sessId_(), cur = props.getProperty("SESSION_" + sk);
+  if (cur && d.sid && safeEq_(String(d.sid), String(cur))) { props.deleteProperty("SESSION_" + sk); props.deleteProperty("SEEN_" + sk); }
   return { success: true };
 }
 function sessionCheck_(d) {
-  var props = PropertiesService.getScriptProperties();
-  var cur = props.getProperty("SESSION_" + ROLE_), sid = String(d.sid || "");
+  var props = PropertiesService.getScriptProperties(), sk = sessId_();
+  var cur = props.getProperty("SESSION_" + sk), sid = String(d.sid || "");
   if (cur && sid && safeEq_(sid, String(cur))) {
     var now = Date.now();
-    if (now - (Number(props.getProperty("SEEN_" + ROLE_)) || 0) > 20000) { props.setProperty("SEEN_" + ROLE_, String(now)); }   // "still here" (not written on every request)
+    if (now - (Number(props.getProperty("SEEN_" + sk)) || 0) > 20000) { props.setProperty("SEEN_" + sk, String(now)); }   // "still here" (not written on every request)
     return null;
   }
   return { success: false, error: cur && sid ? "session_replaced" : "session_expired" };
 }
-// admin only: lets the salesman log in again at once (e.g. his phone was lost or switched off)
-function sessionReset_() {
-  var props = PropertiesService.getScriptProperties();
-  props.deleteProperty("SESSION_rep"); props.deleteProperty("SEEN_rep");
+// admin only: the salesmen and whether each one is logged in now
+function sessionList_() {
+  var props = PropertiesService.getScriptProperties(), all = props.getProperties(), out = [], now = Date.now();
+  Object.keys(all).forEach(function (pn) {
+    var isMan = pn.indexOf("SALESMAN_") === 0 && pn.length > 9;
+    if (!isMan && pn !== "DELIVERY_KEY") { return; }
+    var id = pn === "DELIVERY_KEY" ? "legacy" : pn.substring(9), seen = Number(all["SEEN_rep_" + id]) || 0;
+    out.push({ id: id, name: id === "legacy" ? "Salesman" : id.replace(/_/g, " "), active: !!all["SESSION_rep_" + id] && now - seen < SESSION_IDLE_MIN * 60000 });
+  });
+  return { success: true, salesmen: out };
+}
+// admin only: lets that salesman log in again at once (e.g. his phone was lost or switched off)
+function sessionReset_(d) {
+  var props = PropertiesService.getScriptProperties(), id = String(d.id || "").replace(/[^A-Za-z0-9_]/g, "");
+  if (!id) { return { success: false, error: "unknown_action" }; }
+  props.deleteProperty("SESSION_rep_" + id); props.deleteProperty("SEEN_rep_" + id);
   return { success: true };
 }
 
@@ -1257,7 +1278,7 @@ function analyticsAdmin_(d) {
     case "analytics-review-set": return reviewSetStatus_(d);
     case "analytics-review-delete": return reviewDelete_(d);
     case "analytics-export": return analyticsExport_(d);
-    case "delivery-bundle": return { success: true, role: ROLE_, list: deliveryList_(d), orders: deliveryOrders_(d), pay: deliveryPayList_(d), pins: deliveryPinsList_(d), codes: streetCodes_() }; // one request instead of four
+    case "delivery-bundle": return { success: true, role: ROLE_, name: USER_NAME_, list: deliveryList_(d), orders: deliveryOrders_(d), pay: deliveryPayList_(d), pins: deliveryPinsList_(d), codes: streetCodes_() }; // one request instead of four
     case "delivery-notice-set": return deliveryNoticeSet_(d);
     case "delivery-codes-list": return deliveryCodesList_(d);
     case "delivery-code-set": return deliveryCodeSet_(d);
@@ -1276,7 +1297,8 @@ function analyticsAdmin_(d) {
     case "delivery-pin-delete": return deliveryPinDelete_(d);
     case "delivery-store-get": return storeStatus_(d);
     case "delivery-store-set": return storeSet_(d);
-    case "delivery-session-reset": return sessionReset_();
+    case "delivery-session-reset": return sessionReset_(d);
+    case "delivery-session-list": return sessionList_();
     case "analytics-reset-today":
       if (d.confirm !== RESET_TODAY_PHRASE) { return { success: false, error: "confirmation_required" }; }
       return resetToday_();
@@ -1312,7 +1334,7 @@ function analyticsRoute_(e) {
     try { lock.releaseLock(); } catch (e3) { /* not held */ }
   }
 }
-var READ_ONLY_ = { "analytics-stats": 1, "analytics-reviews-list": 1, "delivery-list": 1, "delivery-orders": 1, "delivery-pay-list": 1, "delivery-customers": 1, "delivery-pins-list": 1, "delivery-store-get": 1, "delivery-bundle": 1, "delivery-codes-list": 1 };
+var READ_ONLY_ = { "delivery-session-list": 1, "analytics-stats": 1, "analytics-reviews-list": 1, "delivery-list": 1, "delivery-orders": 1, "delivery-pay-list": 1, "delivery-customers": 1, "delivery-pins-list": 1, "delivery-store-get": 1, "delivery-bundle": 1, "delivery-codes-list": 1 };
 function lockError_(err) { var m = String(err); return /lock timeout|too many simultaneous|service invoked too many/i.test(m) ? "busy" : m; }
 
 // ---------- Customer reviews ----------

@@ -533,3 +533,10 @@ select.dp-undsel{border:2px solid #c53030;background:#fff;color:#9b1c1c;height:4
 
 .dp-linkbtn{border:0;background:transparent;font:inherit;color:var(--red);font-weight:700;cursor:pointer;padding:0}
 .dp-linkbtn.ask{background:#fff4e6;border:1.5px solid #e8590c;color:#9a3412;border-radius:8px;padding:2px 8px}
+
+.dp-welcome{margin-top:2px;font-size:.88rem;color:#555}.dp-welcome b{color:var(--green)}
+
+.dp-salesmen{margin:0 0 12px;display:flex;flex-direction:column;gap:8px}
+.dp-salesman{display:flex;justify-content:space-between;align-items:center;gap:8px;padding:6px 0;border-top:1px dashed var(--line)}
+.dp-on{color:#14532d;font-weight:700}.dp-off{color:#777}
+.dp-salesmen code{background:#f3efe6;padding:1px 5px;border-radius:5px}

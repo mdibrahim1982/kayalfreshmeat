@@ -135,15 +135,18 @@ When the delivery person taps **✓ Mark delivered** on an order whose payment i
 
 **Thank-you note for paid customers.** If the order is already paid (paid online, `GPAY-PAID` or `CASH-PAID`) when it is marked delivered, WhatsApp opens with a thank-you note instead, with a "write a review" link (`<site>/#write-review`, which opens the review popup) and the site link for more orders. When a delivered order's status is later changed from pending to `GPAY-PAID` / `CASH-PAID` in the Status tab, the same thank-you note opens. Paid delivered orders also have a **💬 Send thanks note** button to send it again.
 
-## Salesman login (Delivery Planner, Orders tab only)
+## Salesman logins (Delivery Planner, Orders tab only)
 
-Give the delivery person his own key instead of the admin key:
+Each salesman has his own password and his own name, shown in the welcome line ("Welcome, Ahmed"). To add one:
 
-1. Apps Script > Project Settings > Script properties > **Add script property**: name `DELIVERY_KEY`, value = a long key of your choice (different from `ANALYTICS_ADMIN_KEY`). Never put it in the code.
-2. Paste the latest `google-apps-script.gs` and redeploy (Deploy > Manage deployments > Edit > Version: New version > Deploy).
-3. He opens `…/#delivery` and enters the salesman key.
+1. Apps Script > Project Settings > Script properties > **Add script property**.
+2. **Property name:** `SALESMAN_` + his name, e.g. `SALESMAN_Ahmed` (letters, digits and `_` only; `SALESMAN_Basha_K` is shown as "Basha K"). **Value:** his password. Use a different password for each person, and none the same as the admin key.
+3. Paste the latest `google-apps-script.gs` and redeploy (Deploy > Manage deployments > Edit > Version: New version > Deploy).
+4. He opens `…/#delivery` and logs in with his password.
 
-With the salesman key he sees the **Orders tab only**: he can set the payment status, tap **Mark delivered** / **Not delivered** and send the WhatsApp messages. He cannot open the Status, Map, Item totals or Cash flow tabs, the analytics dashboard or reviews, add / edit / delete orders, change streets or pins, or close the store. This is enforced by the Apps Script (not only hidden in the app), so the key cannot be used to do anything else. To stop his access, change or delete `DELIVERY_KEY`. If `DELIVERY_KEY` is not set, only the admin key works.
+Optional: add the property `ADMIN_NAME` (e.g. `Ibrahim`) to show your name instead of "Admin". The old single `DELIVERY_KEY` property still works and is shown as "Salesman".
+
+With a salesman password he sees the **Orders tab only**: he can set the payment status, tap **Mark delivered** / **Not delivered** and send the WhatsApp messages. He cannot open the Status, Map, Item totals or Cash flow tabs, the analytics dashboard or reviews, add / edit / delete orders, change streets or pins, or close the store. This is enforced by the Apps Script (not only hidden in the app). To stop one person's access, delete or change his property.
 
 ## One device per login
 
@@ -151,7 +154,7 @@ A login (admin, or salesman) can be used on one device at a time. While it is in
 
 - The login is **released** when the person taps **Sign out**, when the page is closed or left, or when the device has been silent for **5 minutes** (the planner contacts the server every 30 seconds while it is open and visible). Change `SESSION_IDLE_MIN` in `google-apps-script.gs` for a different time.
 - After a **refresh** the same browser tab can log in again at once (it remembers its session id for that tab only; the password is still kept in memory only and typed again).
-- The admin and the salesman are separate logins. If the salesman's phone is lost or switched off, the admin taps **🔓 Release salesman login** (twice, to confirm) at the top of the planner and the salesman can log in again immediately.
+- The admin and every salesman are separate logins, each usable on one device at a time. If a salesman's phone is lost or switched off, the admin opens **👥 Salesman logins** at the top of the planner, sees who is logged in and taps **🔓 Release** next to his name; he can then log in again immediately.
 - If the admin's own login is stuck, wait the 5 minutes, or delete the Script properties `SESSION_admin` and `SEEN_admin` in Apps Script > Project Settings.
 
 **Upload order:** first upload the site files, then paste the latest `google-apps-script.gs` and redeploy (Deploy > Manage deployments > Edit > Version: New version > Deploy). After the redeploy everyone logs in once again.

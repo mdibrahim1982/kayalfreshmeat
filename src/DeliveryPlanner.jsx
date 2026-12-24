@@ -121,15 +121,21 @@ export default function DeliveryPlanner() {
   const rep = role === "rep";
   const [showPw, setShowPw] = useState(false);
   const [loggingIn, setLoggingIn] = useState(false);
-  const [relAsk, setRelAsk] = useState(false);
-  // admin only: lets the salesman log in again at once (his phone was lost, switched off ...). Two taps so it is not pressed by mistake.
-  const releaseRep = async () => {
-    if (!relAsk) { setRelAsk(true); setTimeout(() => setRelAsk(false), 4000); return; }
-    setRelAsk(false);
-    try { const r = await adminCall("delivery-session-reset", key); if (r && r.success) setNotice("Salesman login released. He can log in again now."); else fail(r); }
+  const [userName, setUserName] = useState("");   // the name shown in the welcome line
+  const [relOpen, setRelOpen] = useState(false), [salesmen, setSalesmen] = useState(null);
+  // admin only: who is logged in, and a button to let a salesman log in again at once (his phone was lost, switched off ...)
+  const loadSalesmen = async () => {
+    try { const r = await adminCall("delivery-session-list", key); if (r && r.success) setSalesmen(r.salesmen); else fail(r); }
     catch (e) { setError("Could not reach the server. Check your connection and try again."); }
   };
-  const setKey = k => { setAdminKey(k); setKeyState(k); if (!k) setRole("admin"); };
+  const toggleSalesmen = () => { const v = !relOpen; setRelOpen(v); if (v) { setSalesmen(null); loadSalesmen(); } };
+  const releaseRep = async m => {
+    try {
+      const r = await adminCall("delivery-session-reset", key, { id: m.id });
+      if (r && r.success) { setNotice(`${m.name}'s login is released. He can log in again now.`); loadSalesmen(); } else fail(r);
+    } catch (e) { setError("Could not reach the server. Check your connection and try again."); }
+  };
+  const setKey = k => { setAdminKey(k); setKeyState(k); if (!k) { setRole("admin"); setUserName(""); setRelOpen(false); } };
   const [input, setInput] = useState("");
   const [date, setDate0] = useState(nextSundayISO());
   const datePicked = useRef(false);   // true once the person chooses a date himself; until then the planner follows the delivery date (special date when set)
@@ -413,7 +419,7 @@ export default function DeliveryPlanner() {
       // one request carries everything (an older server without the bundle falls back to four separate requests)
       let a, b, pm, pp;
       const bun = await adminCall("delivery-bundle", k, { date: d });
-      if (bun && bun.success) { a = bun.list; b = bun.orders; pm = bun.pay; pp = bun.pins; if (bun.codes) setCodes(bun.codes); setRole(bun.role === "rep" ? "rep" : "admin"); }
+      if (bun && bun.success) { a = bun.list; b = bun.orders; pm = bun.pay; pp = bun.pins; if (bun.codes) setCodes(bun.codes); setRole(bun.role === "rep" ? "rep" : "admin"); if (bun.name) setUserName(bun.name); }
       else if (bun && bun.error === "unknown_action") [a, b, pm, pp] = await Promise.all([adminCall("delivery-list", k, { date: d }), adminCall("delivery-orders", k, { date: d }), adminCall("delivery-pay-list", k, {}).catch(() => null), adminCall("delivery-pins-list", k, {}).catch(() => null)]);
       else { a = bun; b = bun; }
       const authFail = r => r && SIGN_OUT[r.error];
@@ -494,7 +500,7 @@ export default function DeliveryPlanner() {
     setLoggingIn(true); setError("");
     try {
       const r = await adminLogin(k);
-      if (r && r.success) { setInput(""); setKey(k); } else setError(ERRORS[r && r.error] || "Could not log in. Please try again.");
+      if (r && r.success) { if (r.role) setRole(r.role === "rep" ? "rep" : "admin"); if (r.name) setUserName(r.name); setInput(""); setKey(k); } else setError(ERRORS[r && r.error] || "Could not log in. Please try again.");
     } catch (e2) { setError("Could not reach the server. Check your connection and try again."); }
     setLoggingIn(false);
   };
@@ -627,16 +633,30 @@ export default function DeliveryPlanner() {
   return (
     <div className={"dp" + (working ? " dp-busy" : "")} aria-busy={working ? "true" : undefined}>
       {key && <div className="dp-head">
-        <h1>🚚 Delivery Planner</h1>
-        <span className="dp-links">{!rep && <a href="#admin">📊 Analytics</a>}{!rep && <button type="button" className={"dp-linkbtn" + (relAsk ? " ask" : "")} onClick={releaseRep}>{relAsk ? "Tap again to confirm" : "🔓 Release salesman login"}</button>}<a href="#">← Shop</a></span>
+        <div><h1>🚚 Delivery Planner</h1><div className="dp-welcome" role="status">👋 Welcome, <b>{userName || (rep ? "Salesman" : "Admin")}</b></div></div>
+        <span className="dp-links">{!rep && <a href="#admin">📊 Analytics</a>}{!rep && <button type="button" className="dp-linkbtn" onClick={toggleSalesmen} aria-expanded={relOpen}>👥 Salesman logins</button>}<a href="#">← Shop</a></span>
       </div>}
+      {key && !rep && relOpen && (
+        <div className="dp-card dp-salesmen" role="region" aria-label="Salesman logins">
+          <b>👥 Salesman logins</b>
+          {!salesmen && <p className="dp-hint">Loading…</p>}
+          {salesmen && salesmen.length === 0 && <p className="dp-hint">No salesman login is set up yet. Add a Script property named <code>SALESMAN_Name</code> with his password.</p>}
+          {salesmen && salesmen.map(m => (
+            <div key={m.id} className="dp-salesman">
+              <span><b>{m.name}</b> · {m.active ? <span className="dp-on">🟢 logged in now</span> : <span className="dp-off">⚪ not logged in</span>}</span>
+              {m.active && <button type="button" className="btn ghost sm" onClick={() => releaseRep(m)} aria-label={`Release the login of ${m.name}`}>🔓 Release</button>}
+            </div>
+          ))}
+          {salesmen && salesmen.some(m => m.active) && <small className="dp-hint">Release only if his phone is lost or switched off. He is signed out and can log in again.</small>}
+        </div>
+      )}
 
       {!key && (
         <div className="dp-lg" role="presentation">
           <form className="dp-lgcard" onSubmit={submitKey} aria-labelledby="dp-lgtitle">
             <div className="dp-lglogo"><img src={`${import.meta.env.BASE_URL}favicon.png`} alt="" /></div>
             <h1 id="dp-lgtitle">KAYAL FRESH MEAT</h1>
-            <p className="dp-lgsub">Delivery Planner · Staff login</p>
+            <p className="dp-lgsub">Delivery Planner · Login</p>
             <label htmlFor="dp-key">Password</label>
             <div className="dp-lgfield">
               <span aria-hidden="true">🔒</span>
