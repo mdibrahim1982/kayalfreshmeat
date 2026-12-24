@@ -25,6 +25,8 @@ export const DICT = {
     notice: "📅 திங்கள் முதல் சனி வரை முன்பதிவு · 🛵 ஞாயிறு காலை 8 – 10.30 டெலிவரி",
     nextDelivery: "அடுத்த டெலிவரி தேதி:",
     whatsappBtn: "💬 வாட்ஸ்அப்",
+    fabCall: "அழைக்க",
+    fabChat: "வாட்ஸ்அப்",
     slot: "காலை 8 – 10.30",
     deliveryLbl: "டெலிவரி:",
 
@@ -183,6 +185,8 @@ export const DICT = {
     notice: "📅 Pre-book Monday to Saturday · 🛵 Sunday delivery 8 – 10.30 am",
     nextDelivery: "Next delivery date:",
     whatsappBtn: "💬 WhatsApp",
+    fabCall: "Call",
+    fabChat: "WhatsApp",
     slot: "8 – 10.30 am",
     deliveryLbl: "Delivery:",
 

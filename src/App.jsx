@@ -901,8 +901,12 @@ const next = async () => {
         </div>
       )}
 
-      {showTop && !sheet && (
-        <button className={`totop ${items.length > 0 ? "withcart" : ""}`} onClick={goFirstProduct} aria-label={t("toTopAria")} title={t("toTopAria")}>🛍️</button>
+      {!sheet && (
+        <div className={`fabs ${items.length > 0 ? "withcart" : ""}`}>
+          <a className="fab chat" href={`https://wa.me/${WA}`} target="_blank" rel="noreferrer" aria-label={t("fabChat")} title={t("fabChat")}><span aria-hidden="true">💬</span></a>
+          <a className="fab call" href={`tel:+91${PHONE}`} aria-label={t("fabCall")} title={t("fabCall")}><span aria-hidden="true">📞</span></a>
+          {showTop && <button className="totop" onClick={goFirstProduct} aria-label={t("toTopAria")} title={t("toTopAria")}>🛍️</button>}
+        </div>
       )}
 
       {items.length > 0 && !sheet && (
