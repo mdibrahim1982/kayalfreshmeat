@@ -588,7 +588,7 @@ function analyticsAuth_(d) {
 }
 var ROLE_ = "";   // "admin" or "rep" for the request being handled
 // What the salesman key may do: see the orders and mark them delivered / not delivered / paid. Nothing else.
-var REP_ALLOWED_ = { "delivery-bundle": 1, "delivery-list": 1, "delivery-orders": 1, "delivery-pay-list": 1, "delivery-pay-set": 1, "delivery-store-get": 1, "delivery-login": 1 };
+var REP_ALLOWED_ = { "delivery-bundle": 1, "delivery-list": 1, "delivery-orders": 1, "delivery-pay-list": 1, "delivery-pay-set": 1, "delivery-store-get": 1, "delivery-login": 1, "delivery-logout": 1 };
 
 // ---------- Admin: statistics ----------
 function logRow_(v) {
@@ -1207,24 +1207,48 @@ function storeSet_(d) {
 }
 
 // ---------- One active device per login ----------
-// Logging in (type "delivery-login") makes a new session id for that role ("admin" or "rep") and forgets the old one, so the device
-// that logged in earlier is signed out on its next request (the planner asks every 30 seconds). The id is sent in each request body.
-function sessionLogin_() {
+// A login ("delivery-login") is refused while the same login ("admin" or "rep") is in use on another device. It is in use until that
+// device signs out ("delivery-logout", also sent when the page is closed) or has been silent for SESSION_IDLE_MIN minutes (the planner
+// asks the server every 30 seconds while it is open). The device that holds the session sends its session id with the password to
+// resume it, e.g. after a refresh. The admin can release the salesman's login ("delivery-session-reset").
+var SESSION_IDLE_MIN = 5;
+function sessionLogin_(d) {
+  var props = PropertiesService.getScriptProperties(), now = Date.now();
+  var cur = props.getProperty("SESSION_" + ROLE_), seen = Number(props.getProperty("SEEN_" + ROLE_)) || 0;
+  var mine = cur && d.sid && safeEq_(String(d.sid), String(cur));
+  if (cur && !mine && now - seen < SESSION_IDLE_MIN * 60000) { return { success: false, error: "login_in_use" }; }
   var sid = Utilities.getUuid().replace(/-/g, "") + Math.floor(Math.random() * 1e9).toString(36);
-  PropertiesService.getScriptProperties().setProperty("SESSION_" + ROLE_, sid);
+  props.setProperty("SESSION_" + ROLE_, sid); props.setProperty("SEEN_" + ROLE_, String(now));
   return { success: true, role: ROLE_, sid: sid };
 }
+function sessionLogout_(d) {
+  var props = PropertiesService.getScriptProperties(), cur = props.getProperty("SESSION_" + ROLE_);
+  if (cur && d.sid && safeEq_(String(d.sid), String(cur))) { props.deleteProperty("SESSION_" + ROLE_); props.deleteProperty("SEEN_" + ROLE_); }
+  return { success: true };
+}
 function sessionCheck_(d) {
-  var cur = PropertiesService.getScriptProperties().getProperty("SESSION_" + ROLE_), sid = String(d.sid || "");
-  if (cur && sid && safeEq_(sid, String(cur))) { return null; }
+  var props = PropertiesService.getScriptProperties();
+  var cur = props.getProperty("SESSION_" + ROLE_), sid = String(d.sid || "");
+  if (cur && sid && safeEq_(sid, String(cur))) {
+    var now = Date.now();
+    if (now - (Number(props.getProperty("SEEN_" + ROLE_)) || 0) > 20000) { props.setProperty("SEEN_" + ROLE_, String(now)); }   // "still here" (not written on every request)
+    return null;
+  }
   return { success: false, error: cur && sid ? "session_replaced" : "session_expired" };
+}
+// admin only: lets the salesman log in again at once (e.g. his phone was lost or switched off)
+function sessionReset_() {
+  var props = PropertiesService.getScriptProperties();
+  props.deleteProperty("SESSION_rep"); props.deleteProperty("SEEN_rep");
+  return { success: true };
 }
 
 function analyticsAdmin_(d) {
   var denied = analyticsAuth_(d);
   if (denied) { return denied; }
   if (ROLE_ === "rep" && !REP_ALLOWED_[d.type]) { return { success: false, error: "forbidden" }; }
-  if (d.type === "delivery-login") { return sessionLogin_(); }
+  if (d.type === "delivery-login") { return sessionLogin_(d); }
+  if (d.type === "delivery-logout") { return sessionLogout_(d); }
   var sess = sessionCheck_(d);   // one device per login: a newer login signs the older device out
   if (sess) { return sess; }
   switch (d.type) {
@@ -1252,6 +1276,7 @@ function analyticsAdmin_(d) {
     case "delivery-pin-delete": return deliveryPinDelete_(d);
     case "delivery-store-get": return storeStatus_(d);
     case "delivery-store-set": return storeSet_(d);
+    case "delivery-session-reset": return sessionReset_();
     case "analytics-reset-today":
       if (d.confirm !== RESET_TODAY_PHRASE) { return { success: false, error: "confirmation_required" }; }
       return resetToday_();

@@ -147,6 +147,11 @@ With the salesman key he sees the **Orders tab only**: he can set the payment st
 
 ## One device per login
 
-Logging in on a second device signs the first device out: the planner and the analytics page check every 30 seconds (and on every action), and the older device returns to the login page with the message "You were signed out because this login was used on another device." The admin login and the salesman login are separate, so each can be active on one device at a time. If two salesmen share the same salesman password they will sign each other out, so give each person his own `DELIVERY_KEY`-style password only if you add more roles.
+A login (admin, or salesman) can be used on one device at a time. While it is in use, a second device that tries to log in sees "This login is already in use on another device. Ask that person to sign out, or try again in a few minutes."
 
-**Upload order:** first upload the site files (they also work with the old script), then paste the latest `google-apps-script.gs` and redeploy (Deploy > Manage deployments > Edit > Version: New version > Deploy). After the redeploy, everyone logs in once again.
+- The login is **released** when the person taps **Sign out**, when the page is closed or left, or when the device has been silent for **5 minutes** (the planner contacts the server every 30 seconds while it is open and visible). Change `SESSION_IDLE_MIN` in `google-apps-script.gs` for a different time.
+- After a **refresh** the same browser tab can log in again at once (it remembers its session id for that tab only; the password is still kept in memory only and typed again).
+- The admin and the salesman are separate logins. If the salesman's phone is lost or switched off, the admin taps **🔓 Release salesman login** (twice, to confirm) at the top of the planner and the salesman can log in again immediately.
+- If the admin's own login is stuck, wait the 5 minutes, or delete the Script properties `SESSION_admin` and `SEEN_admin` in Apps Script > Project Settings.
+
+**Upload order:** first upload the site files, then paste the latest `google-apps-script.gs` and redeploy (Deploy > Manage deployments > Edit > Version: New version > Deploy). After the redeploy everyone logs in once again.

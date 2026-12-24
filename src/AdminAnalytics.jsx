@@ -1,5 +1,5 @@
 import { useState, useEffect, useCallback } from "react";
-import { fetchStats, adminCall, adminLogin } from "./analytics.js";
+import { fetchStats, adminCall, adminLogin, adminLogout } from "./analytics.js";
 import { toCsv, PLATFORMS, buildTaggedLink } from "./analyticsUtils.js";
 import { getAdminKey, setAdminKey } from "./adminSession.js";
 import AdminReviews from "./AdminReviews.jsx";
@@ -13,6 +13,7 @@ const ERRORS = {
   unauthorized: "Wrong admin key.",
   session_replaced: "You were signed out because this login was used on another device. Please log in again.",
   session_expired: "Your session has ended. Please log in again.",
+  login_in_use: "This login is already in use on another device. Ask that person to sign out, or try again in a few minutes.",
   forbidden: "This is the salesman login. It opens the Delivery Planner only. Use the admin key here.",
   not_configured: "Admin key is not set. Add ANALYTICS_ADMIN_KEY in Apps Script > Project Settings > Script properties.",
   too_many_attempts: "Too many wrong attempts. Please wait 10 minutes and try again.",
@@ -140,7 +141,7 @@ export default function AdminAnalytics() {
             <span>{data ? `Today: ${data.date} (IST)` : "\u00a0"}</span>
             <span>
               <button className="btn ghost sm" onClick={() => load(key)} disabled={loading}>{loading ? "Loading…" : "↻ Refresh"}</button>{" "}
-              <button className="btn ghost sm" onClick={() => { setKey(""); setData(null); setNotice(""); }}>Sign out</button>
+              <button className="btn ghost sm" onClick={() => { adminLogout(key); setKey(""); setData(null); setNotice(""); }}>Sign out</button>
             </span>
           </div>
 

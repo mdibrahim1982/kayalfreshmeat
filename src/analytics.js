@@ -1,4 +1,4 @@
-import { getAdminSid, setAdminSid } from "./adminSession.js";
+import { getAdminKey, getAdminSid, setAdminSid } from "./adminSession.js";
 // Lightweight visitor analytics. Counting and storage happen in the Google Sheet (Apps Script backend).
 // Only anonymous data is collected: a random visitor ID, the page, the referrer (no query string), UTM tags,
 // device / browser / OS names and - only if a lookup service is configured - a coarse city / region / country.
@@ -148,9 +148,19 @@ export async function adminCall(type, key, extra = {}) {
 // Logs in with the password and returns { success, role }. A newer login on another device signs the older one out.
 // (An older server without sessions answers "unknown_action": then the key alone is used, as before.)
 export async function adminLogin(key) {
-  const r = await adminCall("delivery-login", key, { sid: "" });
+  const r = await adminCall("delivery-login", key);   // sends this tab's old session id (if any) so it can resume its own session
   if (r && r.success) { setAdminSid(r.sid); return r; }
   if (r && r.error === "unknown_action") { setAdminSid(""); return { success: true, role: "", legacy: true }; }
   return r;
+}
+// Releases the login for the next person (call it before the key is cleared)
+export const adminLogout = key => { if (key && getAdminSid()) adminCall("delivery-logout", key).catch(() => {}); };
+// Closing or leaving the page releases the login too (best effort; if it cannot be sent the server frees it after a few idle minutes)
+if (typeof window !== "undefined" && ENDPOINT) {
+  window.addEventListener("pagehide", ev => {
+    if (ev.persisted) return;
+    const k = getAdminKey(), sid = getAdminSid();
+    if (k && sid) { try { navigator.sendBeacon(ENDPOINT, JSON.stringify({ type: "delivery-logout", key: k, sid })); } catch (e) { /* ignore */ } }
+  });
 }
 export const fetchStats = key => adminCall("analytics-stats", key);

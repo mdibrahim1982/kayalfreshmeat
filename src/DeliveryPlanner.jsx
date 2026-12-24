@@ -1,5 +1,5 @@
 import { useState, useEffect, useCallback, useMemo, useRef } from "react";
-import { adminCall, adminLogin } from "./analytics.js";
+import { adminCall, adminLogin, adminLogout } from "./analytics.js";
 import { getAdminKey, setAdminKey } from "./adminSession.js";
 import { LINES, fmtQty, DELIVERY_CHARGE, FREE_DELIVERY_FROM } from "./App.jsx"; // same products and prices as the website
 import { ZONES, STREET_OPTIONS, OTHER_STREET, UNASSIGNED, HOME_PICKUP, zoneOfStreet } from "./zones.js";
@@ -58,6 +58,7 @@ const ERRORS = {
   unauthorized: "Wrong password. Please try again.",
   session_replaced: "You were signed out because this login was used on another device. Please log in again.",
   session_expired: "Your session has ended. Please log in again.",
+  login_in_use: "This login is already in use on another device. Ask that person to sign out, or try again in a few minutes.",
   forbidden: "This login can open the Delivery Planner orders only.",
   not_configured: "Admin key is not set. Add ANALYTICS_ADMIN_KEY in Apps Script > Project Settings > Script properties.",
   too_many_attempts: "Too many wrong attempts. Please wait 10 minutes and try again.",
@@ -120,6 +121,14 @@ export default function DeliveryPlanner() {
   const rep = role === "rep";
   const [showPw, setShowPw] = useState(false);
   const [loggingIn, setLoggingIn] = useState(false);
+  const [relAsk, setRelAsk] = useState(false);
+  // admin only: lets the salesman log in again at once (his phone was lost, switched off ...). Two taps so it is not pressed by mistake.
+  const releaseRep = async () => {
+    if (!relAsk) { setRelAsk(true); setTimeout(() => setRelAsk(false), 4000); return; }
+    setRelAsk(false);
+    try { const r = await adminCall("delivery-session-reset", key); if (r && r.success) setNotice("Salesman login released. He can log in again now."); else fail(r); }
+    catch (e) { setError("Could not reach the server. Check your connection and try again."); }
+  };
   const setKey = k => { setAdminKey(k); setKeyState(k); if (!k) setRole("admin"); };
   const [input, setInput] = useState("");
   const [date, setDate0] = useState(nextSundayISO());
@@ -619,7 +628,7 @@ export default function DeliveryPlanner() {
     <div className={"dp" + (working ? " dp-busy" : "")} aria-busy={working ? "true" : undefined}>
       {key && <div className="dp-head">
         <h1>🚚 Delivery Planner</h1>
-        <span className="dp-links">{!rep && <a href="#admin">📊 Analytics</a>}<a href="#">← Shop</a></span>
+        <span className="dp-links">{!rep && <a href="#admin">📊 Analytics</a>}{!rep && <button type="button" className={"dp-linkbtn" + (relAsk ? " ask" : "")} onClick={releaseRep}>{relAsk ? "Tap again to confirm" : "🔓 Release salesman login"}</button>}<a href="#">← Shop</a></span>
       </div>}
 
       {!key && (
@@ -829,7 +838,7 @@ export default function DeliveryPlanner() {
               <button className={"btn ghost sm dp-ico" + (exporting ? " on" : "")} onClick={downloadDoc} disabled={exporting || !allEntries.length} aria-label="Download Word document (.docx)" title="Download Word (.docx)">{exporting ? "…" : <Icon n="word" />}</button>{" "}
               <button className={"btn ghost sm dp-ico" + (showStickers ? " on" : "")} onClick={() => setShowStickers(v => !v)} disabled={!allEntries.length} aria-pressed={showStickers} aria-label="Stickers (5 cm)" title="Stickers (5 cm)"><Icon n="tag" /></button>{" "}
               </>)}
-              <button className="btn ghost sm dp-ico" onClick={() => { setKey(""); setEntries([]); setWebOrders([]); setNotice(""); resetForm(); }} aria-label="Sign out" title="Sign out"><Icon n="out" /></button>
+              <button className="btn ghost sm dp-ico" onClick={() => { adminLogout(key); setKey(""); setEntries([]); setWebOrders([]); setNotice(""); resetForm(); }} aria-label="Sign out" title="Sign out"><Icon n="out" /></button>
             </span>
           </div>
 
