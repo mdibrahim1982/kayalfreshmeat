@@ -4,9 +4,7 @@ import Art from "./Art.jsx";
 import bannerImg from "./assets/banner-hd.webp"; // 2x, sharpened
 import { BUSINESS, POLICY_LINKS } from "./business.js";
 import Reviews, { ReviewBar } from "./Reviews.jsx";
-import footerImg from "./assets/footer.png";
 import bannerImgEn from "./assets/banner-hd-en.webp"; // English header (tagline in English)
-import footerImgEn from "./assets/footer-en.png";     // English footer (contact + orders text in English)
 import QRCode from "qrcode";
 import qrImg from "./assets/gpay-qr.png";
 import sirenImg from "./assets/siren.png"; // notice siren icon
@@ -840,7 +838,10 @@ const next = async () => {
       <Reviews />
 
       <footer id="contact" style={{ paddingBottom: items.length ? 200 : undefined }}>
-        <img className="foot-img" src={lang === "en" ? footerImgEn : footerImg} alt={t("footAlt")} />
+        <div className="foot-notice">
+          <p className="fn-text"><b className="fn-red">{t("footBulk1")}</b> <span className="fn-green">{t("footBulk2")}</span></p>
+          <span className="fn-badge"><span aria-hidden="true">🛵</span> {t("footDelivery")}</span>
+        </div>
         <div className="contact">
           <b>{t("contact")}</b><br />
           <span className="bizname">{BUSINESS.name}</span><br />
