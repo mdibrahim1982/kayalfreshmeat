@@ -230,6 +230,12 @@ function topReviews(list) {
   return out.sort((a, b) => b.rating - a.rating);
 }
 
+// Which language a review is written in, by its letters: more Tamil letters than Latin letters = Tamil, otherwise English
+const reviewLang = t => {
+  const s = String(t || "");
+  const ta = (s.match(/[\u0B80-\u0BFF]/g) || []).length, en = (s.match(/[A-Za-z]/g) || []).length;
+  return ta > en ? "ta" : "en";
+};
 // Translate one approved review in place (asks the script, which uses its built-in translator; the result is kept for the visit)
 const trCache = {};
 function translateReview(idx, to) {
@@ -333,7 +339,7 @@ export default function Reviews() {
               };
               return (<>
                 <p className={"rv-text" + (full[view + ":" + i] ? "" : " clamp")}>{shownText}</p>
-                {id >= 0 && <button type="button" className="rv-readmore rv-tr" disabled={st.busy} onClick={flip}>
+                {id >= 0 && reviewLang(r.text) !== to && <button type="button" className="rv-readmore rv-tr" disabled={st.busy} onClick={flip}>
                   🌐 {st.busy ? T.trBusy : st.err ? T.trErr : st.on && st.to === to ? T.trOrig : T.trBtn}
                 </button>}
               </>);
