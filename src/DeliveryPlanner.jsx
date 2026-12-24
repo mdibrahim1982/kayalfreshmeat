@@ -54,8 +54,8 @@ async function copyText(text) {
 }
 const ERRORS = {
   busy: "The sheet is busy because several people are updating at once. Please wait a few seconds and try again.",
-  unauthorized: "Wrong key.",
-  forbidden: "This key is for the Delivery Planner orders only.",
+  unauthorized: "Wrong password. Please try again.",
+  forbidden: "This login can open the Delivery Planner orders only.",
   not_configured: "Admin key is not set. Add ANALYTICS_ADMIN_KEY in Apps Script > Project Settings > Script properties.",
   too_many_attempts: "Too many wrong attempts. Please wait 10 minutes and try again.",
   no_endpoint: "VITE_ORDER_ENDPOINT is not configured for this build.",
@@ -115,6 +115,7 @@ export default function DeliveryPlanner() {
   const [key, setKeyState] = useState(getAdminKey());
   const [role, setRole] = useState("admin");        // "rep" = salesman key: the Orders tab only (the server refuses everything else)
   const rep = role === "rep";
+  const [showPw, setShowPw] = useState(false);
   const setKey = k => { setAdminKey(k); setKeyState(k); if (!k) setRole("admin"); };
   const [input, setInput] = useState("");
   const [date, setDate0] = useState(nextSundayISO());
@@ -604,21 +605,32 @@ export default function DeliveryPlanner() {
 
   return (
     <div className={"dp" + (working ? " dp-busy" : "")} aria-busy={working ? "true" : undefined}>
-      <div className="dp-head">
+      {key && <div className="dp-head">
         <h1>🚚 Delivery Planner</h1>
         <span className="dp-links">{!rep && <a href="#admin">📊 Analytics</a>}<a href="#">← Shop</a></span>
-      </div>
+      </div>}
 
       {!key && (
-        <form className="dp-card dp-login" onSubmit={submitKey}>
-          <label htmlFor="dp-key">Access key</label>
-          <input id="dp-key" type="password" value={input} onChange={e => setInput(e.target.value)} autoComplete="off" autoFocus />
-          <button className="btn" type="submit">Open planner</button>
-          <small>Admin key or salesman key. It is kept in memory only and must be entered again after a refresh.</small>
-        </form>
+        <div className="dp-lg" role="presentation">
+          <form className="dp-lgcard" onSubmit={submitKey} aria-labelledby="dp-lgtitle">
+            <div className="dp-lglogo"><img src={`${import.meta.env.BASE_URL}favicon.png`} alt="" /></div>
+            <h1 id="dp-lgtitle">KAYAL FRESH MEAT</h1>
+            <p className="dp-lgsub">Delivery Planner · Staff login</p>
+            <label htmlFor="dp-key">Password</label>
+            <div className="dp-lgfield">
+              <span aria-hidden="true">🔒</span>
+              <input id="dp-key" type={showPw ? "text" : "password"} value={input} onChange={e => setInput(e.target.value)} placeholder="Enter your password" autoComplete="current-password" autoCapitalize="off" autoCorrect="off" spellCheck={false} autoFocus />
+              <button type="button" className="dp-lgeye" onClick={() => setShowPw(v => !v)} aria-label={showPw ? "Hide password" : "Show password"} aria-pressed={showPw}>{showPw ? "🙈" : "👁"}</button>
+            </div>
+            {error && <div className="dp-lgerr" role="alert">⚠ {error}</div>}
+            <button className="dp-lgbtn" type="submit" disabled={!input.trim()}>Login →</button>
+            <a className="dp-lgback" href="#">← Back to the shop</a>
+          </form>
+          <small className="dp-lgfoot">🥩 Fresh meat · Kayalpatnam · Your password is kept in memory only and is asked again after a refresh.</small>
+        </div>
       )}
 
-      {error && <div className="dp-error" role="alert">{error}</div>}
+      {key && error && <div className="dp-error" role="alert">{error}</div>}
       {notice && <div className="dp-ok" role="status">{notice}</div>}
       {payAsk && <div className="dp-ok" role="status">💬 Payment link for <b>{payAsk.name}</b> is ready: <a className="btn sm" href={payAsk.url} target="_blank" rel="noreferrer" onClick={() => setPayAsk(null)}>Open WhatsApp</a> <button type="button" className="btn ghost sm" onClick={() => setPayAsk(null)}>✕</button></div>}
       {working && <div className="dp-working" role="status" aria-live="polite"><span className="dp-spin" aria-hidden="true" />{working}</div>}
