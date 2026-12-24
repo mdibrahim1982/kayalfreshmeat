@@ -1,3 +1,4 @@
+import { getAdminSid, setAdminSid } from "./adminSession.js";
 // Lightweight visitor analytics. Counting and storage happen in the Google Sheet (Apps Script backend).
 // Only anonymous data is collected: a random visitor ID, the page, the referrer (no query string), UTM tags,
 // device / browser / OS names and - only if a lookup service is configured - a coarse city / region / country.
@@ -136,12 +137,20 @@ export async function adminCall(type, key, extra = {}) {
   // wait a little and send it again.
   let r;
   for (let attempt = 0; attempt < 4; attempt++) {
-    const res = await fetch(ENDPOINT, { method: "POST", mode: "cors", headers: HEADERS, body: JSON.stringify({ type, key, ...extra }) });
+    const res = await fetch(ENDPOINT, { method: "POST", mode: "cors", headers: HEADERS, body: JSON.stringify({ type, key, sid: getAdminSid(), ...extra }) });
     r = await res.json();
     if (r && r.success === false && typeof r.error === "string" && /lock timeout|too many simultaneous/i.test(r.error)) r = { ...r, error: "busy" };
     if (!(r && r.success === false && r.error === "busy")) return r;
     await new Promise(ok => setTimeout(ok, 1200 * (attempt + 1) + Math.random() * 600));
   }
+  return r;
+}
+// Logs in with the password and returns { success, role }. A newer login on another device signs the older one out.
+// (An older server without sessions answers "unknown_action": then the key alone is used, as before.)
+export async function adminLogin(key) {
+  const r = await adminCall("delivery-login", key, { sid: "" });
+  if (r && r.success) { setAdminSid(r.sid); return r; }
+  if (r && r.error === "unknown_action") { setAdminSid(""); return { success: true, role: "", legacy: true }; }
   return r;
 }
 export const fetchStats = key => adminCall("analytics-stats", key);

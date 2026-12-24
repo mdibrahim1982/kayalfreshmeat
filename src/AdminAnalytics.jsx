@@ -1,5 +1,5 @@
 import { useState, useEffect, useCallback } from "react";
-import { fetchStats, adminCall } from "./analytics.js";
+import { fetchStats, adminCall, adminLogin } from "./analytics.js";
 import { toCsv, PLATFORMS, buildTaggedLink } from "./analyticsUtils.js";
 import { getAdminKey, setAdminKey } from "./adminSession.js";
 import AdminReviews from "./AdminReviews.jsx";
@@ -11,6 +11,8 @@ const nf = n => Number(n || 0).toLocaleString("en-IN");
 
 const ERRORS = {
   unauthorized: "Wrong admin key.",
+  session_replaced: "You were signed out because this login was used on another device. Please log in again.",
+  session_expired: "Your session has ended. Please log in again.",
   forbidden: "This is the salesman login. It opens the Delivery Planner only. Use the admin key here.",
   not_configured: "Admin key is not set. Add ANALYTICS_ADMIN_KEY in Apps Script > Project Settings > Script properties.",
   too_many_attempts: "Too many wrong attempts. Please wait 10 minutes and try again.",
@@ -44,7 +46,7 @@ export default function AdminAnalytics() {
 
   const fail = r => {
     const code = r && r.error;
-    if (code === "unauthorized" || code === "not_configured" || code === "too_many_attempts") { setKey(""); setData(null); }
+    if (["unauthorized", "not_configured", "too_many_attempts", "session_replaced", "session_expired"].includes(code)) { setKey(""); setData(null); }
     setError(ERRORS[code] || "Something went wrong. Please try again.");
   };
 
@@ -65,7 +67,14 @@ export default function AdminAnalytics() {
     return () => { document.title = t; };
   }, []);
 
-  const submit = e => { e.preventDefault(); const k = input.trim(); if (k) { setInput(""); setKey(k); } };
+  const submit = async e => {
+    e.preventDefault(); const k = input.trim(); if (!k) return;
+    setError("");
+    try {
+      const r = await adminLogin(k);
+      if (r && r.success) { setInput(""); setKey(k); } else setError(ERRORS[r && r.error] || "Something went wrong. Please try again.");
+    } catch (e2) { setError("Could not reach the server. Check your connection and try again."); }
+  };
 
   async function exportPart(part) {
     setBusy("export-" + part); setError(""); setNotice("");

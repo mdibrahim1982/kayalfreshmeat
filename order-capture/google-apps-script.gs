@@ -588,7 +588,7 @@ function analyticsAuth_(d) {
 }
 var ROLE_ = "";   // "admin" or "rep" for the request being handled
 // What the salesman key may do: see the orders and mark them delivered / not delivered / paid. Nothing else.
-var REP_ALLOWED_ = { "delivery-bundle": 1, "delivery-list": 1, "delivery-orders": 1, "delivery-pay-list": 1, "delivery-pay-set": 1, "delivery-store-get": 1 };
+var REP_ALLOWED_ = { "delivery-bundle": 1, "delivery-list": 1, "delivery-orders": 1, "delivery-pay-list": 1, "delivery-pay-set": 1, "delivery-store-get": 1, "delivery-login": 1 };
 
 // ---------- Admin: statistics ----------
 function logRow_(v) {
@@ -1206,10 +1206,27 @@ function storeSet_(d) {
   return storeStatus_();
 }
 
+// ---------- One active device per login ----------
+// Logging in (type "delivery-login") makes a new session id for that role ("admin" or "rep") and forgets the old one, so the device
+// that logged in earlier is signed out on its next request (the planner asks every 30 seconds). The id is sent in each request body.
+function sessionLogin_() {
+  var sid = Utilities.getUuid().replace(/-/g, "") + Math.floor(Math.random() * 1e9).toString(36);
+  PropertiesService.getScriptProperties().setProperty("SESSION_" + ROLE_, sid);
+  return { success: true, role: ROLE_, sid: sid };
+}
+function sessionCheck_(d) {
+  var cur = PropertiesService.getScriptProperties().getProperty("SESSION_" + ROLE_), sid = String(d.sid || "");
+  if (cur && sid && safeEq_(sid, String(cur))) { return null; }
+  return { success: false, error: cur && sid ? "session_replaced" : "session_expired" };
+}
+
 function analyticsAdmin_(d) {
   var denied = analyticsAuth_(d);
   if (denied) { return denied; }
   if (ROLE_ === "rep" && !REP_ALLOWED_[d.type]) { return { success: false, error: "forbidden" }; }
+  if (d.type === "delivery-login") { return sessionLogin_(); }
+  var sess = sessionCheck_(d);   // one device per login: a newer login signs the older device out
+  if (sess) { return sess; }
   switch (d.type) {
     case "analytics-stats": return analyticsStats_();
     case "analytics-reviews-list": return reviewsAdminList_(d);

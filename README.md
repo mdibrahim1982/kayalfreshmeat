@@ -144,3 +144,9 @@ Give the delivery person his own key instead of the admin key:
 3. He opens `…/#delivery` and enters the salesman key.
 
 With the salesman key he sees the **Orders tab only**: he can set the payment status, tap **Mark delivered** / **Not delivered** and send the WhatsApp messages. He cannot open the Status, Map, Item totals or Cash flow tabs, the analytics dashboard or reviews, add / edit / delete orders, change streets or pins, or close the store. This is enforced by the Apps Script (not only hidden in the app), so the key cannot be used to do anything else. To stop his access, change or delete `DELIVERY_KEY`. If `DELIVERY_KEY` is not set, only the admin key works.
+
+## One device per login
+
+Logging in on a second device signs the first device out: the planner and the analytics page check every 30 seconds (and on every action), and the older device returns to the login page with the message "You were signed out because this login was used on another device." The admin login and the salesman login are separate, so each can be active on one device at a time. If two salesmen share the same salesman password they will sign each other out, so give each person his own `DELIVERY_KEY`-style password only if you add more roles.
+
+**Upload order:** first upload the site files (they also work with the old script), then paste the latest `google-apps-script.gs` and redeploy (Deploy > Manage deployments > Edit > Version: New version > Deploy). After the redeploy, everyone logs in once again.

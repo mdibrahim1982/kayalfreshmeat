@@ -1,5 +1,5 @@
 import { useState, useEffect, useCallback, useMemo, useRef } from "react";
-import { adminCall } from "./analytics.js";
+import { adminCall, adminLogin } from "./analytics.js";
 import { getAdminKey, setAdminKey } from "./adminSession.js";
 import { LINES, fmtQty, DELIVERY_CHARGE, FREE_DELIVERY_FROM } from "./App.jsx"; // same products and prices as the website
 import { ZONES, STREET_OPTIONS, OTHER_STREET, UNASSIGNED, HOME_PICKUP, zoneOfStreet } from "./zones.js";
@@ -19,6 +19,7 @@ const ITEM_BASE = LINES.map(l => ({ key: l.id, line: l, label: l.name, en: engli
 
 const rupee = n => `₹${Number(n || 0).toLocaleString("en-IN")}`;
 const EMPTY = { name: "", mobile: "", address: "", street: "", streetOther: "", pickup: "no", payment: "COD", addOn: "" }; // pickup "yes" = home pickup; payment "COD" = collect cash on delivery
+const SIGN_OUT = { unauthorized: 1, not_configured: 1, too_many_attempts: 1, session_replaced: 1, session_expired: 1 };   // answers that mean "log in again"
 const TOTALS_TAB = "__totals", CASH_TAB = "__cash", MAP_TAB = "__map", STATUS_TAB = "__status";
 const UND_REASONS = { "UND-PHONE": "Phone Un Answered", "UND-DOOR": "Door Not Opened", "UND-LOCATION": "Location Not Clear" };
 const tabLabel = t => (t === "Orders" ? "Orders" : t === STATUS_TAB ? "📋 Status" : t === HOME_PICKUP ? "🏠 Home Pickup" : t === TOTALS_TAB ? "📦 Item totals" : t === CASH_TAB ? "💰 Cash flow" : t === MAP_TAB ? "🗺 Map" : t);
@@ -55,6 +56,8 @@ async function copyText(text) {
 const ERRORS = {
   busy: "The sheet is busy because several people are updating at once. Please wait a few seconds and try again.",
   unauthorized: "Wrong password. Please try again.",
+  session_replaced: "You were signed out because this login was used on another device. Please log in again.",
+  session_expired: "Your session has ended. Please log in again.",
   forbidden: "This login can open the Delivery Planner orders only.",
   not_configured: "Admin key is not set. Add ANALYTICS_ADMIN_KEY in Apps Script > Project Settings > Script properties.",
   too_many_attempts: "Too many wrong attempts. Please wait 10 minutes and try again.",
@@ -116,6 +119,7 @@ export default function DeliveryPlanner() {
   const [role, setRole] = useState("admin");        // "rep" = salesman key: the Orders tab only (the server refuses everything else)
   const rep = role === "rep";
   const [showPw, setShowPw] = useState(false);
+  const [loggingIn, setLoggingIn] = useState(false);
   const setKey = k => { setAdminKey(k); setKeyState(k); if (!k) setRole("admin"); };
   const [input, setInput] = useState("");
   const [date, setDate0] = useState(nextSundayISO());
@@ -383,7 +387,7 @@ export default function DeliveryPlanner() {
 
   const fail = r => {
     const code = r && r.error;
-    if (code === "unauthorized" || code === "not_configured" || code === "too_many_attempts") { setKey(""); setEntries([]); setWebOrders([]); setEdits({}); }
+    if (SIGN_OUT[code]) { setKey(""); setEntries([]); setWebOrders([]); setEdits({}); }
     if (code === "limit") { // a hand-entered order may not go past the weekly limit
       const msg = "🚫 " + ((r && r.message) || "Weekly limit reached for an item.") + " Reduce the quantity to save this order.";
       setErrs(e => ({ ...e, items: msg })); setError(msg);
@@ -403,7 +407,7 @@ export default function DeliveryPlanner() {
       if (bun && bun.success) { a = bun.list; b = bun.orders; pm = bun.pay; pp = bun.pins; if (bun.codes) setCodes(bun.codes); setRole(bun.role === "rep" ? "rep" : "admin"); }
       else if (bun && bun.error === "unknown_action") [a, b, pm, pp] = await Promise.all([adminCall("delivery-list", k, { date: d }), adminCall("delivery-orders", k, { date: d }), adminCall("delivery-pay-list", k, {}).catch(() => null), adminCall("delivery-pins-list", k, {}).catch(() => null)]);
       else { a = bun; b = bun; }
-      const authFail = r => r && (r.error === "unauthorized" || r.error === "not_configured" || r.error === "too_many_attempts");
+      const authFail = r => r && SIGN_OUT[r.error];
       if (authFail(a)) { fail(a); setLoading(false); return; }
       if (authFail(b)) { fail(b); setLoading(false); return; }
       if (quiet && !(a && a.success) && !(b && b.success)) return; // a failed background refresh keeps what is on screen
@@ -476,7 +480,15 @@ export default function DeliveryPlanner() {
     setStBusy(false);
   }
 
-  const submitKey = e => { e.preventDefault(); const k = input.trim(); if (k) { setInput(""); setKey(k); } };
+  const submitKey = async e => {
+    e.preventDefault(); const k = input.trim(); if (!k || loggingIn) return;
+    setLoggingIn(true); setError("");
+    try {
+      const r = await adminLogin(k);
+      if (r && r.success) { setInput(""); setKey(k); } else setError(ERRORS[r && r.error] || "Could not log in. Please try again.");
+    } catch (e2) { setError("Could not reach the server. Check your connection and try again."); }
+    setLoggingIn(false);
+  };
 
   useEffect(() => {
     if (!showForm || !key || customers) return undefined;
@@ -623,7 +635,7 @@ export default function DeliveryPlanner() {
               <button type="button" className="dp-lgeye" onClick={() => setShowPw(v => !v)} aria-label={showPw ? "Hide password" : "Show password"} aria-pressed={showPw}>{showPw ? "🙈" : "👁"}</button>
             </div>
             {error && <div className="dp-lgerr" role="alert">⚠ {error}</div>}
-            <button className="dp-lgbtn" type="submit" disabled={!input.trim()}>Login →</button>
+            <button className="dp-lgbtn" type="submit" disabled={!input.trim() || loggingIn}>{loggingIn ? "Checking…" : "Login →"}</button>
             <a className="dp-lgback" href="#">← Back to the shop</a>
           </form>
           <small className="dp-lgfoot">🥩 Fresh meat · Kayalpatnam · Your password is kept in memory only and is asked again after a refresh.</small>
