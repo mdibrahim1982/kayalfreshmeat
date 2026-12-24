@@ -839,7 +839,7 @@ const next = async () => {
 
       <Reviews />
 
-      <footer id="contact" style={{ paddingBottom: items.length ? 96 : undefined }}>
+      <footer id="contact" style={{ paddingBottom: items.length ? 200 : undefined }}>
         <img className="foot-img" src={lang === "en" ? footerImgEn : footerImg} alt={t("footAlt")} />
         <div className="contact">
           <b>{t("contact")}</b><br />
