@@ -649,12 +649,26 @@ export default function DeliveryPlanner() {
     setExporting(false);
   }
 
+  const signOut = () => { adminLogout(key); setKey(""); setEntries([]); setWebOrders([]); setNotice(""); resetForm(); };
   return (
     <div className={"dp" + (working ? " dp-busy" : "")} aria-busy={working ? "true" : undefined}>
-      {key && <div className="dp-head">
-        <div><h1>🚚 Delivery Planner</h1><div className="dp-welcome" role="status">👋 Welcome, <b>{userName || (rep ? "Salesman" : "Admin")}</b></div>{rep && myZones && <div className="dp-myzones">Your zones: <b>{myZones.map(zoneLabel).join(" · ")}</b></div>}</div>
-        <span className="dp-links">{!rep && <a href="#admin">📊 Analytics</a>}{!rep && <button type="button" className="dp-linkbtn" onClick={toggleSalesmen} aria-expanded={relOpen}>👥 Salesman logins</button>}<a href="#">← Shop</a></span>
-      </div>}
+      {key && <header className="dp-banner">
+        <div className="dp-bn-top">
+          <span className="dp-bn-logo"><img src={`${import.meta.env.BASE_URL}favicon.png`} alt="" /></span>
+          <div className="dp-bn-titles"><small>KAYAL FRESH MEAT</small><h1>Delivery Planner</h1></div>
+          <button type="button" className="dp-bn-out" onClick={signOut} aria-label="Sign out"><Icon n="out" /><span>Sign out</span></button>
+        </div>
+        <div className="dp-bn-who">
+          <div className="dp-welcome" role="status">👋 Welcome, <b>{userName || (rep ? "Salesman" : "Admin")}</b></div>
+          {rep && myZones && <div className="dp-myzones">Your zones: <b>{myZones.map(zoneLabel).join(" · ")}</b></div>}
+        </div>
+        <nav className="dp-bn-actions" aria-label="Planner shortcuts">
+          <button type="button" className={"dp-bn-btn" + (loading ? " spin" : "")} onClick={() => load(key, date)} disabled={loading}><Icon n="refresh" /><span>Refresh</span></button>
+          {!rep && <a className="dp-bn-btn" href="#admin"><span aria-hidden="true">📊</span><span>Analytics</span></a>}
+          {!rep && <button type="button" className="dp-bn-btn dp-linkbtn" onClick={toggleSalesmen} aria-expanded={relOpen}><span aria-hidden="true">👥</span><span>Salesman logins</span></button>}
+          <a className="dp-bn-btn" href="#"><span aria-hidden="true">🛍</span><span>Shop</span></a>
+        </nav>
+      </header>}
       {key && !rep && relOpen && (
         <div className="dp-card dp-salesmen" role="region" aria-label="Salesman logins">
           <b>👥 Salesman logins</b>
@@ -881,12 +895,10 @@ export default function DeliveryPlanner() {
           <div className="dp-listhead">
             <h2 className="dp-h">Orders by zone <small>({allEntries.length} · {rupee(groups.reduce((s, g) => s + g.total, 0))})</small>{rep && <small className="dp-repdate">Delivery: <b>{longDate(date)}</b></small>}</h2>
             <span>
-              <button className={"btn ghost sm dp-ico" + (loading ? " spin" : "")} onClick={() => load(key, date)} disabled={loading} aria-label="Refresh" title="Refresh"><Icon n="refresh" /></button>{" "}
               {!rep && (<>
               <button className={"btn ghost sm dp-ico" + (exporting ? " on" : "")} onClick={downloadDoc} disabled={exporting || !allEntries.length} aria-label="Download Word document (.docx)" title="Download Word (.docx)">{exporting ? "…" : <Icon n="word" />}</button>{" "}
               <button className={"btn ghost sm dp-ico" + (showStickers ? " on" : "")} onClick={() => setShowStickers(v => !v)} disabled={!allEntries.length} aria-pressed={showStickers} aria-label="Stickers (5 cm)" title="Stickers (5 cm)"><Icon n="tag" /></button>{" "}
               </>)}
-              <button className="btn ghost sm dp-ico" onClick={() => { adminLogout(key); setKey(""); setEntries([]); setWebOrders([]); setNotice(""); resetForm(); }} aria-label="Sign out" title="Sign out"><Icon n="out" /></button>
             </span>
           </div>
 
