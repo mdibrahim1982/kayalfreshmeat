@@ -1402,6 +1402,18 @@ function reviewsSheet_(create) {
   return sh;
 }
 
+function reviewTranslate_(idx, to) {
+  to = String(to) === "en" ? "en" : "ta";
+  var n = parseInt(idx, 10), list = reviewsList_().reviews || [];
+  if (!(n >= 0 && n < list.length)) return { success: false, error: "no_review" };
+  var text = String(list[n].text || "");
+  var key = "rt_" + to + "_" + Utilities.base64EncodeWebSafe(Utilities.computeDigest(Utilities.DigestAlgorithm.MD5, text)).slice(0, 22);
+  var cache = CacheService.getScriptCache(), hit = cache.get(key);
+  if (hit) return { success: true, text: hit };
+  var out = LanguageApp.translate(text, "", to);
+  if (out) cache.put(key, out, 21600);
+  return { success: true, text: out || text };
+}
 // Approved reviews only, newest first. Cached for a couple of minutes so many visitors do not each read the sheet.
 function reviewsList_() {
   var cache = CacheService.getScriptCache();
@@ -1596,6 +1608,15 @@ function doPost(e) {
 
 // Stock levels for the website (JSONP: ?callback=name)
 function doGet(e) {
+  // Translate ONE approved review: ?rvtr=<position in the approved list>&to=ta|en (JSONP). It takes a position, never free text,
+  // so it cannot be used as a general translator. Uses Apps Script's built-in LanguageApp (no key, no cost); results are cached.
+  if (e && e.parameter && e.parameter.rvtr !== undefined) {
+    var tr;
+    try { tr = reviewTranslate_(e.parameter.rvtr, e.parameter.to); } catch (errTr) { tr = { success: false, error: "translate_unavailable" }; }
+    var cbT = e.parameter.callback;
+    if (cbT && /^[A-Za-z0-9_$.]+$/.test(cbT)) { return ContentService.createTextOutput(cbT + "(" + JSON.stringify(tr) + ");").setMimeType(ContentService.MimeType.JAVASCRIPT); }
+    return json_(tr);
+  }
   // Approved customer reviews: ?reviews=1 (JSONP with &callback=name). Only "Approved" rows are ever returned.
   if (e && e.parameter && String(e.parameter.reviews || "") === "1") {
     var rv;

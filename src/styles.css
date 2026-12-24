@@ -656,3 +656,6 @@ footer .copy{display:block;color:var(--mute);font-size:.72rem;margin-top:4px}
 .rv-arrows button{width:34px;height:34px;border-radius:50%;border:2px solid var(--green);background:#fff;color:var(--green);font-size:1.3rem;line-height:1;cursor:pointer}
 @media (hover:hover) and (pointer:fine){.rv-arrows{display:inline-flex}}
 .rv-rail:focus-visible,.rv-scroll:focus-visible{outline:3px solid var(--yellow);outline-offset:2px}
+
+.rv-tr{margin-right:14px}.rv-tr:disabled{opacity:.6;cursor:wait}
+.rv-card .rv-readmore{display:inline-block}

@@ -230,6 +230,24 @@ function topReviews(list) {
   return out.sort((a, b) => b.rating - a.rating);
 }
 
+// Translate one approved review in place (asks the script, which uses its built-in translator; the result is kept for the visit)
+const trCache = {};
+function translateReview(idx, to) {
+  const k = idx + ":" + to;
+  if (trCache[k]) return Promise.resolve(trCache[k]);
+  return new Promise((resolve, reject) => {
+    if (!ENDPOINT) { reject(); return; }
+    const cb = "kfmTr_" + Date.now() + "_" + Math.floor(Math.random() * 1e6), sc = document.createElement("script");
+    let fin = false;
+    const end = v => { if (fin) return; fin = true; clearTimeout(t); try { delete window[cb]; } catch (e) { window[cb] = undefined; } sc.remove(); if (v) { trCache[k] = v; resolve(v); } else reject(); };
+    window[cb] = d => end(d && d.success && d.text ? String(d.text) : null);
+    sc.async = true; sc.onerror = () => end(null);
+    const t = setTimeout(() => end(null), 10000);
+    sc.src = ENDPOINT + "?rvtr=" + idx + "&to=" + to + "&callback=" + cb;
+    document.body.appendChild(sc);
+  });
+}
+
 // Reviews list (above the footer) + the popup
 export default function Reviews() {
   const { lang } = useI18n();
@@ -239,6 +257,7 @@ export default function Reviews() {
   const [showAll, setShowAll] = useState(false);
   const [open, setOpen] = useState(false);
   const [mode, setMode] = useState("new");
+  const [tr, setTr] = useState({});                // per card: {on, busy, text, err} for the in-place translation
   const [full, setFull] = useState({});             // review cards opened to their full text
   const rail = useRef(null);
   const slide = dir => { const el = rail.current; if (el) el.scrollBy({ left: dir * el.clientWidth * 0.85, behavior: "smooth" }); };
@@ -304,7 +323,21 @@ export default function Reviews() {
         {shown.map((r, i) => (
           <article className="rv-card" key={i}>
             <div className="rv-head"><Stars value={r.rating} /><time dateTime={r.date}>{fmtDate(r.date, lang)}</time></div>
-            <p className={"rv-text" + (full[view + ":" + i] ? "" : " clamp")}>{r.text}</p>
+            {(() => {
+              const id = list.indexOf(r), st = tr[id] || {}, to = lang === "en" ? "en" : "ta";
+              const shownText = st.on && st.text && st.to === to ? st.text : r.text;
+              const flip = () => {
+                if (st.on && st.to === to) { setTr(m => ({ ...m, [id]: { ...st, on: false } })); return; }
+                setTr(m => ({ ...m, [id]: { busy: true } }));
+                translateReview(id, to).then(text => setTr(m => ({ ...m, [id]: { on: true, text, to } })), () => setTr(m => ({ ...m, [id]: { err: true } })));
+              };
+              return (<>
+                <p className={"rv-text" + (full[view + ":" + i] ? "" : " clamp")}>{shownText}</p>
+                {id >= 0 && <button type="button" className="rv-readmore rv-tr" disabled={st.busy} onClick={flip}>
+                  🌐 {st.busy ? T.trBusy : st.err ? T.trErr : st.on && st.to === to ? T.trOrig : T.trBtn}
+                </button>}
+              </>);
+            })()}
             {String(r.text || "").length > 120 && <button type="button" className="rv-readmore" aria-expanded={!!full[view + ":" + i]} onClick={() => setFull(f => ({ ...f, [view + ":" + i]: !f[view + ":" + i] }))}>{full[view + ":" + i] ? T.readLess : T.readMore}</button>}
             <div className="rv-by">— {r.name || T.anon}{r.street && <span className="rv-st"> · {r.street}</span>}</div>
           </article>
