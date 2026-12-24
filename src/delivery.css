@@ -537,6 +537,11 @@ select.dp-undsel{border:2px solid #c53030;background:#fff;color:#9b1c1c;height:4
 .dp-welcome{margin-top:2px;font-size:.88rem;color:#555}.dp-welcome b{color:var(--green)}
 
 .dp-salesmen{margin:0 0 12px;display:flex;flex-direction:column;gap:8px}
-.dp-salesman{display:flex;justify-content:space-between;align-items:center;gap:8px;padding:6px 0;border-top:1px dashed var(--line)}
+.dp-salesman{display:flex;flex-wrap:wrap;justify-content:space-between;align-items:center;gap:8px;padding:8px 0;border-top:1px dashed var(--line)}
+.dp-zsel{flex:1 1 100%;display:flex;flex-wrap:wrap;gap:6px 14px;align-items:center;border:0;margin:0;padding:0;min-width:0}
+.dp-zsel legend{font-size:.78rem;color:var(--muted,#6b6b6b);padding:0;margin-bottom:4px}
+.dp-zopt{display:inline-flex;align-items:center;gap:5px;font-size:.88rem;cursor:pointer}
+.dp-zopt input{width:18px;height:18px}
+.dp-myzones{font-size:.82rem;color:var(--muted,#555);margin-top:2px}
 .dp-on{color:#14532d;font-weight:700}.dp-off{color:#777}
 .dp-salesmen code{background:#f3efe6;padding:1px 5px;border-radius:5px}

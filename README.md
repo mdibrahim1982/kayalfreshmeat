@@ -148,6 +148,14 @@ Optional: add the property `ADMIN_NAME` (e.g. `Ibrahim`) to show your name inste
 
 With a salesman password he sees the **Orders tab only**: he can set the payment status, tap **Mark delivered** / **Not delivered** and send the WhatsApp messages. He cannot open the Status, Map, Item totals or Cash flow tabs, the analytics dashboard or reviews, add / edit / delete orders, change streets or pins, or close the store. This is enforced by the Apps Script (not only hidden in the app). To stop one person's access, delete or change his property.
 
+### Giving each salesman his zones
+
+Admin only: open the planner > **👥 Salesman logins**. Under each name, tick the zones he may deliver (Home Pickup, Zone 1, Zone 2, Zone 3, Unassigned) and tap **Save zones**. A salesman with every zone ticked has no limit (this is the starting state for everyone). The choice is kept in the Script property `ZONES_<Name>` (you can leave it; it is written by the app).
+
+When he next logs in (or refreshes), his Orders tab shows only those zones, with "Your zones: …" under his welcome line. Orders of the other zones are not listed or counted, and he cannot change their delivered / payment status.
+
+How strict this is: for **hand-entered orders** the Apps Script itself withholds other zones' orders and refuses changes to them. For **website orders**, the zone is worked out in the app from the customer's address, so the app hides the other zones, but the order data still reaches his phone. If you ever need that closed too, tell me and I will make the server store each website order's zone.
+
 ## One device per login
 
 A login (admin, or salesman) can be used on one device at a time. While it is in use, a second device that tries to log in sees "This login is already in use on another device. Ask that person to sign out, or try again in a few minutes."

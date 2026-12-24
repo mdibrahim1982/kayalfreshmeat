@@ -123,6 +123,19 @@ export default function DeliveryPlanner() {
   const [loggingIn, setLoggingIn] = useState(false);
   const [userName, setUserName] = useState("");   // the name shown in the welcome line
   const [relOpen, setRelOpen] = useState(false), [salesmen, setSalesmen] = useState(null);
+  const [myZones, setMyZones] = useState(null);   // zones the admin gave this salesman (null = all); the server also keeps his hand-entered orders to these
+  const [zDraft, setZDraft] = useState({});       // admin: zones ticked per salesman in the panel, before Save
+  const ALL_ZONES = useMemo(() => [HOME_PICKUP, ...ZONES.map(z => z.id), UNASSIGNED], []);
+  const zoneLabel = z => (z === HOME_PICKUP ? "🏠 Home Pickup" : z);
+  const saveZones = async m => {
+    const list = zDraft[m.id] || ALL_ZONES;
+    try {
+      const r = await adminCall("delivery-salesman-zones", key, { id: m.id, zones: list });
+      if (r && r.success) { setNotice(r.zones ? `${m.name} now has: ${r.zones.map(zoneLabel).join(", ")}.` : `${m.name} now has every zone.`); setZDraft(d => { const n = { ...d }; delete n[m.id]; return n; }); loadSalesmen(); }
+      else if (r && r.error === "no_zone") setError("Tick at least one zone for " + m.name + ".");
+      else fail(r);
+    } catch (e) { setError("Could not reach the server. Check your connection and try again."); }
+  };
   // admin only: who is logged in, and a button to let a salesman log in again at once (his phone was lost, switched off ...)
   const loadSalesmen = async () => {
     try { const r = await adminCall("delivery-session-list", key); if (r && r.success) setSalesmen(r.salesmen); else fail(r); }
@@ -135,7 +148,7 @@ export default function DeliveryPlanner() {
       if (r && r.success) { setNotice(`${m.name}'s login is released. He can log in again now.`); loadSalesmen(); } else fail(r);
     } catch (e) { setError("Could not reach the server. Check your connection and try again."); }
   };
-  const setKey = k => { setAdminKey(k); setKeyState(k); if (!k) { setRole("admin"); setUserName(""); setRelOpen(false); } };
+  const setKey = k => { setAdminKey(k); setKeyState(k); if (!k) { setRole("admin"); setUserName(""); setRelOpen(false); setMyZones(null); setZDraft({}); } };
   const [input, setInput] = useState("");
   const [date, setDate0] = useState(nextSundayISO());
   const datePicked = useRef(false);   // true once the person chooses a date himself; until then the planner follows the delivery date (special date when set)
@@ -195,7 +208,7 @@ export default function DeliveryPlanner() {
   const deliveryCharge = chargeOn === "yes" ? DELIVERY_CHARGE : 0;
   const total = subtotal + deliveryCharge;
   const webEntries = useMemo(() => webOrders.map(o => websiteEntry(o, overrides[o.orderId], edits[o.orderId])), [webOrders, overrides, edits]);
-  const allEntries = useMemo(() => [...entries, ...webEntries], [entries, webEntries]);
+  const allEntries = useMemo(() => [...entries, ...webEntries].filter(en => !(rep && myZones) || myZones.includes(en.homePickup ? HOME_PICKUP : en.zone || UNASSIGNED)), [entries, webEntries, rep, myZones]);   // a salesman sees only the zones the admin gave him
   const groups = useMemo(() => groupByZone(allEntries), [allEntries]);
   // Main tabs: Paid / To collect / Un Delivered (each split by Home pickup, Zone 1, Zone 2 …) + Map, Item totals, Cash flow
   const [tab, setTab] = useState("Orders");
@@ -221,7 +234,7 @@ export default function DeliveryPlanner() {
   }), [groups, payMap, payF, hideDel, oqOn]);
   // second row of tabs inside Paid / To collect / Un Delivered: Home Pickup, Zone 1, Zone 2 ...
   const [zt, setZt] = useState("");
-  const subTabs = [HOME_PICKUP, ...ZONES.map(z => z.id), ...(groups.some(g => g.zone === UNASSIGNED) ? [UNASSIGNED] : [])];
+  const subTabs = [HOME_PICKUP, ...ZONES.map(z => z.id), ...(groups.some(g => g.zone === UNASSIGNED) ? [UNASSIGNED] : [])].filter(z => !(rep && myZones) || myZones.includes(z));
   const activeZone = subTabs.includes(zt) ? zt : (subTabs.find(z => groups.some(g => g.zone === z)) || HOME_PICKUP);   // first zone that has orders until one is chosen
   const fBy = useMemo(() => Object.fromEntries(fGroups.map(g => [g.zone, g])), [fGroups]);
   // Find an order to edit: typing a name / mobile / order no. / street lists the matches from every zone and shows suggestions
@@ -419,7 +432,7 @@ export default function DeliveryPlanner() {
       // one request carries everything (an older server without the bundle falls back to four separate requests)
       let a, b, pm, pp;
       const bun = await adminCall("delivery-bundle", k, { date: d });
-      if (bun && bun.success) { a = bun.list; b = bun.orders; pm = bun.pay; pp = bun.pins; if (bun.codes) setCodes(bun.codes); setRole(bun.role === "rep" ? "rep" : "admin"); if (bun.name) setUserName(bun.name); }
+      if (bun && bun.success) { a = bun.list; b = bun.orders; pm = bun.pay; pp = bun.pins; if (bun.codes) setCodes(bun.codes); setRole(bun.role === "rep" ? "rep" : "admin"); if (bun.name) setUserName(bun.name); setMyZones(bun.role === "rep" && bun.zones ? bun.zones : null); }
       else if (bun && bun.error === "unknown_action") [a, b, pm, pp] = await Promise.all([adminCall("delivery-list", k, { date: d }), adminCall("delivery-orders", k, { date: d }), adminCall("delivery-pay-list", k, {}).catch(() => null), adminCall("delivery-pins-list", k, {}).catch(() => null)]);
       else { a = bun; b = bun; }
       const authFail = r => r && SIGN_OUT[r.error];
@@ -500,7 +513,7 @@ export default function DeliveryPlanner() {
     setLoggingIn(true); setError("");
     try {
       const r = await adminLogin(k);
-      if (r && r.success) { if (r.role) setRole(r.role === "rep" ? "rep" : "admin"); if (r.name) setUserName(r.name); setInput(""); setKey(k); } else setError(ERRORS[r && r.error] || "Could not log in. Please try again.");
+      if (r && r.success) { if (r.role) setRole(r.role === "rep" ? "rep" : "admin"); if (r.name) setUserName(r.name); setMyZones(r.role === "rep" && r.zones ? r.zones : null); setInput(""); setKey(k); } else setError(ERRORS[r && r.error] || "Could not log in. Please try again.");
     } catch (e2) { setError("Could not reach the server. Check your connection and try again."); }
     setLoggingIn(false);
   };
@@ -633,7 +646,7 @@ export default function DeliveryPlanner() {
   return (
     <div className={"dp" + (working ? " dp-busy" : "")} aria-busy={working ? "true" : undefined}>
       {key && <div className="dp-head">
-        <div><h1>🚚 Delivery Planner</h1><div className="dp-welcome" role="status">👋 Welcome, <b>{userName || (rep ? "Salesman" : "Admin")}</b></div></div>
+        <div><h1>🚚 Delivery Planner</h1><div className="dp-welcome" role="status">👋 Welcome, <b>{userName || (rep ? "Salesman" : "Admin")}</b></div>{rep && myZones && <div className="dp-myzones">Your zones: <b>{myZones.map(zoneLabel).join(" · ")}</b></div>}</div>
         <span className="dp-links">{!rep && <a href="#admin">📊 Analytics</a>}{!rep && <button type="button" className="dp-linkbtn" onClick={toggleSalesmen} aria-expanded={relOpen}>👥 Salesman logins</button>}<a href="#">← Shop</a></span>
       </div>}
       {key && !rep && relOpen && (
@@ -645,6 +658,13 @@ export default function DeliveryPlanner() {
             <div key={m.id} className="dp-salesman">
               <span><b>{m.name}</b> · {m.active ? <span className="dp-on">🟢 logged in now</span> : <span className="dp-off">⚪ not logged in</span>}</span>
               {m.active && <button type="button" className="btn ghost sm" onClick={() => releaseRep(m)} aria-label={`Release the login of ${m.name}`}>🔓 Release</button>}
+              <fieldset className="dp-zsel">
+                <legend>Zones for {m.name}</legend>
+                {ALL_ZONES.map(z => { const cur = zDraft[m.id] || m.zones || ALL_ZONES; return (
+                  <label key={z} className="dp-zopt"><input type="checkbox" checked={cur.includes(z)} onChange={e => setZDraft(d => ({ ...d, [m.id]: e.target.checked ? [...cur, z] : cur.filter(x => x !== z) }))} /> {zoneLabel(z)}</label>
+                ); })}
+                {zDraft[m.id] && <button type="button" className="btn sm" onClick={() => saveZones(m)}>Save zones</button>}
+              </fieldset>
             </div>
           ))}
           {salesmen && salesmen.some(m => m.active) && <small className="dp-hint">Release only if his phone is lost or switched off. He is signed out and can log in again.</small>}

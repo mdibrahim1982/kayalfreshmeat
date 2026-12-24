@@ -592,9 +592,17 @@ function analyticsAuth_(d) {
   if (!role) { cache.put("an_fail", String(fails + 1), 600); return { success: false, error: "unauthorized" }; }
   if (fails) { cache.remove("an_fail"); }
   ROLE_ = role; USER_ID_ = id; USER_NAME_ = name.substring(0, 30);
+  ZONES_ALLOWED_ = role === "rep" ? parseZones_(all["ZONES_" + id]) : null;
   return null;
 }
 var ROLE_ = "", USER_ID_ = "", USER_NAME_ = "";   // who is logged in for the request being handled: "admin" or "rep", his id and the name shown in the welcome line
+// Zones the admin gave to a salesman (Script property ZONES_<id>, e.g. "Zone 1,Zone 2,Home Pickup"). null = no limit (all zones).
+var ZONES_ALLOWED_ = null;
+function parseZones_(v) {
+  var list = String(v || "").split(",").map(function (z) { return z.trim(); }).filter(function (z) { return DELIVERY_ZONES.indexOf(z) >= 0; });
+  return list.length ? list : null;
+}
+function zoneOk_(zone) { return !ZONES_ALLOWED_ || ZONES_ALLOWED_.indexOf(String(zone)) >= 0; }
 function sessId_() { return ROLE_ === "admin" ? "admin" : "rep_" + USER_ID_; }
 // What the salesman key may do: see the orders and mark them delivered / not delivered / paid. Nothing else.
 var REP_ALLOWED_ = { "delivery-bundle": 1, "delivery-list": 1, "delivery-orders": 1, "delivery-pay-list": 1, "delivery-pay-set": 1, "delivery-store-get": 1, "delivery-login": 1, "delivery-logout": 1 };
@@ -758,6 +766,7 @@ function deliveryList_(d) {
     sh.getRange(2, 1, last - 1, DELIVERY_HEADERS.length).getValues().forEach(function (r) {
       if (String(r[0]) === "") { return; }
       var e = deliveryEntry_(r);
+      if (!zoneOk_(e.zone)) { return; }   // a salesman never gets the hand-entered orders of a zone that is not his
       counts[e.deliveryDate] = (counts[e.deliveryDate] || 0) + 1;
       if (!d.date || e.deliveryDate === String(d.date)) { entries.push(e); }
     });
@@ -1044,6 +1053,10 @@ function deliveryPaySet_(d) {
   // "" clears a flag (Undo). Ids starting with "DLV:" hold the "delivered" flag; every other id holds a payment status.
   var isDel = id.indexOf("DLV:") === 0, isUnd = id.indexOf("UND:") === 0; // "UND:" ids hold the reason an order could not be delivered
   if (st !== "" && !(isDel ? st === "DELIVERED" : isUnd ? UND_REASONS.indexOf(st) >= 0 : PAY_STATUSES.indexOf(st) >= 0)) { return { success: false, error: "invalid_status" }; }
+  if (ZONES_ALLOWED_) {   // a salesman cannot change the status of a hand-entered order of another zone
+    var plan = deliverySheet_(), pl = lastRowInCol_(plan, DP.id), pr = pl >= 2 ? findRow_(plan, DP.id, pl, id.replace(/^(DLV|UND):/, "")) : 0;
+    if (pr && !zoneOk_(String(plan.getRange(pr, DP.zone).getValue()))) { return { success: false, error: "forbidden" }; }
+  }
   var sh = paySheet_(true), last = lastRowInCol_(sh, 1), row = findRow_(sh, 1, last, id);
   var now = Utilities.formatDate(new Date(), ANALYTICS_TZ, "yyyy-MM-dd HH:mm:ss");
   var target = row || Math.max(last, 1) + 1;
@@ -1228,7 +1241,7 @@ function sessionLogin_(d) {
   if (cur && !mine && now - seen < SESSION_IDLE_MIN * 60000) { return { success: false, error: "login_in_use" }; }
   var sid = Utilities.getUuid().replace(/-/g, "") + Math.floor(Math.random() * 1e9).toString(36);
   props.setProperty("SESSION_" + sk, sid); props.setProperty("SEEN_" + sk, String(now));
-  return { success: true, role: ROLE_, name: USER_NAME_, sid: sid };
+  return { success: true, role: ROLE_, name: USER_NAME_, zones: ZONES_ALLOWED_, sid: sid };
 }
 function sessionLogout_(d) {
   var props = PropertiesService.getScriptProperties(), sk = sessId_(), cur = props.getProperty("SESSION_" + sk);
@@ -1252,9 +1265,20 @@ function sessionList_() {
     var isMan = pn.indexOf("SALESMAN_") === 0 && pn.length > 9;
     if (!isMan && pn !== "DELIVERY_KEY") { return; }
     var id = pn === "DELIVERY_KEY" ? "legacy" : pn.substring(9), seen = Number(all["SEEN_rep_" + id]) || 0;
-    out.push({ id: id, name: id === "legacy" ? "Salesman" : id.replace(/_/g, " "), active: !!all["SESSION_rep_" + id] && now - seen < SESSION_IDLE_MIN * 60000 });
+    out.push({ id: id, name: id === "legacy" ? "Salesman" : id.replace(/_/g, " "), zones: parseZones_(all["ZONES_" + id]), active: !!all["SESSION_rep_" + id] && now - seen < SESSION_IDLE_MIN * 60000 });
   });
   return { success: true, salesmen: out };
+}
+// admin only: the zones a salesman may deliver. All zones ticked = no limit (the property is removed).
+function salesmanZonesSet_(d) {
+  var id = String(d.id || "").replace(/[^A-Za-z0-9_]/g, ""), props = PropertiesService.getScriptProperties();
+  if (!id || (id !== "legacy" && !props.getProperty("SALESMAN_" + id))) { return { success: false, error: "unknown_action" }; }
+  if (id === "legacy" && !props.getProperty("DELIVERY_KEY")) { return { success: false, error: "unknown_action" }; }
+  var list = (Array.isArray(d.zones) ? d.zones : []).map(String).filter(function (z, i, a) { return DELIVERY_ZONES.indexOf(z) >= 0 && a.indexOf(z) === i; });
+  if (!list.length) { return { success: false, error: "no_zone" }; }
+  if (list.length === DELIVERY_ZONES.length) { props.deleteProperty("ZONES_" + id); return { success: true, zones: null }; }
+  props.setProperty("ZONES_" + id, list.join(","));
+  return { success: true, zones: list };
 }
 // admin only: lets that salesman log in again at once (e.g. his phone was lost or switched off)
 function sessionReset_(d) {
@@ -1278,7 +1302,7 @@ function analyticsAdmin_(d) {
     case "analytics-review-set": return reviewSetStatus_(d);
     case "analytics-review-delete": return reviewDelete_(d);
     case "analytics-export": return analyticsExport_(d);
-    case "delivery-bundle": return { success: true, role: ROLE_, name: USER_NAME_, list: deliveryList_(d), orders: deliveryOrders_(d), pay: deliveryPayList_(d), pins: deliveryPinsList_(d), codes: streetCodes_() }; // one request instead of four
+    case "delivery-bundle": return { success: true, role: ROLE_, name: USER_NAME_, zones: ZONES_ALLOWED_, list: deliveryList_(d), orders: deliveryOrders_(d), pay: deliveryPayList_(d), pins: deliveryPinsList_(d), codes: streetCodes_() }; // one request instead of four
     case "delivery-notice-set": return deliveryNoticeSet_(d);
     case "delivery-codes-list": return deliveryCodesList_(d);
     case "delivery-code-set": return deliveryCodeSet_(d);
@@ -1298,6 +1322,7 @@ function analyticsAdmin_(d) {
     case "delivery-store-get": return storeStatus_(d);
     case "delivery-store-set": return storeSet_(d);
     case "delivery-session-reset": return sessionReset_(d);
+    case "delivery-salesman-zones": return salesmanZonesSet_(d);
     case "delivery-session-list": return sessionList_();
     case "analytics-reset-today":
       if (d.confirm !== RESET_TODAY_PHRASE) { return { success: false, error: "confirmation_required" }; }
