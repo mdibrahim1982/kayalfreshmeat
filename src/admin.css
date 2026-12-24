@@ -33,3 +33,4 @@
 .rvm-meta{font-size:.76rem;color:var(--mute)}
 .rvm-act{display:flex;flex-wrap:wrap;gap:6px;margin-top:8px}
 .rvm-ok{background:var(--green);color:#fff}
+.adm-scroll{overflow-x:auto;-webkit-overflow-scrolling:touch}

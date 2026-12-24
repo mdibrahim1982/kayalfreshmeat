@@ -1,6 +1,6 @@
 import { useState, useEffect, useCallback, useMemo, useRef } from "react";
 import { adminCall, adminLogin, adminLogout } from "./analytics.js";
-import { getAdminKey, setAdminKey } from "./adminSession.js";
+import { getAdminKey, setAdminKey, getAdminName, setAdminName } from "./adminSession.js";
 import { LINES, fmtQty, DELIVERY_CHARGE, FREE_DELIVERY_FROM } from "./App.jsx"; // same products and prices as the website
 import { ZONES, STREET_OPTIONS, OTHER_STREET, UNASSIGNED, HOME_PICKUP, zoneOfStreet } from "./zones.js";
 import { PRODUCT_EN } from "./i18n.jsx";
@@ -8,6 +8,7 @@ import Combo from "./Combo.jsx";
 import { waPayUrl, canRequestPay, orderRef, waThanksUrl, canThank } from "./payLink.js";
 import { buildItems, sumItems, incQty, decQty, chargeSuggested, validateEntry, groupByZone, nextSundayISO, longDate, filterOptions, norm, websiteEntry, isUrl, lineForItem, qtyFromText, itemTotals, groupCurry, isNewOrder, matchStreet, composeAddress, mapLinkOf, PACKS, packOk, packShort, packFromText, PAY_STATUSES, PREPAID, payStatusOf, isPaidStatus, cashFlow } from "./deliveryLogic.js";
 import Stickers from "./Stickers.jsx";
+import { PortalLogin, PortalBanner, PortalButton, PortalLink } from "./Portal.jsx";
 import MapView from "./MapView.jsx";
 import gmapsPin from "./gmapsPin.js";
 import "./delivery.css";
@@ -120,9 +121,9 @@ export default function DeliveryPlanner() {
   const [key, setKeyState] = useState(getAdminKey());
   const [role, setRole] = useState("admin");        // "rep" = salesman key: the Orders tab only (the server refuses everything else)
   const rep = role === "rep";
-  const [showPw, setShowPw] = useState(false);
   const [loggingIn, setLoggingIn] = useState(false);
-  const [userName, setUserName] = useState("");   // the name shown in the welcome line
+  const [userName, setUserName0] = useState(getAdminName());
+  const setUserName = n => { setUserName0(n); setAdminName(n); };   // the name shown in the welcome line
   const [relOpen, setRelOpen] = useState(false), [salesmen, setSalesmen] = useState(null);
   const [showTop, setShowTop] = useState(false);   // "back to top" button once the page is scrolled down
   useEffect(() => {
@@ -652,23 +653,15 @@ export default function DeliveryPlanner() {
   const signOut = () => { adminLogout(key); setKey(""); setEntries([]); setWebOrders([]); setNotice(""); resetForm(); };
   return (
     <div className={"dp" + (working ? " dp-busy" : "")} aria-busy={working ? "true" : undefined}>
-      {key && <header className="dp-banner">
-        <div className="dp-bn-top">
-          <span className="dp-bn-logo"><img src={`${import.meta.env.BASE_URL}favicon.png`} alt="" /></span>
-          <div className="dp-bn-titles"><small>KAYAL FRESH MEAT</small><h1>Delivery Planner</h1></div>
-          <button type="button" className="dp-bn-out" onClick={signOut} aria-label="Sign out"><Icon n="out" /><span>Sign out</span></button>
-        </div>
-        <div className="dp-bn-who">
-          <div className="dp-welcome" role="status">👋 Welcome, <b>{userName || (rep ? "Salesman" : "Admin")}</b></div>
-          {rep && myZones && <div className="dp-myzones">Your zones: <b>{myZones.map(zoneLabel).join(" · ")}</b></div>}
-        </div>
-        <nav className="dp-bn-actions" aria-label="Planner shortcuts">
-          <button type="button" className={"dp-bn-btn" + (loading ? " spin" : "")} onClick={() => load(key, date)} disabled={loading}><Icon n="refresh" /><span>Refresh</span></button>
-          {!rep && <a className="dp-bn-btn" href="#admin"><span aria-hidden="true">📊</span><span>Analytics</span></a>}
-          {!rep && <button type="button" className="dp-bn-btn dp-linkbtn" onClick={toggleSalesmen} aria-expanded={relOpen}><span aria-hidden="true">👥</span><span>Salesman logins</span></button>}
-          <a className="dp-bn-btn" href="#"><span aria-hidden="true">🛍</span><span>Shop</span></a>
-        </nav>
-      </header>}
+      {key && (
+        <PortalBanner title="Delivery Planner" name={userName || (rep ? "Salesman" : "Admin")} onSignOut={signOut}
+          below={rep && myZones ? <div className="dp-myzones">Your zones: <b>{myZones.map(zoneLabel).join(" · ")}</b></div> : null}>
+          <PortalButton icon="refresh" label="Refresh" spin={loading} onClick={() => load(key, date)} disabled={loading} />
+          {!rep && <PortalLink emoji="📊" label="Analytics" href="#admin" />}
+          {!rep && <PortalButton emoji="👥" label="Salesman logins" className="dp-linkbtn" onClick={toggleSalesmen} aria-expanded={relOpen} />}
+          <PortalLink emoji="🛍" label="Shop" href="#" />
+        </PortalBanner>
+      )}
       {key && !rep && relOpen && (
         <div className="dp-card dp-salesmen" role="region" aria-label="Salesman logins">
           <b>👥 Salesman logins</b>
@@ -692,25 +685,7 @@ export default function DeliveryPlanner() {
         </div>
       )}
 
-      {!key && (
-        <div className="dp-lg" role="presentation">
-          <form className="dp-lgcard" onSubmit={submitKey} aria-labelledby="dp-lgtitle">
-            <div className="dp-lglogo"><img src={`${import.meta.env.BASE_URL}favicon.png`} alt="" /></div>
-            <h1 id="dp-lgtitle">KAYAL FRESH MEAT</h1>
-            <p className="dp-lgsub">Delivery Planner · Login</p>
-            <label htmlFor="dp-key">Password</label>
-            <div className="dp-lgfield">
-              <span aria-hidden="true">🔒</span>
-              <input id="dp-key" type={showPw ? "text" : "password"} value={input} onChange={e => setInput(e.target.value)} placeholder="Enter your password" autoComplete="current-password" autoCapitalize="off" autoCorrect="off" spellCheck={false} autoFocus />
-              <button type="button" className="dp-lgeye" onClick={() => setShowPw(v => !v)} aria-label={showPw ? "Hide password" : "Show password"} aria-pressed={showPw}>{showPw ? "🙈" : "👁"}</button>
-            </div>
-            {error && <div className="dp-lgerr" role="alert">⚠ {error}</div>}
-            <button className="dp-lgbtn" type="submit" disabled={!input.trim() || loggingIn}>{loggingIn ? "Checking…" : "Login →"}</button>
-            <a className="dp-lgback" href="#">← Back to the shop</a>
-          </form>
-          <small className="dp-lgfoot">🥩 Fresh meat · Kayalpatnam · Your password is kept in memory only and is asked again after a refresh.</small>
-        </div>
-      )}
+      {!key && <PortalLogin subtitle="Delivery Planner · Login" input={input} setInput={setInput} onSubmit={submitKey} busy={loggingIn} error={error} inputId="dp-key" />}
 
       {key && error && <div className="dp-error" role="alert">{error}</div>}
       {notice && <div className="dp-ok" role="status">{notice}</div>}

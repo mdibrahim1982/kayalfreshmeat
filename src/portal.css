@@ -1,0 +1,54 @@
+/* Shared look of the Delivery Planner and the Analytics page: login screen and top banner */
+@keyframes dpSpin{to{transform:rotate(360deg)}}
+.dp-welcome{margin-top:2px;font-size:.88rem;color:#555}.dp-welcome b{color:var(--green)}
+.dp-myzones{font-size:.82rem;color:var(--muted,#555);margin-top:2px}
+.dp-lgnote{background:#fff4e6;border:1.5px solid #e8590c;color:#9a3412;border-radius:12px;padding:8px 10px;font-size:.85rem;text-align:left}
+
+/* login screen shared by the Delivery Planner and the Analytics page */
+.dp-lg{position:fixed;inset:0;z-index:100;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:18px;padding:20px;overflow:auto;
+  background:radial-gradient(circle at 15% 10%,rgba(255,255,255,.14),transparent 38%),radial-gradient(circle at 90% 90%,rgba(245,163,0,.22),transparent 40%),linear-gradient(155deg,#0b3a1f 0%,#14532d 45%,#1f7a3d 100%)}
+.dp-lg::before,.dp-lg::after{content:"";position:absolute;border-radius:50%;pointer-events:none;border:2px solid rgba(255,255,255,.08)}
+.dp-lg::before{width:420px;height:420px;left:-140px;bottom:-120px}.dp-lg::after{width:300px;height:300px;right:-90px;top:-80px}
+.dp-lgcard{position:relative;width:100%;max-width:370px;background:#fffdf8;border-radius:24px;padding:62px 24px 22px;display:flex;flex-direction:column;gap:8px;box-shadow:0 24px 60px rgba(0,0,0,.38),0 0 0 6px rgba(255,255,255,.12);text-align:center}
+.dp-lglogo{position:absolute;left:50%;top:-44px;transform:translateX(-50%);width:88px;height:88px;border-radius:50%;background:#fff;border:4px solid #f5a300;box-shadow:0 8px 22px rgba(0,0,0,.3);display:flex;align-items:center;justify-content:center;overflow:hidden}
+.dp-lglogo img{width:72px;height:72px;object-fit:contain}
+.dp-lgcard h1{margin:0;font-size:1.3rem;letter-spacing:.8px;color:#14532d;font-weight:800}
+.dp-lgsub{margin:0 0 10px;color:#666;font-size:.88rem;font-weight:500}
+.dp-lgcard label{text-align:left;margin:6px 0 0;font-weight:700;font-size:.85rem;color:#14532d}
+.dp-lgfield{display:flex;align-items:center;gap:8px;border:2px solid #d9d2c3;border-radius:14px;background:#fff;padding:0 6px 0 12px;transition:border-color .15s,box-shadow .15s}
+.dp-lgfield:focus-within{border-color:#1f7a3d;box-shadow:0 0 0 4px rgba(31,122,61,.18)}
+.dp .dp-lgfield input,.adm .dp-lgfield input{border:0;box-shadow:none;background:transparent;padding:13px 4px;font-size:1rem;min-width:0;flex:1}
+.dp .dp-lgfield input:focus,.adm .dp-lgfield input:focus{box-shadow:none;border:0}
+.dp-lgeye{border:0;background:transparent;font-size:1.15rem;padding:8px;cursor:pointer;border-radius:10px}
+.dp-lgerr{background:#fdecea;border:1.5px solid #e5534b;color:#9b1c1c;border-radius:12px;padding:9px 12px;font-size:.88rem;font-weight:600;text-align:left}
+.dp-lgbtn{margin-top:10px;border:0;border-radius:14px;padding:14px;font:inherit;font-weight:800;font-size:1.02rem;letter-spacing:.4px;color:#fff;cursor:pointer;background:linear-gradient(135deg,#1f7a3d,#14532d);box-shadow:0 8px 18px rgba(20,83,45,.35);transition:transform .1s,opacity .15s}
+.dp-lgbtn:active{transform:scale(.98)}.dp-lgbtn:disabled{opacity:.45;box-shadow:none;cursor:not-allowed}
+.dp-lgback{margin-top:6px;color:#14532d;font-size:.85rem;font-weight:600;text-decoration:none;opacity:.8}
+.dp-lgfoot{position:relative;max-width:370px;text-align:center;color:rgba(255,255,255,.78);font-size:.76rem;line-height:1.5}
+@media (prefers-reduced-motion:reduce){.dp-lgbtn,.dp-lgfield{transition:none}}
+
+/* top banner: logo, title, who is logged in, and the main buttons (Sign out, Refresh, Analytics, Salesman logins, Shop) */
+.dp-banner{position:relative;overflow:hidden;margin:0 0 14px;padding:14px 14px 12px;border-radius:20px;color:#fff;display:flex;flex-direction:column;gap:10px;
+  background:radial-gradient(circle at 12% 0%,rgba(255,255,255,.16),transparent 40%),radial-gradient(circle at 100% 100%,rgba(245,163,0,.28),transparent 45%),linear-gradient(155deg,#0b3a1f 0%,#14532d 50%,#1f7a3d 100%);
+  box-shadow:0 8px 22px rgba(11,58,31,.3)}
+.dp-banner::after{content:"";position:absolute;width:190px;height:190px;border-radius:50%;right:-60px;top:-70px;border:2px solid rgba(255,255,255,.1);pointer-events:none}
+.dp-bn-top{display:flex;align-items:center;gap:10px;position:relative;z-index:1}
+.dp-bn-logo{flex:none;width:54px;height:54px;border-radius:50%;background:#fff;border:3px solid #f5a300;display:flex;align-items:center;justify-content:center;overflow:hidden;box-shadow:0 4px 12px rgba(0,0,0,.3)}
+.dp-bn-logo img{width:44px;height:44px;object-fit:contain}
+.dp-bn-titles{flex:1;min-width:0}
+.dp-bn-titles small{display:block;font-size:.68rem;letter-spacing:.14em;color:#ffd98a;font-weight:700}
+.dp-banner .dp-bn-titles h1{margin:0;font-size:1.12rem;white-space:nowrap;line-height:1.15;color:#fff}
+.dp-bn-out{flex:none;display:inline-flex;align-items:center;gap:6px;min-height:42px;padding:6px 12px;border:1.5px solid rgba(255,255,255,.55);border-radius:999px;background:rgba(255,255,255,.12);color:#fff;font:inherit;font-weight:700;font-size:.85rem;cursor:pointer}
+.dp-bn-out .dp-svg{width:20px;height:20px}
+.dp-bn-out:hover,.dp-bn-btn:hover{background:rgba(255,255,255,.24)}
+.dp-bn-who{position:relative;z-index:1;display:flex;flex-direction:column;gap:2px}
+.dp-banner .dp-welcome{margin:0;font-size:.95rem;color:#e9f6ec}.dp-banner .dp-welcome b{color:#ffd98a}
+.dp-banner .dp-myzones{margin:0;color:#cfe7d5}.dp-banner .dp-myzones b{color:#fff}
+.dp-bn-actions{position:relative;z-index:1;display:flex;flex-wrap:wrap;gap:8px}
+.dp-bn-btn{display:inline-flex;align-items:center;gap:6px;min-height:40px;padding:6px 13px;border:1.5px solid rgba(255,255,255,.35);border-radius:999px;background:rgba(255,255,255,.1);color:#fff;font:inherit;font-size:.85rem;font-weight:700;text-decoration:none;cursor:pointer}
+.dp-bn-btn .dp-svg{width:18px;height:18px}
+.dp-bn-btn.spin .dp-svg{animation:dpSpin 1s linear infinite}
+.dp-bn-btn:disabled{opacity:.6;cursor:default}
+.dp-bn-out:focus-visible,.dp-bn-btn:focus-visible{outline:3px solid #ffd54a;outline-offset:2px}
+@media (prefers-reduced-motion:reduce){.dp-bn-btn.spin .dp-svg{animation:none}}
+@media(max-width:360px){.dp-bn-out span{display:none}.dp-bn-out{padding:6px 10px}}

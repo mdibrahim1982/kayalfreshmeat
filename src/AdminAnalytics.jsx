@@ -1,7 +1,8 @@
 import { useState, useEffect, useCallback } from "react";
 import { fetchStats, adminCall, adminLogin, adminLogout } from "./analytics.js";
+import { PortalLogin, PortalBanner, PortalButton, PortalLink } from "./Portal.jsx";
 import { toCsv, PLATFORMS, buildTaggedLink } from "./analyticsUtils.js";
-import { getAdminKey, setAdminKey } from "./adminSession.js";
+import { getAdminKey, setAdminKey, getAdminName, setAdminName, setAdminSid } from "./adminSession.js";
 import AdminReviews from "./AdminReviews.jsx";
 import "./admin.css";
 
@@ -10,12 +11,13 @@ const RESET_ALL = "RESET ALL ANALYTICS";
 const nf = n => Number(n || 0).toLocaleString("en-IN");
 
 const ERRORS = {
-  unauthorized: "Wrong admin key.",
+  unauthorized: "Wrong password. Please try again.",
   session_replaced: "You were signed out because this login was used on another device. Please log in again.",
   session_expired: "Your session has ended. Please log in again.",
   login_in_use: "This login is already in use on another device. Ask that person to sign out, or try again in a few minutes.",
-  forbidden: "This is the salesman login. It opens the Delivery Planner only. Use the admin key here.",
-  not_configured: "Admin key is not set. Add ANALYTICS_ADMIN_KEY in Apps Script > Project Settings > Script properties.",
+  shared_password: "This password is shared by more than one login. Ask the admin to give each person a different password.",
+  forbidden: "This is a salesman login. It opens the Delivery Planner only. Use the admin password here.",
+  not_configured: "Admin password is not set. Add ANALYTICS_ADMIN_KEY in Apps Script > Project Settings > Script properties.",
   too_many_attempts: "Too many wrong attempts. Please wait 10 minutes and try again.",
   confirmation_required: "Confirmation text did not match.",
   no_endpoint: "VITE_ORDER_ENDPOINT is not configured for this build.",
@@ -33,6 +35,8 @@ export default function AdminAnalytics() {
   const [key, setKeyState] = useState(getAdminKey());
   const setKey = k => { setAdminKey(k); setKeyState(k); }; // shared in memory with the delivery planner
   const [input, setInput] = useState("");
+  const [loggingIn, setLoggingIn] = useState(false);
+  const [userName, setUserName] = useState(getAdminName() || "Admin");
   const [data, setData] = useState(null);
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState("");
@@ -69,12 +73,16 @@ export default function AdminAnalytics() {
   }, []);
 
   const submit = async e => {
-    e.preventDefault(); const k = input.trim(); if (!k) return;
-    setError("");
+    e.preventDefault(); const k = input.trim(); if (!k || loggingIn) return;
+    setError(""); setLoggingIn(true);
     try {
       const r = await adminLogin(k);
-      if (r && r.success) { setInput(""); setKey(k); } else setError(ERRORS[r && r.error] || "Something went wrong. Please try again.");
+      if (r && r.success && r.role === "rep") { adminLogout(k); setAdminSid(""); setInput(""); setError(ERRORS.forbidden); }   // a salesman password opens the Delivery Planner only
+      else if (r && r.success) { if (r.name) { setUserName(r.name); setAdminName(r.name); } setInput(""); setKey(k); }
+      else if (r && r.error === "login_in_use" && r.wait) setError(`This login${r.who ? " (" + r.who + ")" : ""} is open on another device. If that was you, close it there or sign out. It frees itself in about ${r.wait} min, or ask the admin to release it.`);
+      else setError(ERRORS[r && r.error] || "Something went wrong. Please try again.");
     } catch (e2) { setError("Could not reach the server. Check your connection and try again."); }
+    setLoggingIn(false);
   };
 
   async function exportPart(part) {
@@ -118,32 +126,21 @@ export default function AdminAnalytics() {
 
   return (
     <div className="adm">
-      <div className="adm-head">
-        <h1>📊 Visitor Activity Monitor</h1>
-        <span style={{ display: "flex", gap: 14 }}><a href="#delivery" className="adm-link">🚚 Delivery planner</a><a href="#" className="adm-link">← Shop</a></span>
-      </div>
-
-      {!key && (
-        <form className="adm-card adm-login" onSubmit={submit}>
-          <label htmlFor="adm-key">Admin key</label>
-          <input id="adm-key" type="password" value={input} onChange={e => setInput(e.target.value)} autoComplete="off" autoFocus />
-          <button className="btn" type="submit">View statistics</button>
-          <small>The key is kept in memory only and must be entered again after a refresh.</small>
-        </form>
+      {key && (
+        <PortalBanner title="Visitor Activity" name={userName} onSignOut={() => { adminLogout(key); setKey(""); setData(null); setNotice(""); }}>
+          <PortalButton icon="refresh" label="Refresh" spin={loading} onClick={() => load(key)} disabled={loading} />
+          <PortalLink emoji="🚚" label="Delivery planner" href="#delivery" />
+          <PortalLink emoji="🛍" label="Shop" href="#" />
+        </PortalBanner>
       )}
+      {!key && <PortalLogin subtitle="Visitor Activity · Login" input={input} setInput={setInput} onSubmit={submit} busy={loggingIn} error={error} inputId="adm-key" />}
 
-      {error && <div className="adm-error" role="alert">{error}</div>}
+      {key && error && <div className="adm-error" role="alert">{error}</div>}
       {notice && <div className="adm-ok" role="status">{notice}</div>}
 
       {key && (
         <>
-          <div className="adm-bar">
-            <span>{data ? `Today: ${data.date} (IST)` : "\u00a0"}</span>
-            <span>
-              <button className="btn ghost sm" onClick={() => load(key)} disabled={loading}>{loading ? "Loading…" : "↻ Refresh"}</button>{" "}
-              <button className="btn ghost sm" onClick={() => { adminLogout(key); setKey(""); setData(null); setNotice(""); }}>Sign out</button>
-            </span>
-          </div>
+          <div className="adm-bar"><span>{data ? `Today: ${data.date} (IST)` : "\u00a0"}</span></div>
 
           {cards ? (
             <div className="adm-grid">
