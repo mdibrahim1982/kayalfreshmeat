@@ -234,7 +234,13 @@ export default function MapView({ entries, isDelivered, isPaid, rupee, pinPos = 
           <ul>
             {cur.list.map(en => (
               <li key={en.id} className={isDelivered(en) ? "done" : ""}>
-                <span><b>{en.name}</b>{isDelivered(en) ? " · ✔ delivered" : ""}<br />
+                <span><b className="dp-tip" tabIndex={0} title={tipText(en)}>{en.name}
+                  <span className="dp-tipbox" role="tooltip">
+                    {(en.items || []).map((i, k) => <span key={k} className="dp-tipline"><span>{String(i.name).trim()} {String(i.qtyText || "").trim()}</span>{i.amount > 0 && <i>{rupee(i.amount)}</i>}</span>)}
+                    {en.deliveryCharge > 0 && <span className="dp-tipline"><span>Delivery charge</span><i>{rupee(en.deliveryCharge)}</i></span>}
+                    <span className="dp-tipline tot"><span>Total</span><i>{rupee(en.total)}</i></span>
+                  </span>
+                </b>{isDelivered(en) ? " · ✔ delivered" : ""}<br />
                   <a className="dp-call" href={`tel:+91${en.mobile}`}><span aria-hidden="true">📞</span> {en.mobile}</a> · {isPaid(en) ? "paid" : "collect"} {rupee(en.total)}<br />
                   <small>{en.address}</small></span>
               </li>
@@ -257,6 +263,9 @@ export default function MapView({ entries, isDelivered, isPaid, rupee, pinPos = 
     </section>
   );
 }
+
+// plain-text version of the order (used as the fallback tooltip of the browser)
+const tipText = en => (en.items || []).map(i => `${String(i.name).trim()} ${String(i.qtyText || "").trim()}`.trim() + (i.amount > 0 ? ` – ₹${i.amount}` : "")).join("\n");
 
 // One street's code: edit it and tap away (or press Enter) to save. Empty = back to the standard code.
 function CodeBox({ street, zone, code, onCode }) {
