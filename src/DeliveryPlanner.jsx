@@ -1070,13 +1070,13 @@ export default function DeliveryPlanner() {
                     <div>
                       {isNew(en) && <span className="dp-tag newtag">NEW</span>}<b>{en.name}</b> · <a className="dp-call" href={`tel:+91${en.mobile}`} aria-label={`Call ${en.name}`}><span aria-hidden="true">📞</span> {en.mobile}</a>
                       {en.alt && <> · Alt <a className="dp-call" href={`tel:+91${en.alt}`} aria-label={`Call ${en.name} alternate number`}><span aria-hidden="true">📞</span> {en.alt}</a></>}{" "}
-                      <span className={"dp-tag " + (en.source === "website" ? "web" : "man")}>{en.source === "website" ? "Website" : "Manual"}</span>
-                      {en.edited && <span className="dp-tag edited">Edited</span>}
+                      {!rep && <span className={"dp-tag " + (en.source === "website" ? "web" : "man")}>{en.source === "website" ? "Website" : "Manual"}</span>}
+                      {!rep && en.edited && <span className="dp-tag edited">Edited</span>}
                       <span className={"dp-tag pay " + (isPaidStatus(stat(en)) ? "paid" : "cod")}>{PAY_LABEL[stat(en)]}</span>{!en.payment && en.status && !payMap[en.id] ? <span className="dp-tag pay unknown" title="Status in the Orders sheet (payment not recognised)">{en.status}</span> : null}
                     </div>
                     <div className="dp-addr">
                       {en.street ? <b>{en.street}</b> : en.homePickup || en.zone === HOME_PICKUP ? <b>Home pickup</b> : <b className="dp-nostreet">Street not identified</b>}
-                      {en.streetFrom === "assigned" && <small className="dp-assigned"> (set by hand)</small>} — {withLinks(en.address)}
+                      {!rep && en.streetFrom === "assigned" && <small className="dp-assigned"> (set by hand)</small>} — {withLinks(en.address)}
                     </div>
                     {mapOf(en) && (
                       <a className="dp-map" href={mapOf(en)} target="_blank" rel="noreferrer" aria-label={`Open map to ${en.name}`}>
