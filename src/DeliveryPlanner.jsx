@@ -658,7 +658,7 @@ export default function DeliveryPlanner() {
           below={rep && myZones ? <div className="dp-myzones">Your zones: <b>{myZones.map(zoneLabel).join(" · ")}</b></div> : null}>
           <PortalButton icon="refresh" label="Refresh" spin={loading} onClick={() => load(key, date)} disabled={loading} />
           {!rep && <PortalLink emoji="📊" label="Analytics" href="#admin" />}
-          {!rep && <PortalButton emoji="👥" label="Salesman logins" className="dp-linkbtn" onClick={toggleSalesmen} aria-expanded={relOpen} />}
+          {!rep && <PortalButton emoji="👥" label="Salesman logins" onClick={toggleSalesmen} aria-expanded={relOpen} />}
           <PortalLink emoji="🛍" label="Shop" href="#" />
         </PortalBanner>
       )}

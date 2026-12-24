@@ -40,15 +40,15 @@
 .dp-banner .dp-bn-titles h1{margin:0;font-size:1.12rem;white-space:nowrap;line-height:1.15;color:#fff}
 .dp-bn-out{flex:none;display:inline-flex;align-items:center;gap:6px;min-height:42px;padding:6px 12px;border:1.5px solid rgba(255,255,255,.55);border-radius:999px;background:rgba(255,255,255,.12);color:#fff;font:inherit;font-weight:700;font-size:.85rem;cursor:pointer}
 .dp-bn-out .dp-svg{width:20px;height:20px}
-.dp-bn-out:hover,.dp-bn-btn:hover{background:rgba(255,255,255,.24)}
+.dp-banner .dp-bn-out:hover,.dp-banner .dp-bn-btn:hover{background:rgba(255,255,255,.24)}
 .dp-bn-who{position:relative;z-index:1;display:flex;flex-direction:column;gap:2px}
 .dp-banner .dp-welcome{margin:0;font-size:.95rem;color:#e9f6ec}.dp-banner .dp-welcome b{color:#ffd98a}
 .dp-banner .dp-myzones{margin:0;color:#cfe7d5}.dp-banner .dp-myzones b{color:#fff}
 .dp-bn-actions{position:relative;z-index:1;display:flex;flex-wrap:wrap;gap:8px}
-.dp-bn-btn{display:inline-flex;align-items:center;gap:6px;min-height:40px;padding:6px 13px;border:1.5px solid rgba(255,255,255,.35);border-radius:999px;background:rgba(255,255,255,.1);color:#fff;font:inherit;font-size:.85rem;font-weight:700;text-decoration:none;cursor:pointer}
-.dp-bn-btn .dp-svg{width:18px;height:18px}
-.dp-bn-btn.spin .dp-svg{animation:dpSpin 1s linear infinite}
-.dp-bn-btn:disabled{opacity:.6;cursor:default}
-.dp-bn-out:focus-visible,.dp-bn-btn:focus-visible{outline:3px solid #ffd54a;outline-offset:2px}
-@media (prefers-reduced-motion:reduce){.dp-bn-btn.spin .dp-svg{animation:none}}
+.dp-banner .dp-bn-btn{display:inline-flex;align-items:center;gap:6px;min-height:40px;padding:6px 13px;border:1.5px solid rgba(255,255,255,.35);border-radius:999px;background:rgba(255,255,255,.1);color:#fff;font:inherit;font-size:.85rem;font-weight:700;text-decoration:none;cursor:pointer}
+.dp-banner .dp-bn-btn .dp-svg{width:18px;height:18px}
+.dp-banner .dp-bn-btn.spin .dp-svg{animation:dpSpin 1s linear infinite}
+.dp-banner .dp-bn-btn:disabled{opacity:.6;cursor:default}
+.dp-bn-out:focus-visible,.dp-banner .dp-bn-btn:focus-visible{outline:3px solid #ffd54a;outline-offset:2px}
+@media (prefers-reduced-motion:reduce){.dp-banner .dp-bn-btn.spin .dp-svg{animation:none}}
 @media(max-width:360px){.dp-bn-out span{display:none}.dp-bn-out{padding:6px 10px}}
