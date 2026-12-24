@@ -579,16 +579,17 @@ function analyticsAuth_(d) {
   var given = String(d.key || "");
   // Roles: the admin key opens everything. Each salesman has his own password, kept as a Script property named SALESMAN_<Name>
   // (the old single DELIVERY_KEY still works and shows as "Salesman"). A salesman opens only what REP_ALLOWED_ lists.
-  var role = "", id = "", name = "";
+  var role = "", id = "", name = "", matches = 0;
   if (safeEq_(given, String(key))) { role = "admin"; id = "admin"; name = String(all["ADMIN_NAME"] || "Admin"); }
   else {
     var names = Object.keys(all);
     for (var n = 0; n < names.length; n++) {   // every password is compared (no early exit)
       var pn = names[n], isMan = pn.indexOf("SALESMAN_") === 0 && pn.length > 9, isOld = pn === "DELIVERY_KEY";
       if (!(isMan || isOld) || !all[pn] || String(all[pn]) === String(key)) { continue; }
-      if (safeEq_(given, String(all[pn])) && !role) { role = "rep"; id = isOld ? "legacy" : pn.substring(9); name = isOld ? "Salesman" : pn.substring(9).replace(/_/g, " "); }
+      if (safeEq_(given, String(all[pn]))) { matches++; if (!role) { role = "rep"; id = isOld ? "legacy" : pn.substring(9); name = isOld ? "Salesman" : pn.substring(9).replace(/_/g, " "); } }
     }
   }
+  if (role === "rep" && matches > 1) { return { success: false, error: "shared_password" }; }   // two logins with the same password: refuse, so nobody is silently signed in as the other
   if (!role) { cache.put("an_fail", String(fails + 1), 600); return { success: false, error: "unauthorized" }; }
   if (fails) { cache.remove("an_fail"); }
   ROLE_ = role; USER_ID_ = id; USER_NAME_ = name.substring(0, 30);
@@ -1233,12 +1234,12 @@ function storeSet_(d) {
 // device signs out ("delivery-logout", also sent when the page is closed) or has been silent for SESSION_IDLE_MIN minutes (the planner
 // asks the server every 30 seconds while it is open). The device that holds the session sends its session id with the password to
 // resume it, e.g. after a refresh. The admin can release the salesman's login ("delivery-session-reset").
-var SESSION_IDLE_MIN = 5;
+var SESSION_IDLE_MIN = 2;
 function sessionLogin_(d) {
   var props = PropertiesService.getScriptProperties(), now = Date.now(), sk = sessId_();
   var cur = props.getProperty("SESSION_" + sk), seen = Number(props.getProperty("SEEN_" + sk)) || 0;
   var mine = cur && d.sid && safeEq_(String(d.sid), String(cur));
-  if (cur && !mine && now - seen < SESSION_IDLE_MIN * 60000) { return { success: false, error: "login_in_use" }; }
+  if (cur && !mine && now - seen < SESSION_IDLE_MIN * 60000) { return { success: false, error: "login_in_use", who: USER_NAME_, wait: Math.max(1, Math.ceil((SESSION_IDLE_MIN * 60000 - (now - seen)) / 60000)) }; }
   var sid = Utilities.getUuid().replace(/-/g, "") + Math.floor(Math.random() * 1e9).toString(36);
   props.setProperty("SESSION_" + sk, sid); props.setProperty("SEEN_" + sk, String(now));
   return { success: true, role: ROLE_, name: USER_NAME_, zones: ZONES_ALLOWED_, sid: sid };
@@ -1265,7 +1266,7 @@ function sessionList_() {
     var isMan = pn.indexOf("SALESMAN_") === 0 && pn.length > 9;
     if (!isMan && pn !== "DELIVERY_KEY") { return; }
     var id = pn === "DELIVERY_KEY" ? "legacy" : pn.substring(9), seen = Number(all["SEEN_rep_" + id]) || 0;
-    out.push({ id: id, name: id === "legacy" ? "Salesman" : id.replace(/_/g, " "), zones: parseZones_(all["ZONES_" + id]), active: !!all["SESSION_rep_" + id] && now - seen < SESSION_IDLE_MIN * 60000 });
+    out.push({ id: id, name: id === "legacy" ? "Salesman" : id.replace(/_/g, " "), zones: parseZones_(all["ZONES_" + id]), ago: seen ? Math.round((now - seen) / 60000) : null, active: !!all["SESSION_rep_" + id] && now - seen < SESSION_IDLE_MIN * 60000 });
   });
   return { success: true, salesmen: out };
 }

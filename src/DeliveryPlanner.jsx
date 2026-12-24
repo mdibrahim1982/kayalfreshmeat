@@ -59,6 +59,7 @@ const ERRORS = {
   session_replaced: "You were signed out because this login was used on another device. Please log in again.",
   session_expired: "Your session has ended. Please log in again.",
   login_in_use: "This login is already in use on another device. Ask that person to sign out, or try again in a few minutes.",
+  shared_password: "This password is shared by more than one login. Ask the admin to give each person a different password.",
   forbidden: "This login can open the Delivery Planner orders only.",
   not_configured: "Admin key is not set. Add ANALYTICS_ADMIN_KEY in Apps Script > Project Settings > Script properties.",
   too_many_attempts: "Too many wrong attempts. Please wait 10 minutes and try again.",
@@ -513,7 +514,7 @@ export default function DeliveryPlanner() {
     setLoggingIn(true); setError("");
     try {
       const r = await adminLogin(k);
-      if (r && r.success) { if (r.role) setRole(r.role === "rep" ? "rep" : "admin"); if (r.name) setUserName(r.name); setMyZones(r.role === "rep" && r.zones ? r.zones : null); setInput(""); setKey(k); } else setError(ERRORS[r && r.error] || "Could not log in. Please try again.");
+      if (r && r.success) { if (r.role) setRole(r.role === "rep" ? "rep" : "admin"); if (r.name) setUserName(r.name); setMyZones(r.role === "rep" && r.zones ? r.zones : null); setInput(""); setKey(k); } else setError(r && r.error === "login_in_use" && r.wait ? `This login${r.who ? " (" + r.who + ")" : ""} is open on another device. If that was you, close the planner there or sign out. It frees itself in about ${r.wait} min, or ask the admin to release it.` : ERRORS[r && r.error] || "Could not log in. Please try again.");
     } catch (e2) { setError("Could not reach the server. Check your connection and try again."); }
     setLoggingIn(false);
   };
@@ -656,7 +657,7 @@ export default function DeliveryPlanner() {
           {salesmen && salesmen.length === 0 && <p className="dp-hint">No salesman login is set up yet. Add a Script property named <code>SALESMAN_Name</code> with his password.</p>}
           {salesmen && salesmen.map(m => (
             <div key={m.id} className="dp-salesman">
-              <span><b>{m.name}</b> · {m.active ? <span className="dp-on">🟢 logged in now</span> : <span className="dp-off">⚪ not logged in</span>}</span>
+              <span><b>{m.name}</b> · {m.active ? <span className="dp-on">🟢 logged in now{m.ago != null ? ` · active ${m.ago < 1 ? "just now" : m.ago + " min ago"}` : ""}</span> : <span className="dp-off">⚪ not logged in</span>}</span>
               {m.active && <button type="button" className="btn ghost sm" onClick={() => releaseRep(m)} aria-label={`Release the login of ${m.name}`}>🔓 Release</button>}
               <fieldset className="dp-zsel">
                 <legend>Zones for {m.name}</legend>
