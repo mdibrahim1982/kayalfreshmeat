@@ -545,3 +545,11 @@ select.dp-undsel{border:2px solid #c53030;background:#fff;color:#9b1c1c;height:4
 .dp-myzones{font-size:.82rem;color:var(--muted,#555);margin-top:2px}
 .dp-on{color:#14532d;font-weight:700}.dp-off{color:#777}
 .dp-salesmen code{background:#f3efe6;padding:1px 5px;border-radius:5px}
+
+.dp-clash{flex:1 1 100%;color:#a40000;background:#fff1f0;border:1px solid #f1b5b0;border-radius:8px;padding:6px 8px;font-size:.82rem}
+
+.dp-top{position:fixed;right:max(14px,env(safe-area-inset-right,0px));bottom:max(16px,calc(env(safe-area-inset-bottom,0px) + 10px));z-index:550;width:50px;height:50px;border:0;border-radius:50%;background:var(--green,#1b6b3a);color:#fff;box-shadow:0 4px 14px rgba(0,0,0,.35);display:flex;flex-direction:column;align-items:center;justify-content:center;line-height:1;cursor:pointer;font:inherit}
+.dp-top span{font-size:1.25rem;font-weight:700}.dp-top small{font-size:.62rem;margin-top:1px}
+.dp-top:focus-visible{outline:3px solid #ffd54a;outline-offset:2px}
+
+.dp-repdate{display:block;margin-top:2px;font-weight:400}

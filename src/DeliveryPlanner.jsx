@@ -124,6 +124,13 @@ export default function DeliveryPlanner() {
   const [loggingIn, setLoggingIn] = useState(false);
   const [userName, setUserName] = useState("");   // the name shown in the welcome line
   const [relOpen, setRelOpen] = useState(false), [salesmen, setSalesmen] = useState(null);
+  const [showTop, setShowTop] = useState(false);   // "back to top" button once the page is scrolled down
+  useEffect(() => {
+    const on = () => setShowTop(window.scrollY > 500);
+    on(); window.addEventListener("scroll", on, { passive: true });
+    return () => window.removeEventListener("scroll", on);
+  }, []);
+  const toTop = () => window.scrollTo({ top: 0, behavior: window.matchMedia && window.matchMedia("(prefers-reduced-motion: reduce)").matches ? "auto" : "smooth" });
   const [myZones, setMyZones] = useState(null);   // zones the admin gave this salesman (null = all); the server also keeps his hand-entered orders to these
   const [zDraft, setZDraft] = useState({});       // admin: zones ticked per salesman in the panel, before Save
   const ALL_ZONES = useMemo(() => [HOME_PICKUP, ...ZONES.map(z => z.id), UNASSIGNED], []);
@@ -371,9 +378,7 @@ export default function DeliveryPlanner() {
   const needSet = en => stat(en) !== PREPAID && !payMap[en.id];
   const [needHint, setNeedHint] = useState("");
   const tryDeliver = en => { if (needSet(en)) { setNeedHint(en.id); return; } setNeedHint(""); setDelivered(en, true); };
-  const payOptions = en => (needSet(en)
-    ? [<option key="_" value="">⚠ Set Pay Status</option>, ...PAY_STATUSES.map(st => <option key={st} value={st}>{st}</option>)]
-    : [<option key="_" value="">{stat(en) === "CASH-PENDING" ? "CASH-PENDING" : "Not set"}</option>, ...PAY_STATUSES.filter(st => !(st === "CASH-PENDING" && !payMap[en.id])).map(st => <option key={st} value={st}>{st}</option>)]);
+  const payOptions = () => [<option key="_" value="">⚠ Set Pay Status</option>, ...PAY_STATUSES.map(st => <option key={st} value={st}>{st}</option>)];   // "Set Pay Status" is always the first choice; picking it clears the saved status
   const setDelivered = (en, on) => {
     if (!on) { saveFlag("DLV:" + en.id, ""); return; }
     askPay(en);
@@ -658,6 +663,7 @@ export default function DeliveryPlanner() {
           {salesmen && salesmen.map(m => (
             <div key={m.id} className="dp-salesman">
               <span><b>{m.name}</b> · {m.active ? <span className="dp-on">🟢 logged in now{m.ago != null ? ` · active ${m.ago < 1 ? "just now" : m.ago + " min ago"}` : ""}</span> : <span className="dp-off">⚪ not logged in</span>}</span>
+              {m.clash && m.clash.length > 0 && <small className="dp-clash" role="alert">⚠ Same password as {m.clash.join(", ")}. Neither can log in. Change one in Script properties ({m.id === "legacy" ? "DELIVERY_KEY" : "SALESMAN_" + m.id}).</small>}
               {m.active && <button type="button" className="btn ghost sm" onClick={() => releaseRep(m)} aria-label={`Release the login of ${m.name}`}>🔓 Release</button>}
               <fieldset className="dp-zsel">
                 <legend>Zones for {m.name}</legend>
@@ -695,6 +701,7 @@ export default function DeliveryPlanner() {
       {key && error && <div className="dp-error" role="alert">{error}</div>}
       {notice && <div className="dp-ok" role="status">{notice}</div>}
       {payAsk && <div className="dp-ok" role="status">💬 Payment link for <b>{payAsk.name}</b> is ready: <a className="btn sm" href={payAsk.url} target="_blank" rel="noreferrer" onClick={() => setPayAsk(null)}>Open WhatsApp</a> <button type="button" className="btn ghost sm" onClick={() => setPayAsk(null)}>✕</button></div>}
+      {key && showTop && <button type="button" className="dp-top" onClick={toTop} aria-label="Scroll to top"><span aria-hidden="true">↑</span><small>Top</small></button>}
       {working && <div className="dp-working" role="status" aria-live="polite"><span className="dp-spin" aria-hidden="true" />{working}</div>}
 
       {key && (
@@ -734,7 +741,7 @@ export default function DeliveryPlanner() {
             )}
           </section>
           )}
-          <div className="dp-card dp-date">
+          {!rep && <div className="dp-card dp-date">
             <label htmlFor="dp-date">Delivery date</label>
             <input id="dp-date" type="date" value={date} onChange={e => e.target.value && setDate(e.target.value)} />
             <b>{longDate(date)}</b>
@@ -743,7 +750,7 @@ export default function DeliveryPlanner() {
                 {dates.map(d => <button key={d.date} className={"dp-chip" + (d.date === date ? " on" : "")} onClick={() => setDate(d.date)}>{d.date.slice(5)} ({d.count})</button>)}
               </div>
             )}
-          </div>
+          </div>}
 
           {!rep && (<>
           <button type="button" className={"btn sm" + (showForm ? " ghost" : "")} style={{ margin: "14px 0 4px" }} onClick={() => setShowForm(v => !v)} aria-expanded={showForm}>
@@ -872,7 +879,7 @@ export default function DeliveryPlanner() {
           </>)}
 
           <div className="dp-listhead">
-            <h2 className="dp-h">Orders by zone <small>({allEntries.length} · {rupee(groups.reduce((s, g) => s + g.total, 0))})</small></h2>
+            <h2 className="dp-h">Orders by zone <small>({allEntries.length} · {rupee(groups.reduce((s, g) => s + g.total, 0))})</small>{rep && <small className="dp-repdate">Delivery: <b>{longDate(date)}</b></small>}</h2>
             <span>
               <button className={"btn ghost sm dp-ico" + (loading ? " spin" : "")} onClick={() => load(key, date)} disabled={loading} aria-label="Refresh" title="Refresh"><Icon n="refresh" /></button>{" "}
               {!rep && (<>

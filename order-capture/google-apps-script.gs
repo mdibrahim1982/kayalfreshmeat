@@ -1266,7 +1266,13 @@ function sessionList_() {
     var isMan = pn.indexOf("SALESMAN_") === 0 && pn.length > 9;
     if (!isMan && pn !== "DELIVERY_KEY") { return; }
     var id = pn === "DELIVERY_KEY" ? "legacy" : pn.substring(9), seen = Number(all["SEEN_rep_" + id]) || 0;
-    out.push({ id: id, name: id === "legacy" ? "Salesman" : id.replace(/_/g, " "), zones: parseZones_(all["ZONES_" + id]), ago: seen ? Math.round((now - seen) / 60000) : null, active: !!all["SESSION_rep_" + id] && now - seen < SESSION_IDLE_MIN * 60000 });
+    var clash = [];   // other logins with the same password (they could not log in)
+    Object.keys(all).forEach(function (o) {
+      if (o === pn || !((o.indexOf("SALESMAN_") === 0 && o.length > 9) || o === "DELIVERY_KEY") || !all[o]) { return; }
+      if (String(all[o]) === String(all[pn])) { clash.push(o === "DELIVERY_KEY" ? "the old DELIVERY_KEY" : o.substring(9).replace(/_/g, " ")); }
+    });
+    if (all["ANALYTICS_ADMIN_KEY"] && String(all["ANALYTICS_ADMIN_KEY"]) === String(all[pn])) { clash.push("the admin key"); }
+    out.push({ id: id, name: id === "legacy" ? "Salesman" : id.replace(/_/g, " "), clash: clash, zones: parseZones_(all["ZONES_" + id]), ago: seen ? Math.round((now - seen) / 60000) : null, active: !!all["SESSION_rep_" + id] && now - seen < SESSION_IDLE_MIN * 60000 });
   });
   return { success: true, salesmen: out };
 }
