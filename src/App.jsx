@@ -904,8 +904,8 @@ const next = async () => {
 
       {!sheet && (
         <div className={`fabs ${items.length > 0 ? "withcart" : ""}`}>
-          <a className="fab chat" href={`https://wa.me/${WA}`} target="_blank" rel="noreferrer" aria-label={t("fabChat")} title={t("fabChat")}><span aria-hidden="true">💬</span></a>
           {showTop && <button className="totop" onClick={goFirstProduct} aria-label={t("toTopAria")} title={t("toTopAria")}>🛍️</button>}
+          <a className="fab chat" href={`https://wa.me/${WA}`} target="_blank" rel="noreferrer" aria-label={t("fabChat")} title={t("fabChat")}><span aria-hidden="true">💬</span></a>
         </div>
       )}
 

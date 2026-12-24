@@ -239,6 +239,9 @@ export default function Reviews() {
   const [showAll, setShowAll] = useState(false);
   const [open, setOpen] = useState(false);
   const [mode, setMode] = useState("new");
+  const [full, setFull] = useState({});             // review cards opened to their full text
+  const rail = useRef(null);
+  const slide = dir => { const el = rail.current; if (el) el.scrollBy({ left: dir * el.clientWidth * 0.85, behavior: "smooth" }); };
   const mine = useMine();
 
   useEffect(() => {
@@ -288,14 +291,21 @@ export default function Reviews() {
         <div className="rv-listhead">
           <h3>{heading}{view !== "top" && view !== "all" ? ` (${pool.length})` : ""}</h3>
           {view !== "top" && <button type="button" className="rv-back2" onClick={() => { setView("top"); setShowAll(false); }}>← {T.backTop}</button>}
+          {view === "top" && shown.length > 1 && (
+            <span className="rv-arrows">
+              <button type="button" onClick={() => slide(-1)} aria-label={T.prev}>‹</button>
+              <button type="button" onClick={() => slide(1)} aria-label={T.next}>›</button>
+            </span>
+          )}
         </div>
       )}
 
-      <div className="rv-list">
+      <div className={"rv-list " + (view === "top" ? "rv-rail" : "rv-scroll")} ref={rail} tabIndex={0} aria-label={heading}>
         {shown.map((r, i) => (
           <article className="rv-card" key={i}>
             <div className="rv-head"><Stars value={r.rating} /><time dateTime={r.date}>{fmtDate(r.date, lang)}</time></div>
-            <p className="rv-text">{r.text}</p>
+            <p className={"rv-text" + (full[view + ":" + i] ? "" : " clamp")}>{r.text}</p>
+            {String(r.text || "").length > 120 && <button type="button" className="rv-readmore" aria-expanded={!!full[view + ":" + i]} onClick={() => setFull(f => ({ ...f, [view + ":" + i]: !f[view + ":" + i] }))}>{full[view + ":" + i] ? T.readLess : T.readMore}</button>}
             <div className="rv-by">— {r.name || T.anon}{r.street && <span className="rv-st"> · {r.street}</span>}</div>
           </article>
         ))}
