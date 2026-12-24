@@ -573,12 +573,22 @@ function analyticsAuth_(d) {
   var cache = CacheService.getScriptCache();
   var fails = Number(cache.get("an_fail")) || 0;
   if (fails >= 10) { return { success: false, error: "too_many_attempts" }; }
-  var key = PropertiesService.getScriptProperties().getProperty("ANALYTICS_ADMIN_KEY");
+  var props = PropertiesService.getScriptProperties();
+  var key = props.getProperty("ANALYTICS_ADMIN_KEY"), repKey = props.getProperty("DELIVERY_KEY");
   if (!key) { return { success: false, error: "not_configured" }; }
-  if (!safeEq_(String(d.key || ""), String(key))) { cache.put("an_fail", String(fails + 1), 600); return { success: false, error: "unauthorized" }; }
+  var given = String(d.key || "");
+  // Two roles: the admin key opens everything; the salesman key (Script Property DELIVERY_KEY, optional) opens only what REP_ALLOWED_ lists.
+  var role = "";
+  if (safeEq_(given, String(key))) { role = "admin"; }
+  else if (repKey && String(repKey) !== String(key) && safeEq_(given, String(repKey))) { role = "rep"; }
+  if (!role) { cache.put("an_fail", String(fails + 1), 600); return { success: false, error: "unauthorized" }; }
   if (fails) { cache.remove("an_fail"); }
+  ROLE_ = role;
   return null;
 }
+var ROLE_ = "";   // "admin" or "rep" for the request being handled
+// What the salesman key may do: see the orders and mark them delivered / not delivered / paid. Nothing else.
+var REP_ALLOWED_ = { "delivery-bundle": 1, "delivery-list": 1, "delivery-orders": 1, "delivery-pay-list": 1, "delivery-pay-set": 1, "delivery-store-get": 1 };
 
 // ---------- Admin: statistics ----------
 function logRow_(v) {
@@ -1199,13 +1209,14 @@ function storeSet_(d) {
 function analyticsAdmin_(d) {
   var denied = analyticsAuth_(d);
   if (denied) { return denied; }
+  if (ROLE_ === "rep" && !REP_ALLOWED_[d.type]) { return { success: false, error: "forbidden" }; }
   switch (d.type) {
     case "analytics-stats": return analyticsStats_();
     case "analytics-reviews-list": return reviewsAdminList_(d);
     case "analytics-review-set": return reviewSetStatus_(d);
     case "analytics-review-delete": return reviewDelete_(d);
     case "analytics-export": return analyticsExport_(d);
-    case "delivery-bundle": return { success: true, list: deliveryList_(d), orders: deliveryOrders_(d), pay: deliveryPayList_(d), pins: deliveryPinsList_(d), codes: streetCodes_() }; // one request instead of four
+    case "delivery-bundle": return { success: true, role: ROLE_, list: deliveryList_(d), orders: deliveryOrders_(d), pay: deliveryPayList_(d), pins: deliveryPinsList_(d), codes: streetCodes_() }; // one request instead of four
     case "delivery-notice-set": return deliveryNoticeSet_(d);
     case "delivery-codes-list": return deliveryCodesList_(d);
     case "delivery-code-set": return deliveryCodeSet_(d);
@@ -1382,7 +1393,7 @@ function reviewsAdminList_(d) {
     if (st === "Pending") { out.pending++; }
     out.reviews.push({
       row: i + 2, no: String(r[0]), created: r[1] instanceof Date ? Utilities.formatDate(r[1], ANALYTICS_TZ, "yyyy-MM-dd HH:mm") : String(r[1]),
-      name: String(r[2] || ""), street: String(r[6] || ""), rating: Math.round(Number(r[3])) || 0, text: String(r[4] === null || r[4] === undefined ? "" : r[4]), status: st
+      edits: Number(r[8]) || 0, name: String(r[2] || ""), street: String(r[6] || ""), rating: Math.round(Number(r[3])) || 0, text: String(r[4] === null || r[4] === undefined ? "" : r[4]), status: st
     });
   }
   return out;
@@ -1398,6 +1409,8 @@ function reviewSetStatus_(d) {
   if (REVIEW_STATUSES.indexOf(status) < 0) { return { success: false, error: "invalid" }; }
   var sh = reviewsSheet_(false), row = reviewRowFor_(sh, d);
   if (!row) { return { success: false, error: "review_not_found" }; }
+  // Approve only what the admin actually saw: if the customer edited the review after the list was loaded, ask the admin to look again.
+  if (status === "Approved" && (Number(sh.getRange(row, 9).getValue()) || 0) !== (Number(d.ver) || 0)) { return { success: false, error: "review_changed" }; }
   sh.getRange(row, 6).setValue(status);
   CacheService.getScriptCache().remove("rv_list");
   return { success: true, status: status };

@@ -11,6 +11,7 @@ const nf = n => Number(n || 0).toLocaleString("en-IN");
 
 const ERRORS = {
   unauthorized: "Wrong admin key.",
+  forbidden: "This is the salesman key. It opens the Delivery Planner only. Use the admin key here.",
   not_configured: "Admin key is not set. Add ANALYTICS_ADMIN_KEY in Apps Script > Project Settings > Script properties.",
   too_many_attempts: "Too many wrong attempts. Please wait 10 minutes and try again.",
   confirmation_required: "Confirmation text did not match.",

@@ -134,3 +134,13 @@ When the delivery person taps **✓ Mark delivered** on an order whose payment i
 - The payee UPI ID is in `src/payLink.js` (`UPI_ID`, same as the QR on the order page). No Apps Script change.
 
 **Thank-you note for paid customers.** If the order is already paid (paid online, `GPAY-PAID` or `CASH-PAID`) when it is marked delivered, WhatsApp opens with a thank-you note instead, with a "write a review" link (`<site>/#write-review`, which opens the review popup) and the site link for more orders. When a delivered order's status is later changed from pending to `GPAY-PAID` / `CASH-PAID` in the Status tab, the same thank-you note opens. Paid delivered orders also have a **💬 Send thanks note** button to send it again.
+
+## Salesman login (Delivery Planner, Orders tab only)
+
+Give the delivery person his own key instead of the admin key:
+
+1. Apps Script > Project Settings > Script properties > **Add script property**: name `DELIVERY_KEY`, value = a long key of your choice (different from `ANALYTICS_ADMIN_KEY`). Never put it in the code.
+2. Paste the latest `google-apps-script.gs` and redeploy (Deploy > Manage deployments > Edit > Version: New version > Deploy).
+3. He opens `…/#delivery` and enters the salesman key.
+
+With the salesman key he sees the **Orders tab only**: he can set the payment status, tap **Mark delivered** / **Not delivered** and send the WhatsApp messages. He cannot open the Status, Map, Item totals or Cash flow tabs, the analytics dashboard or reviews, add / edit / delete orders, change streets or pins, or close the store. This is enforced by the Apps Script (not only hidden in the app), so the key cannot be used to do anything else. To stop his access, change or delete `DELIVERY_KEY`. If `DELIVERY_KEY` is not set, only the admin key works.

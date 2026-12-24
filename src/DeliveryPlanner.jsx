@@ -54,7 +54,8 @@ async function copyText(text) {
 }
 const ERRORS = {
   busy: "The sheet is busy because several people are updating at once. Please wait a few seconds and try again.",
-  unauthorized: "Wrong admin key.",
+  unauthorized: "Wrong key.",
+  forbidden: "This key is for the Delivery Planner orders only.",
   not_configured: "Admin key is not set. Add ANALYTICS_ADMIN_KEY in Apps Script > Project Settings > Script properties.",
   too_many_attempts: "Too many wrong attempts. Please wait 10 minutes and try again.",
   no_endpoint: "VITE_ORDER_ENDPOINT is not configured for this build.",
@@ -112,7 +113,9 @@ const mergeDates = (...lists) => {
 
 export default function DeliveryPlanner() {
   const [key, setKeyState] = useState(getAdminKey());
-  const setKey = k => { setAdminKey(k); setKeyState(k); };
+  const [role, setRole] = useState("admin");        // "rep" = salesman key: the Orders tab only (the server refuses everything else)
+  const rep = role === "rep";
+  const setKey = k => { setAdminKey(k); setKeyState(k); if (!k) setRole("admin"); };
   const [input, setInput] = useState("");
   const [date, setDate0] = useState(nextSundayISO());
   const datePicked = useRef(false);   // true once the person chooses a date himself; until then the planner follows the delivery date (special date when set)
@@ -177,7 +180,7 @@ export default function DeliveryPlanner() {
   // Main tabs: Paid / To collect / Un Delivered (each split by Home pickup, Zone 1, Zone 2 …) + Map, Item totals, Cash flow
   const [tab, setTab] = useState("Orders");
   const byZone = useMemo(() => Object.fromEntries(groups.map(g => [g.zone, g])), [groups]);
-  const tabs = ["Orders", STATUS_TAB, MAP_TAB, TOTALS_TAB, CASH_TAB];   // Orders lists what is left to deliver, split as Home pickup, Zone 1, Zone 2 …; Status shows every order's updated status
+  const tabs = rep ? ["Orders"] : ["Orders", STATUS_TAB, MAP_TAB, TOTALS_TAB, CASH_TAB];   // Orders lists what is left to deliver, split as Home pickup, Zone 1, Zone 2 …; Status shows every order's updated status
   const activeTab = tabs.includes(tab) ? tab : "Orders";
   // Payment filter (applies to every zone tab): Paid = paid online or marked GPAY-PAID / CASH-PAID; To collect = still pending
   const payF = "all";
@@ -396,7 +399,7 @@ export default function DeliveryPlanner() {
       // one request carries everything (an older server without the bundle falls back to four separate requests)
       let a, b, pm, pp;
       const bun = await adminCall("delivery-bundle", k, { date: d });
-      if (bun && bun.success) { a = bun.list; b = bun.orders; pm = bun.pay; pp = bun.pins; if (bun.codes) setCodes(bun.codes); }
+      if (bun && bun.success) { a = bun.list; b = bun.orders; pm = bun.pay; pp = bun.pins; if (bun.codes) setCodes(bun.codes); setRole(bun.role === "rep" ? "rep" : "admin"); }
       else if (bun && bun.error === "unknown_action") [a, b, pm, pp] = await Promise.all([adminCall("delivery-list", k, { date: d }), adminCall("delivery-orders", k, { date: d }), adminCall("delivery-pay-list", k, {}).catch(() => null), adminCall("delivery-pins-list", k, {}).catch(() => null)]);
       else { a = bun; b = bun; }
       const authFail = r => r && (r.error === "unauthorized" || r.error === "not_configured" || r.error === "too_many_attempts");
@@ -603,15 +606,15 @@ export default function DeliveryPlanner() {
     <div className={"dp" + (working ? " dp-busy" : "")} aria-busy={working ? "true" : undefined}>
       <div className="dp-head">
         <h1>🚚 Delivery Planner</h1>
-        <span className="dp-links"><a href="#admin">📊 Analytics</a><a href="#">← Shop</a></span>
+        <span className="dp-links">{!rep && <a href="#admin">📊 Analytics</a>}<a href="#">← Shop</a></span>
       </div>
 
       {!key && (
         <form className="dp-card dp-login" onSubmit={submitKey}>
-          <label htmlFor="dp-key">Admin key</label>
+          <label htmlFor="dp-key">Access key</label>
           <input id="dp-key" type="password" value={input} onChange={e => setInput(e.target.value)} autoComplete="off" autoFocus />
           <button className="btn" type="submit">Open planner</button>
-          <small>Same key as the analytics page. It is kept in memory only and must be entered again after a refresh.</small>
+          <small>Admin key or salesman key. It is kept in memory only and must be entered again after a refresh.</small>
         </form>
       )}
 
@@ -622,6 +625,7 @@ export default function DeliveryPlanner() {
 
       {key && (
         <>
+          {!rep && (
           <section className={"dp-store" + (store && store.active ? " closed" : "")} aria-label="Store open or closed">
             <button type="button" className="dp-storebar" onClick={() => setStOpen(v => !v)} aria-expanded={stOpen} aria-controls="dp-storebody">
               <span>{!store ? "Store status…" : store.active ? <>🔴 <b>Store CLOSED</b> up to {longDate(store.date)}</> : <>🟢 <b>Store open</b></>}</span>
@@ -655,6 +659,7 @@ export default function DeliveryPlanner() {
               </div>
             )}
           </section>
+          )}
           <div className="dp-card dp-date">
             <label htmlFor="dp-date">Delivery date</label>
             <input id="dp-date" type="date" value={date} onChange={e => e.target.value && setDate(e.target.value)} />
@@ -666,6 +671,7 @@ export default function DeliveryPlanner() {
             )}
           </div>
 
+          {!rep && (<>
           <button type="button" className={"btn sm" + (showForm ? " ghost" : "")} style={{ margin: "14px 0 4px" }} onClick={() => setShowForm(v => !v)} aria-expanded={showForm}>
             {showForm ? "− Hide the order form" : "＋ Add a hand-entered order (phone / WhatsApp)"}
           </button>
@@ -789,18 +795,22 @@ export default function DeliveryPlanner() {
             </>
           )}
 
+          </>)}
+
           <div className="dp-listhead">
             <h2 className="dp-h">Orders by zone <small>({allEntries.length} · {rupee(groups.reduce((s, g) => s + g.total, 0))})</small></h2>
             <span>
               <button className={"btn ghost sm dp-ico" + (loading ? " spin" : "")} onClick={() => load(key, date)} disabled={loading} aria-label="Refresh" title="Refresh"><Icon n="refresh" /></button>{" "}
+              {!rep && (<>
               <button className={"btn ghost sm dp-ico" + (exporting ? " on" : "")} onClick={downloadDoc} disabled={exporting || !allEntries.length} aria-label="Download Word document (.docx)" title="Download Word (.docx)">{exporting ? "…" : <Icon n="word" />}</button>{" "}
               <button className={"btn ghost sm dp-ico" + (showStickers ? " on" : "")} onClick={() => setShowStickers(v => !v)} disabled={!allEntries.length} aria-pressed={showStickers} aria-label="Stickers (5 cm)" title="Stickers (5 cm)"><Icon n="tag" /></button>{" "}
+              </>)}
               <button className="btn ghost sm dp-ico" onClick={() => { setKey(""); setEntries([]); setWebOrders([]); setNotice(""); resetForm(); }} aria-label="Sign out" title="Sign out"><Icon n="out" /></button>
             </span>
           </div>
 
           {warn && <div className="dp-error" role="alert">{warn}</div>}
-          {allEntries.length > 0 && (
+          {!rep && allEntries.length > 0 && (
             <div className="dp-find dp-findorder">
               <label htmlFor="dp-oq">🔎 Find an order to edit <small>(name, mobile, order no. or street)</small></label>
               <div className="dp-findrow">
@@ -822,7 +832,7 @@ export default function DeliveryPlanner() {
               {oqOn && <small className="dp-hint">{orderHits.length ? `Showing ${orderHits.length} matching order${orderHits.length === 1 ? "" : "s"} from every zone below. ` : "No order matches. "}Clear the box to see the zone tabs again.</small>}
             </div>
           )}
-          <div className="dp-source">{webEntries.length} website order{webEntries.length === 1 ? "" : "s"} (Orders sheet) · {entries.length} hand-entered. Streets are read from each order's address, with the landmark added to it.</div>
+          {!rep && <div className="dp-source">{webEntries.length} website order{webEntries.length === 1 ? "" : "s"} (Orders sheet) · {entries.length} hand-entered. Streets are read from each order's address, with the landmark added to it.</div>}
           {!groups.length && !loading && <div className="dp-card">No orders for this date yet.</div>}
           {showStickers && <Stickers entries={groups.flatMap(g => g.entries)} dateLabel={longDate(date)} onClose={() => setShowStickers(false)} />}
           {toast && (
@@ -838,7 +848,7 @@ export default function DeliveryPlanner() {
               <button className="btn ghost sm" onClick={() => markSeen(allEntries.filter(isNew).map(en => en.orderId))}>Mark all as seen</button>
             </div>
           )}
-          {groups.length > 0 && (
+          {!rep && groups.length > 0 && (
             <TabScroller dep={tabs.length + ":" + allEntries.length} active={activeTab}>
               {tabs.map(t => (
                 <button key={t} type="button" role="tab" aria-selected={activeTab === t} className={"dp-tab" + (activeTab === t ? " on" : "")} onClick={() => setTab(t)}>
@@ -1022,7 +1032,7 @@ export default function DeliveryPlanner() {
                         <button className="btn ghost sm" onClick={() => setDelivered(en, false)} aria-label={`Undo delivered for ${en.name}`}>↩ Undo</button>
                         {(isPaidStatus(stat(en)) ? canThank(en) : canRequestPay(en)) && <button className="btn sm" onClick={() => askPay(en)} aria-label={`Send WhatsApp message to ${en.name}`}>{isPaidStatus(stat(en)) ? "💬 Thanks" : "💬 Pay link"}</button>}
                       </>
-                    ) : en.source === "website" ? (
+                    ) : rep ? null : en.source === "website" ? (
                       <>
                         <button className="btn ghost sm" onClick={() => edit(en)} aria-label={`Edit ${en.name}`}>✎ Edit</button>
                         <button className={"btn sm" + (en.streetFrom === "none" && !en.homePickup ? "" : " ghost")} onClick={() => { setAssignFor(assignFor === en.id ? "" : en.id); setAq(""); }} aria-label={`Set street for ${en.name}`}>📍 Street</button>
