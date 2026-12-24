@@ -330,6 +330,13 @@ export default function DeliveryPlanner() {
     saveFlag(en.id, value);
     if (isDelivered(en) && !wasPaid && (value === "GPAY-PAID" || value === "CASH-PAID") && canThank(en)) openWa(en, waThanksUrl(en));
   };
+  // Payment status must be chosen on purpose before an order can be marked delivered (a wrong default would send the customer a wrong WhatsApp message)
+  const needSet = en => stat(en) !== PREPAID && !payMap[en.id];
+  const [needHint, setNeedHint] = useState("");
+  const tryDeliver = en => { if (needSet(en)) { setNeedHint(en.id); return; } setNeedHint(""); setDelivered(en, true); };
+  const payOptions = en => (needSet(en)
+    ? [<option key="_" value="">⚠ Set Pay Status</option>, ...PAY_STATUSES.map(st => <option key={st} value={st}>{st}</option>)]
+    : [<option key="_" value="">{stat(en) === "CASH-PENDING" ? "CASH-PENDING" : "Not set"}</option>, ...PAY_STATUSES.filter(st => !(st === "CASH-PENDING" && !payMap[en.id])).map(st => <option key={st} value={st}>{st}</option>)]);
   const setDelivered = (en, on) => {
     if (!on) { saveFlag("DLV:" + en.id, ""); return; }
     askPay(en);
@@ -876,20 +883,22 @@ export default function DeliveryPlanner() {
                         {ds === "delivered" && <span className="dp-pill del">✔ Delivered</span>}
                         {ds === "undelivered" && <span className="dp-pill und">❌ {UND_REASONS[payMap["UND:" + en.id]]}</span>}
                         {ds === "pending" && <span className="dp-pill pen">⏳ Pending</span>}
-                        <span className={"dp-pill " + (paid ? "paid" : "coll")}>{stat(en)}</span>
+                        <span className={"dp-pill " + (needSet(en) ? "coll" : paid ? "paid" : "coll")}>{needSet(en) ? "⚠ Pay status not set" : PAY_LABEL[stat(en)] || stat(en)}</span>
                       </div>
                       <div className="dp-stact">
-                        {stat(en) !== PREPAID && (
-                          <select className={"dp-paysel " + (paid ? "paid" : "pend")} value={payMap[en.id] || ""} onChange={e => onPayChange(en, e.target.value)} aria-label={`Payment status of ${en.name}`}>
-                            <option value="">{stat(en) === "CASH-PENDING" ? "CASH-PENDING" : "Not set"}</option>
-                            {PAY_STATUSES.filter(st => !(st === "CASH-PENDING" && !payMap[en.id])).map(st => <option key={st} value={st}>{st}</option>)}
-                          </select>
+                        {!paid && (
+                          <div className="dp-markpaid">
+                            <span>Mark as paid:</span>
+                            <button type="button" className="btn ghost sm" onClick={() => onPayChange(en, "GPAY-PAID")} aria-label={`Mark ${en.name} as GPAY-PAID`}>📲 GPAY-PAID</button>
+                            <button type="button" className="btn ghost sm" onClick={() => onPayChange(en, "CASH-PAID")} aria-label={`Mark ${en.name} as CASH-PAID`}>💵 CASH-PAID</button>
+                          </div>
                         )}
                         {ds === "delivered" && <button type="button" className="btn ghost sm" onClick={() => setDelivered(en, false)}>↩ Undo delivered</button>}
                         {ds === "delivered" && (paid ? canThank(en) : canRequestPay(en)) && <button type="button" className="btn sm" onClick={() => askPay(en)}>{paid ? "💬 Send thanks note" : "💬 Send payment link"}</button>}
                         {ds === "undelivered" && <button type="button" className="btn ghost sm" onClick={() => setUndelivered(en, "")}>↩ Clear reason</button>}
-                        {ds !== "delivered" && <button type="button" className="btn sm dp-markdel" onClick={() => setDelivered(en, true)}>✓ Mark delivered</button>}
+                        {ds !== "delivered" && <button type="button" className="btn sm dp-markdel" onClick={() => tryDeliver(en)}>✓ Mark delivered</button>}
                       </div>
+                      {needHint === en.id && needSet(en) && <div className="dp-needpay" role="alert">⚠ Set the payment status in the Orders tab first, then mark delivered.</div>}
                     </li>
                   ))}
                 </ul>
@@ -977,12 +986,11 @@ export default function DeliveryPlanner() {
                     {en.addOn && <div className="dp-addon">📝 {en.addOn}</div>}
                     <div className="dp-payrow">
                     {stat(en) !== PREPAID && (
-                      <select className={"dp-paysel " + (isPaidStatus(stat(en)) ? "paid" : "pend")} value={payMap[en.id] || ""} onChange={e => onPayChange(en, e.target.value)} aria-label={`Payment status of ${en.name}`}>
-                        <option value="">{stat(en) === "CASH-PENDING" ? "CASH-PENDING" : "Not set"}</option>
-                        {PAY_STATUSES.filter(st => !(st === "CASH-PENDING" && !payMap[en.id])).map(st => <option key={st} value={st}>{st}</option>)}
+                      <select className={"dp-paysel " + (isPaidStatus(stat(en)) ? "paid" : "pend") + (needSet(en) && !isDelivered(en) ? " need" : "")} value={payMap[en.id] || ""} onChange={e => onPayChange(en, e.target.value)} aria-label={`Payment status of ${en.name}`}>
+                        {payOptions(en)}
                       </select>
                     )}
-                    {!isDelivered(en) && <button type="button" className="dp-deliv" onClick={() => setDelivered(en, true)} aria-label={`Mark ${en.name} as delivered`}>✓ Mark delivered</button>}
+                    {!isDelivered(en) && <button type="button" className="dp-deliv" onClick={() => tryDeliver(en)} aria-label={`Mark ${en.name} as delivered`}>✓ Mark delivered</button>}
                     </div>
                     {!isDelivered(en) && (
                       <div className="dp-undrow">
@@ -998,6 +1006,7 @@ export default function DeliveryPlanner() {
                         </div>
                       </div>
                     )}
+                    {needHint === en.id && needSet(en) && <div className="dp-needpay" role="alert">⚠ Choose the payment status first (Set Pay Status), then mark delivered.</div>}
                     {isDelivered(en) && <div className="dp-donetag">✔ Delivered</div>}
                     <div className="dp-ototal">{rupee(en.total)}{en.deliveryCharge > 0 && <small> (incl. {rupee(en.deliveryCharge)} delivery)</small>}</div>
                     {assignFor === en.id && (
