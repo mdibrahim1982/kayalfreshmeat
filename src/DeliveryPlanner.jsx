@@ -167,6 +167,8 @@ export default function DeliveryPlanner() {
   const [webOrders, setWebOrders] = useState([]);   // confirmed website orders (Orders sheet) for the chosen date
   const [overrides, setOverrides] = useState({});    // streets assigned by hand: { orderNo: { street, zone } }
   const [edits, setEdits] = useState({});            // website orders edited in the planner: { orderNo: edited entry }
+  const [deletedWeb, setDeletedWeb] = useState([]);  // website orders the admin deleted for this date (kept in the sheet, can be restored)
+  const [showDel, setShowDel] = useState(false);
   const [warn, setWarn] = useState("");
   const [assignFor, setAssignFor] = useState("");    // id of the website order whose street is being chosen
   const [aq, setAq] = useState("");
@@ -422,7 +424,7 @@ export default function DeliveryPlanner() {
 
   const fail = r => {
     const code = r && r.error;
-    if (SIGN_OUT[code]) { setKey(""); setEntries([]); setWebOrders([]); setEdits({}); }
+    if (SIGN_OUT[code]) { setKey(""); setEntries([]); setWebOrders([]); setEdits({}); setDeletedWeb([]); }
     if (code === "limit") { // a hand-entered order may not go past the weekly limit
       const msg = "🚫 " + ((r && r.message) || "Weekly limit reached for an item.") + " Reduce the quantity to save this order.";
       setErrs(e => ({ ...e, items: msg })); setError(msg);
@@ -448,7 +450,7 @@ export default function DeliveryPlanner() {
       if (quiet && !(a && a.success) && !(b && b.success)) return; // a failed background refresh keeps what is on screen
       const problems = [];
       if (a && a.success) setEntries(a.entries); else { setEntries([]); problems.push("Hand-entered orders: " + (ERRORS[a && a.error] || (a && a.error) || "could not be loaded")); }
-      if (b && b.success) { setWebOrders(b.orders); setOverrides(b.overrides || {}); setEdits(b.edits || {}); } else { setWebOrders([]); setOverrides({}); setEdits({}); problems.push("Website orders: " + (ERRORS[b && b.error] || (b && b.error) || "could not be loaded")); }
+      if (b && b.success) { setWebOrders(b.orders); setOverrides(b.overrides || {}); setEdits(b.edits || {}); setDeletedWeb(Array.isArray(b.deleted) ? b.deleted : []); } else { setWebOrders([]); setOverrides({}); setEdits({}); setDeletedWeb([]); problems.push("Website orders: " + (ERRORS[b && b.error] || (b && b.error) || "could not be loaded")); }
       if (pp && pp.success && pp.pins) setPinPos(pp.pins);
       if (pm && pm.success && pm.statuses) {
         // A status saved a moment ago may not be in this answer yet (another request was still being written). Keep what this phone
@@ -609,6 +611,28 @@ export default function DeliveryPlanner() {
       const r = await adminCall("delivery-order-reset", key, { orderId: en.orderId });
       if (!r.success) fail(r); else { setNotice(`${en.name}: original website order restored.`); if (editId === en.id) resetForm(); setWorking("Updating the order list…"); await load(key, date); }
     } catch (err) { setError("Could not restore the original. Please try again."); }
+    setWorking("");
+  }
+
+  // Delete a website order from the planner (the Orders sheet, stock and analytics are not changed); the admin can restore it
+  async function deleteWeb(en) {
+    const paid = isPaidStatus(stat(en));
+    if (!window.confirm(`Delete the website order #${en.orderId} of ${en.name}?${paid ? "\n\nNOTE: this order was paid online." : ""}\n\nIt disappears from the planner. The Orders sheet is not changed, and you can restore it from "Deleted orders".`)) return;
+    if (working) return;
+    setError(""); setNotice(""); setWorking(`Deleting the order of ${en.name}… please wait`);
+    try {
+      const r = await adminCall("delivery-order-delete", key, { orderId: en.orderId });
+      if (!r.success) fail(r); else { setNotice(`Order #${en.orderId} deleted. You can restore it from "Deleted orders".`); setWorking("Updating the order list…"); await load(key, date); }
+    } catch (err) { setError("Could not delete the order. Please try again."); }
+    setWorking("");
+  }
+  async function restoreWeb(o) {
+    if (working) return;
+    setError(""); setNotice(""); setWorking(`Restoring the order of ${o.name}… please wait`);
+    try {
+      const r = await adminCall("delivery-order-restore", key, { orderId: o.orderId });
+      if (!r.success) fail(r); else { setNotice(`Order #${o.orderId} restored.`); setWorking("Updating the order list…"); await load(key, date); }
+    } catch (err) { setError("Could not restore the order. Please try again."); }
     setWorking("");
   }
 
@@ -867,6 +891,21 @@ export default function DeliveryPlanner() {
 
           </>)}
 
+          {!rep && deletedWeb.length > 0 && (
+            <div className="dp-deleted">
+              <button type="button" className="btn ghost sm" onClick={() => setShowDel(v => !v)} aria-expanded={showDel}>🗑 Deleted orders ({deletedWeb.length}) {showDel ? "▴" : "▾"}</button>
+              {showDel && (
+                <ul>
+                  {deletedWeb.map(o => (
+                    <li key={o.orderId}>
+                      <span><b>{o.name || "—"}</b> · #{o.orderId}{o.mobile ? ` · ${o.mobile}` : ""} · {rupee(o.total)}</span>
+                      <button type="button" className="btn sm" onClick={() => restoreWeb(o)}>↩ Restore</button>
+                    </li>
+                  ))}
+                </ul>
+              )}
+            </div>
+          )}
           <div className="dp-listhead">
             <h2 className="dp-h">Orders by zone <small>({allEntries.length} · {rupee(groups.reduce((s, g) => s + g.total, 0))})</small>{rep && <small className="dp-repdate">Delivery: <b>{longDate(date)}</b></small>}</h2>
             <span>
@@ -1106,6 +1145,7 @@ export default function DeliveryPlanner() {
                         <button className={"btn sm" + (en.streetFrom === "none" && !en.homePickup ? "" : " ghost")} onClick={() => { setAssignFor(assignFor === en.id ? "" : en.id); setAq(""); }} aria-label={`Set street for ${en.name}`}>📍 Street</button>
                         {en.streetFrom === "assigned" && !en.edited && <button className="btn ghost sm" onClick={() => assign(en, null)} aria-label={`Use automatic street for ${en.name}`}>↺ Auto</button>}
                         {en.edited && <button className="btn ghost sm" onClick={() => resetEdit(en)} aria-label={`Restore the original order of ${en.name}`}>↺ Original</button>}
+                        <button className="btn danger sm" onClick={() => deleteWeb(en)} aria-label={`Delete website order of ${en.name}`}>🗑</button>
                       </>
                     ) : (
                       <>

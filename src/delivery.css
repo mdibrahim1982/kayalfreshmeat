@@ -532,3 +532,8 @@ select.dp-undsel{border:2px solid #c53030;background:#fff;color:#9b1c1c;height:4
 
 .dp-repdate{display:block;margin-top:2px;font-weight:400}
 
+
+.dp-deleted{margin:0 0 10px}
+.dp-deleted ul{list-style:none;margin:8px 0 0;padding:0;display:grid;gap:6px}
+.dp-deleted li{display:flex;align-items:center;justify-content:space-between;gap:10px;flex-wrap:wrap;background:#fff;border:1px dashed #c9b27a;border-radius:10px;padding:8px 10px;font-size:.9rem}
+.dp-deleted li span{min-width:0;overflow-wrap:anywhere}

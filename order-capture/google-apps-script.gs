@@ -916,10 +916,57 @@ function streetOverrides_() {
   return out;
 }
 
+// ---------- Delivery planner: deleting website orders ----------
+// A website order is never removed from the Orders sheet (stock counts, weekly limits and analytics stay as they were). "Delete" only
+// hides it from the planner: its number is written to the sheet "Delivery Deleted Orders" (Order No | Deleted At | Deleted By).
+// The admin can bring it back with Restore (the row is removed). Salesmen never see deleted orders.
+var DELETED_SHEET = "Delivery Deleted Orders";
+function deletedSheet_(create) {
+  var ss = SpreadsheetApp.getActiveSpreadsheet();
+  var sh = ss.getSheetByName(DELETED_SHEET);
+  if (!sh && create) {
+    sh = ss.insertSheet(DELETED_SHEET);
+    sh.getRange(1, 1, 1, 3).setValues([["Order No", "Deleted At", "Deleted By"]]).setFontWeight("bold");
+    sh.setFrozenRows(1);
+  }
+  return sh;
+}
+function deletedOrders_() {
+  var sh = deletedSheet_(false), out = {};
+  if (!sh || sh.getLastRow() < 2) { return out; }
+  sh.getRange(2, 1, sh.getLastRow() - 1, 1).getValues().forEach(function (r) { if (String(r[0]) !== "") { out[String(r[0])] = 1; } });
+  return out;
+}
+function deliveryOrderDelete_(d) {
+  var id = clean_(d.orderId, 60);
+  if (!id) { return { success: false, error: "Order number is required." }; }
+  var osh = SpreadsheetApp.getActiveSpreadsheet().getSheetByName(ORDERS_SHEET);
+  var ocols = osh && osh.getLastRow() > 1 ? ordersColumns_(osh, true) : {};
+  if (!ocols.orderId || !findRow_(osh, ocols.orderId, osh.getLastRow(), id)) { return { success: false, error: "not_found" }; }
+  var sh = deletedSheet_(true), last = lastRowInCol_(sh, 1);
+  if (findRow_(sh, 1, last, id)) { return { success: true }; }
+  var now = Utilities.formatDate(new Date(), ANALYTICS_TZ, "yyyy-MM-dd HH:mm:ss");
+  var target = Math.max(last, 1) + 1;
+  ensureRows_(sh, target);
+  var rng = sh.getRange(target, 1, 1, 3);
+  rng.setNumberFormats([["@", "@", "@"]]);
+  rng.setValues([[id, now, USER_NAME_ || "admin"]]);
+  return { success: true };
+}
+function deliveryOrderRestore_(d) {
+  var sh = deletedSheet_(false);
+  if (!sh) { return { success: true }; }
+  var row = findRow_(sh, 1, lastRowInCol_(sh, 1), clean_(d.orderId, 60));
+  if (row) { sh.deleteRow(row); }
+  return { success: true };
+}
+
 // Confirmed website orders (not "pending") for one delivery date, plus every delivery date that has orders
 function deliveryOrders_(d) {
   var want = String(d.date || "");
   var out = { success: true, orders: [], dates: [], overrides: streetOverrides_(), edits: orderEdits_() };
+  var gone = deletedOrders_(), isAdmin = ROLE_ !== "rep";   // deleted orders: hidden for everyone; the admin gets them in "deleted" to restore
+  if (isAdmin) { out.deleted = []; }
   var sh = SpreadsheetApp.getActiveSpreadsheet().getSheetByName(ORDERS_SHEET);
   if (!sh || sh.getLastRow() < 2) { return out; }
   var cols = ordersColumns_(sh, true), counts = {};
@@ -930,8 +977,13 @@ function deliveryOrders_(d) {
     if (!id) { return; }
     if (cols.status && isPending_(r[cols.status - 1])) { return; }
     var day = orderDeliveryDate_(cols.delivery ? r[cols.delivery - 1] : "", cols.time ? r[cols.time - 1] : "");
-    if (day) { counts[day] = (counts[day] || 0) + 1; }
+    var isGone = !!gone[String(id)];
+    if (day && !isGone) { counts[day] = (counts[day] || 0) + 1; }
     if (!want || day !== want) { return; }
+    if (isGone) {
+      if (isAdmin) { out.deleted.push({ orderId: clean_(id, 60), name: cell(r, "name", 80), mobile: cell(r, "mobile", 20), total: Number(String(cols.total ? r[cols.total - 1] : 0).replace(/[^\d.]/g, "")) || 0, payment: paymentOf_(cols.status ? r[cols.status - 1] : "") }); }
+      return;
+    }
     var items = cols.items ? String(r[cols.items - 1]).replace(/\r/g, "").split("\n").map(function (l) { return clean_(l, 200); }).filter(String) : [];
     var details = [];
     try { details = JSON.parse(cols.itemDetails ? r[cols.itemDetails - 1] || "[]" : "[]"); } catch (e) { details = []; }
@@ -1320,6 +1372,8 @@ function analyticsAdmin_(d) {
     case "delivery-assign": return deliveryAssign_(d);
     case "delivery-order-edit": return deliveryOrderEdit_(d);
     case "delivery-order-reset": return deliveryOrderReset_(d);
+    case "delivery-order-delete": return deliveryOrderDelete_(d);
+    case "delivery-order-restore": return deliveryOrderRestore_(d);
     case "delivery-pay-list": return deliveryPayList_(d);
     case "delivery-pay-set": return deliveryPaySet_(d);
     case "delivery-customers": return deliveryCustomers_(d);
