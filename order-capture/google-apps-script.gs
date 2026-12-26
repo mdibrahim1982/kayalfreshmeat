@@ -916,6 +916,64 @@ function streetOverrides_() {
   return out;
 }
 
+// ---------- Delivery planner: moving an order to another delivery week ----------
+// Hand-entered orders: the "Delivery Date" cell of the "Delivery" sheet is changed. Website orders: the Orders sheet is never changed;
+// the new date is kept in the sheet "Delivery Date Moves" (Order No | Delivery Date | Updated At) and replaces the order's own delivery
+// date in the planner. An empty date removes the move (back to the original date). Admin only.
+var MOVES_SHEET = "Delivery Date Moves";
+function movesSheet_(create) {
+  var ss = SpreadsheetApp.getActiveSpreadsheet();
+  var sh = ss.getSheetByName(MOVES_SHEET);
+  if (!sh && create) {
+    sh = ss.insertSheet(MOVES_SHEET);
+    sh.getRange(1, 1, 1, 3).setValues([["Order No", "Delivery Date", "Updated At"]]).setFontWeight("bold");
+    sh.setFrozenRows(1);
+  }
+  return sh;
+}
+function orderMoves_() {
+  var sh = movesSheet_(false), out = {};
+  if (!sh || sh.getLastRow() < 2) { return out; }
+  sh.getRange(2, 1, sh.getLastRow() - 1, 2).getValues().forEach(function (r) {
+    var k = String(r[0]), v = r[1] instanceof Date ? dayKey_(r[1]) : String(r[1]).substring(0, 10);
+    if (k !== "" && /^\d{4}-\d{2}-\d{2}$/.test(v)) { out[k] = v; }
+  });
+  return out;
+}
+function deliveryReschedule_(d) {
+  var date = String(d.date || "");
+  var wantClear = date === "";
+  if (!wantClear) {
+    var t = /^\d{4}-\d{2}-\d{2}$/.test(date) ? new Date(date + "T00:00:00Z") : null;
+    if (!t || isNaN(t.getTime()) || t.toISOString().substring(0, 10) !== date) { return { success: false, error: "Delivery date is not valid." }; }
+    if (date < Utilities.formatDate(new Date(), ANALYTICS_TZ, "yyyy-MM-dd")) { return { success: false, error: "Choose today or a later date." }; }
+  }
+  var now = Utilities.formatDate(new Date(), ANALYTICS_TZ, "yyyy-MM-dd HH:mm:ss");
+  if (d.id) {   // a hand-entered order
+    if (wantClear) { return { success: false, error: "Delivery date is not valid." }; }
+    var sh = deliverySheet_(), row = findRow_(sh, DP.id, lastRowInCol_(sh, DP.id), String(d.id));
+    if (!row) { return { success: false, error: "not_found" }; }
+    sh.getRange(row, DP.date).setNumberFormat("@").setValue(date);
+    sh.getRange(row, DP.updated).setNumberFormat("@").setValue(now);
+    return { success: true, date: date };
+  }
+  var id = clean_(d.orderId, 60);
+  if (!id) { return { success: false, error: "Order number is required." }; }
+  var osh = SpreadsheetApp.getActiveSpreadsheet().getSheetByName(ORDERS_SHEET);
+  var ocols = osh && osh.getLastRow() > 1 ? ordersColumns_(osh, true) : {};
+  if (!ocols.orderId || !findRow_(osh, ocols.orderId, osh.getLastRow(), id)) { return { success: false, error: "not_found" }; }
+  var ms = movesSheet_(!wantClear);
+  if (!ms) { return { success: true, date: "" }; }
+  var last = lastRowInCol_(ms, 1), mrow = findRow_(ms, 1, last, id);
+  if (wantClear) { if (mrow) { ms.deleteRow(mrow); } return { success: true, date: "" }; }
+  var target = mrow || Math.max(last, 1) + 1;
+  ensureRows_(ms, target);
+  var rng = ms.getRange(target, 1, 1, 3);
+  rng.setNumberFormats([["@", "@", "@"]]);
+  rng.setValues([[id, date, now]]);
+  return { success: true, date: date };
+}
+
 // ---------- Delivery planner: deleting website orders ----------
 // A website order is never removed from the Orders sheet (stock counts, weekly limits and analytics stay as they were). "Delete" only
 // hides it from the planner: its number is written to the sheet "Delivery Deleted Orders" (Order No | Deleted At | Deleted By).
@@ -965,6 +1023,7 @@ function deliveryOrderRestore_(d) {
 function deliveryOrders_(d) {
   var want = String(d.date || "");
   var out = { success: true, orders: [], dates: [], overrides: streetOverrides_(), edits: orderEdits_() };
+  var moves = orderMoves_();
   var gone = deletedOrders_(), isAdmin = ROLE_ !== "rep";   // deleted orders: hidden for everyone; the admin gets them in "deleted" to restore
   if (isAdmin) { out.deleted = []; }
   var sh = SpreadsheetApp.getActiveSpreadsheet().getSheetByName(ORDERS_SHEET);
@@ -976,7 +1035,7 @@ function deliveryOrders_(d) {
     var id = cols.orderId ? String(r[cols.orderId - 1]).trim() : "";
     if (!id) { return; }
     if (cols.status && isPending_(r[cols.status - 1])) { return; }
-    var day = orderDeliveryDate_(cols.delivery ? r[cols.delivery - 1] : "", cols.time ? r[cols.time - 1] : "");
+    var day = moves[id] || orderDeliveryDate_(cols.delivery ? r[cols.delivery - 1] : "", cols.time ? r[cols.time - 1] : "");
     var isGone = !!gone[String(id)];
     if (day && !isGone) { counts[day] = (counts[day] || 0) + 1; }
     if (!want || day !== want) { return; }
@@ -994,7 +1053,7 @@ function deliveryOrders_(d) {
       name: cell(r, "name", 80), mobile: cell(r, "mobile", 20), alt: cell(r, "alt", 20), address: cell(r, "address", 400),
       area: cell(r, "area", 80), landmark: cell(r, "landmark", 600), notes: cell(r, "notes", 400), navLink: mapLinkInRow_(r, cols.navLink, richLinks_(sh, ri + 2, r.length)),
       items: items, itemDetails: details, homePickup: /^(yes|y|true)/i.test(cell(r, "homePickup", 10)),
-      total: Number(String(cols.total ? r[cols.total - 1] : 0).replace(/[^\d.]/g, "")) || 0, deliveryDate: day
+      total: Number(String(cols.total ? r[cols.total - 1] : 0).replace(/[^\d.]/g, "")) || 0, deliveryDate: day, moved: !!moves[id]
     });
   });
   out.dates = Object.keys(counts).sort().reverse().map(function (k) { return { date: k, count: counts[k] }; });
@@ -1373,6 +1432,7 @@ function analyticsAdmin_(d) {
     case "delivery-order-edit": return deliveryOrderEdit_(d);
     case "delivery-order-reset": return deliveryOrderReset_(d);
     case "delivery-order-delete": return deliveryOrderDelete_(d);
+    case "delivery-reschedule": return deliveryReschedule_(d);
     case "delivery-order-restore": return deliveryOrderRestore_(d);
     case "delivery-pay-list": return deliveryPayList_(d);
     case "delivery-pay-set": return deliveryPaySet_(d);

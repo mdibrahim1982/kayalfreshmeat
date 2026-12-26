@@ -19,6 +19,13 @@ const englishName = l => { const en = PRODUCT_EN[l.pid]; if (!en) return ""; con
 const ITEM_BASE = LINES.map(l => ({ key: l.id, line: l, label: l.name, en: englishName(l) }));
 
 const rupee = n => `₹${Number(n || 0).toLocaleString("en-IN")}`;
+// Delivery weeks to choose from: the next 10 Sundays (plus any dates already in use, e.g. a special delivery date)
+const weekChoices = (...extra) => {
+  const out = new Set(extra.filter(Boolean));
+  let d = nextSundayISO();
+  for (let i = 0; i < 10; i++) { out.add(d); const [y, m, dd] = d.split("-").map(Number); const n = new Date(Date.UTC(y, m - 1, dd + 7)); d = n.toISOString().slice(0, 10); }
+  return [...out].sort();
+};
 const EMPTY = { name: "", mobile: "", address: "", street: "", streetOther: "", pickup: "no", payment: "COD", addOn: "" }; // pickup "yes" = home pickup; payment "COD" = collect cash on delivery
 const SIGN_OUT = { unauthorized: 1, not_configured: 1, too_many_attempts: 1, session_replaced: 1, session_expired: 1 };   // answers that mean "log in again"
 const TOTALS_TAB = "__totals", CASH_TAB = "__cash", MAP_TAB = "__map", STATUS_TAB = "__status";
@@ -169,6 +176,8 @@ export default function DeliveryPlanner() {
   const [edits, setEdits] = useState({});            // website orders edited in the planner: { orderNo: edited entry }
   const [deletedWeb, setDeletedWeb] = useState([]);  // website orders the admin deleted for this date (kept in the sheet, can be restored)
   const [showDel, setShowDel] = useState(false);
+  const [moveFor, setMoveFor] = useState("");        // id of the order whose delivery week is being changed
+  const [moveSel, setMoveSel] = useState("");
   const [warn, setWarn] = useState("");
   const [assignFor, setAssignFor] = useState("");    // id of the website order whose street is being chosen
   const [aq, setAq] = useState("");
@@ -565,14 +574,14 @@ export default function DeliveryPlanner() {
     setWorking(editWebId ? "Saving your changes… please wait" : editId ? "Updating the order… please wait" : "Adding the order… please wait");
     try {
       const entry = {
-        id: editWebId ? undefined : editId || undefined, deliveryDate: editWebId ? editDate : date,
+        id: editWebId ? undefined : editId || undefined, deliveryDate: editWebId ? editDate : editDate || date,
         zone: f.pickup === "yes" ? HOME_PICKUP : f.street === OTHER_STREET ? UNASSIGNED : zoneOfStreet(f.street), street,
         name: f.name.trim(), mobile: f.mobile.trim(), address: f.address.trim(), items, deliveryCharge, payment: f.payment === "Paid" ? "Paid" : "COD", addOn: f.addOn.trim().slice(0, 200),
       };
       // a website order is never changed in the Orders sheet: its edited version is stored separately
       const r = editWebId ? await adminCall("delivery-order-edit", key, { orderId: editWebId, entry }) : await adminCall("delivery-save", key, { entry });
       if (!r.success) fail(r);
-      else { if (!editId && !editWebId && r.entry && r.entry.deliveryDate && r.entry.deliveryDate !== date) { setDate0(r.entry.deliveryDate); }   // saved on the current delivery date (special date or next Sunday)
+      else { if (!editId && !editWebId && r.movedFrom && r.entry && r.entry.deliveryDate && r.entry.deliveryDate !== date) { setDate0(r.entry.deliveryDate); }   // saved on the current delivery date (special date or next Sunday)
         setNotice(`${editId ? "Order updated" : "Order added"}${!editId && r.movedFrom ? " for " + longDate(r.entry.deliveryDate) : ""} (${tabLabel(entry.zone)}).${r.stockUpdated ? " Products sheet updated." : ""}${(r.notFoundInProducts || []).length ? ` Not found in the Products sheet: ${r.notFoundInProducts.join(", ")}.` : ""}`); resetForm(); setShowForm(false); setWorking("Updating the order list…"); await load(key, (!editId && !editWebId && r.entry && r.entry.deliveryDate) || date); }
     } catch (err) { setError("Could not save. Check your connection and try again."); }
     setSaving(false); setWorking("");
@@ -611,6 +620,18 @@ export default function DeliveryPlanner() {
       const r = await adminCall("delivery-order-reset", key, { orderId: en.orderId });
       if (!r.success) fail(r); else { setNotice(`${en.name}: original website order restored.`); if (editId === en.id) resetForm(); setWorking("Updating the order list…"); await load(key, date); }
     } catch (err) { setError("Could not restore the original. Please try again."); }
+    setWorking("");
+  }
+
+  // Move an order to another delivery week (admin). newDate "" = back to the order's own date (website orders only)
+  async function reschedule(en, newDate) {
+    if (working) return;
+    setError(""); setNotice(""); setWorking(`Moving the order of ${en.name}… please wait`);
+    try {
+      const r = await adminCall("delivery-reschedule", key, en.source === "website" ? { orderId: en.orderId, date: newDate } : { id: en.id, date: newDate });
+      if (!r.success) fail(r);
+      else { setNotice(newDate ? `${en.name}: order moved to ${longDate(newDate)}.` : `${en.name}: back to the original delivery date.`); setMoveFor(""); setWorking("Updating the order list…"); await load(key, date); }
+    } catch (err) { setError("Could not move the order. Please try again."); }
     setWorking("");
   }
 
@@ -839,6 +860,13 @@ export default function DeliveryPlanner() {
                 ))}
               </div>
               {errs.items && <div className="dp-err">{errs.items}</div>}
+
+              {!editWebId && (<>
+                <label htmlFor="dp-week">Delivery week:</label>
+                <select id="dp-week" value={editDate || date} onChange={e => setEditDate(e.target.value)}>
+                  {weekChoices(editDate, date).map(d => <option key={d} value={d}>{longDate(d)}{d === date ? " (this planner date)" : ""}</option>)}
+                </select>
+              </>)}
 
               <label htmlFor="dp-addon">Add On: <small>(optional)</small></label>
               <input id="dp-addon" value={f.addOn} onChange={up("addOn")} maxLength={200} autoComplete="off" placeholder="e.g. Need extra bones, Nurai, clean the liver…" />
@@ -1126,6 +1154,17 @@ export default function DeliveryPlanner() {
                     {needHint === en.id && needSet(en) && <div className="dp-needpay" role="alert">⚠ Choose the payment status first (Set Pay Status), then mark delivered.</div>}
                     {isDelivered(en) && <div className="dp-donetag">✔ Delivered</div>}
                     <div className="dp-ototal">{rupee(en.total)}{en.deliveryCharge > 0 && <small> (incl. {rupee(en.deliveryCharge)} delivery)</small>}</div>
+                    {!rep && moveFor === en.id && (
+                      <div className="dp-assign dp-move">
+                        <label htmlFor={`dp-mv-${en.id}`}>Deliver on</label>
+                        <select id={`dp-mv-${en.id}`} value={moveSel} onChange={e => setMoveSel(e.target.value)}>
+                          {weekChoices(en.deliveryDate, date).map(d => <option key={d} value={d}>{longDate(d)}</option>)}
+                        </select>
+                        <button className="btn sm" onClick={() => reschedule(en, moveSel)} disabled={moveSel === en.deliveryDate}>Move</button>
+                        {en.source === "website" && webOrders.some(o => o.orderId === en.orderId && o.moved) && <button className="btn ghost sm" onClick={() => reschedule(en, "")}>↺ Original date</button>}
+                        <button className="btn ghost sm" onClick={() => setMoveFor("")}>Cancel</button>
+                      </div>
+                    )}
                     {assignFor === en.id && (
                       <div className="dp-assign">
                         <Combo id={`dp-assign-${en.id}`} value={aq} onChange={setAq} options={streetChoices(aq)} onPick={o => assign(en, o)} placeholder="Type the street, e.g. siva, thaika, zone 2" emptyText="No street found" />
@@ -1142,6 +1181,7 @@ export default function DeliveryPlanner() {
                     ) : rep ? null : en.source === "website" ? (
                       <>
                         <button className="btn ghost sm" onClick={() => edit(en)} aria-label={`Edit ${en.name}`}>✎ Edit</button>
+                        <button className="btn ghost sm" onClick={() => { setMoveFor(moveFor === en.id ? "" : en.id); setMoveSel(en.deliveryDate || date); }} aria-label={`Change delivery week for ${en.name}`}>📅</button>
                         <button className={"btn sm" + (en.streetFrom === "none" && !en.homePickup ? "" : " ghost")} onClick={() => { setAssignFor(assignFor === en.id ? "" : en.id); setAq(""); }} aria-label={`Set street for ${en.name}`}>📍 Street</button>
                         {en.streetFrom === "assigned" && !en.edited && <button className="btn ghost sm" onClick={() => assign(en, null)} aria-label={`Use automatic street for ${en.name}`}>↺ Auto</button>}
                         {en.edited && <button className="btn ghost sm" onClick={() => resetEdit(en)} aria-label={`Restore the original order of ${en.name}`}>↺ Original</button>}
@@ -1150,6 +1190,7 @@ export default function DeliveryPlanner() {
                     ) : (
                       <>
                         <button className="btn ghost sm" onClick={() => edit(en)} aria-label={`Edit ${en.name}`}>✎ Edit</button>
+                        <button className="btn ghost sm" onClick={() => { setMoveFor(moveFor === en.id ? "" : en.id); setMoveSel(en.deliveryDate || date); }} aria-label={`Change delivery week for ${en.name}`}>📅</button>
                         <button className="btn danger sm" onClick={() => remove(en)} aria-label={`Delete ${en.name}`}>🗑</button>
                       </>
                     )}
