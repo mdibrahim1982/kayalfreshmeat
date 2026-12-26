@@ -19,11 +19,12 @@ const englishName = l => { const en = PRODUCT_EN[l.pid]; if (!en) return ""; con
 const ITEM_BASE = LINES.map(l => ({ key: l.id, line: l, label: l.name, en: englishName(l) }));
 
 const rupee = n => `₹${Number(n || 0).toLocaleString("en-IN")}`;
-// Delivery weeks to choose from: the next 10 Sundays (plus any dates already in use, e.g. a special delivery date)
+const WEEKS_AHEAD = 2;
+// Delivery weeks to choose from: the next 2 Sundays (plus any dates already in use, e.g. a special delivery date)
 const weekChoices = (...extra) => {
   const out = new Set(extra.filter(Boolean));
   let d = nextSundayISO();
-  for (let i = 0; i < 10; i++) { out.add(d); const [y, m, dd] = d.split("-").map(Number); const n = new Date(Date.UTC(y, m - 1, dd + 7)); d = n.toISOString().slice(0, 10); }
+  for (let i = 0; i < WEEKS_AHEAD; i++) { out.add(d); const [y, m, dd] = d.split("-").map(Number); const n = new Date(Date.UTC(y, m - 1, dd + 7)); d = n.toISOString().slice(0, 10); }
   return [...out].sort();
 };
 const EMPTY = { name: "", mobile: "", address: "", street: "", streetOther: "", pickup: "no", payment: "COD", addOn: "" }; // pickup "yes" = home pickup; payment "COD" = collect cash on delivery
@@ -647,6 +648,17 @@ export default function DeliveryPlanner() {
     } catch (err) { setError("Could not delete the order. Please try again."); }
     setWorking("");
   }
+  async function purgeWeb(o) {
+    if (!window.confirm(`DELETE FOREVER the website order #${o.orderId} of ${o.name}?\n\nIt is removed from the Orders sheet and cannot be restored.`)) return;
+    if (!window.confirm(`Are you sure? Order #${o.orderId} (${rupee(o.total)}) will be permanently erased.`)) return;
+    if (working) return;
+    setError(""); setNotice(""); setWorking(`Deleting the order of ${o.name} permanently… please wait`);
+    try {
+      const r = await adminCall("delivery-order-purge", key, { orderId: o.orderId });
+      if (!r.success) fail(r); else { setNotice(`Order #${o.orderId} permanently deleted.${r.stockUpdated ? " Products sheet updated." : ""}`); setWorking("Updating the order list…"); await load(key, date); }
+    } catch (err) { setError("Could not delete the order. Please try again."); }
+    setWorking("");
+  }
   async function restoreWeb(o) {
     if (working) return;
     setError(""); setNotice(""); setWorking(`Restoring the order of ${o.name}… please wait`);
@@ -927,7 +939,10 @@ export default function DeliveryPlanner() {
                   {deletedWeb.map(o => (
                     <li key={o.orderId}>
                       <span><b>{o.name || "—"}</b> · #{o.orderId}{o.mobile ? ` · ${o.mobile}` : ""} · {rupee(o.total)}</span>
-                      <button type="button" className="btn sm" onClick={() => restoreWeb(o)}>↩ Restore</button>
+                      <span className="dp-delact">
+                        <button type="button" className="btn sm" onClick={() => restoreWeb(o)}>↩ Restore</button>
+                        <button type="button" className="btn danger sm" onClick={() => purgeWeb(o)}>Delete forever</button>
+                      </span>
                     </li>
                   ))}
                 </ul>

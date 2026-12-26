@@ -1011,6 +1011,32 @@ function deliveryOrderDelete_(d) {
   rng.setValues([[id, now, USER_NAME_ || "admin"]]);
   return { success: true };
 }
+// Delete forever (admin): only an order that is already in "Delivery Deleted Orders". Its row is removed from the Orders sheet and every
+// planner record of it (edit, street, date move, payment, deleted mark) is cleared. If it was counted in this week's stock, it is taken out.
+function deliveryOrderPurge_(d) {
+  var id = clean_(d.orderId, 60);
+  if (!id) { return { success: false, error: "Order number is required." }; }
+  var dsh = deletedSheet_(false), drow = dsh ? findRow_(dsh, 1, lastRowInCol_(dsh, 1), id) : 0;
+  if (!drow) { return { success: false, error: "not_deleted" }; }
+  var osh = SpreadsheetApp.getActiveSpreadsheet().getSheetByName(ORDERS_SHEET);
+  var ocols = osh && osh.getLastRow() > 1 ? ordersColumns_(osh, true) : {};
+  var orow = ocols.orderId ? findRow_(osh, ocols.orderId, osh.getLastRow(), id) : 0;
+  var stockFixed = false;
+  if (orow) {
+    var rowVals = osh.getRange(orow, 1, 1, osh.getLastColumn()).getValues()[0];
+    var counted = !(ocols.status && isPending_(rowVals[ocols.status - 1])) && ocols.time && countsForStock_(rowVals[ocols.time - 1]);
+    if (counted && ocols.itemDetails) {
+      var det = []; try { det = JSON.parse(rowVals[ocols.itemDetails - 1] || "[]"); } catch (e) { det = []; }
+      if (det.length) { withScriptLock_(function () { addOrdered_(det, -1); }); stockFixed = true; }
+    }
+    osh.deleteRow(orow);
+  }
+  function drop(sh, key) { if (!sh) { return; } var r = findRow_(sh, 1, lastRowInCol_(sh, 1), key); if (r) { sh.deleteRow(r); } }
+  drop(editsSheet_(false), id); drop(streetMapSheet_(false), id); drop(movesSheet_(false), id);
+  var ps = paySheet_(false); drop(ps, "W" + id); drop(ps, "DLV:W" + id);
+  dsh.deleteRow(findRow_(dsh, 1, lastRowInCol_(dsh, 1), id));
+  return { success: true, stockUpdated: stockFixed };
+}
 function deliveryOrderRestore_(d) {
   var sh = deletedSheet_(false);
   if (!sh) { return { success: true }; }
@@ -1432,6 +1458,7 @@ function analyticsAdmin_(d) {
     case "delivery-order-edit": return deliveryOrderEdit_(d);
     case "delivery-order-reset": return deliveryOrderReset_(d);
     case "delivery-order-delete": return deliveryOrderDelete_(d);
+    case "delivery-order-purge": return deliveryOrderPurge_(d);
     case "delivery-reschedule": return deliveryReschedule_(d);
     case "delivery-order-restore": return deliveryOrderRestore_(d);
     case "delivery-pay-list": return deliveryPayList_(d);

@@ -539,3 +539,5 @@ select.dp-undsel{border:2px solid #c53030;background:#fff;color:#9b1c1c;height:4
 .dp-deleted li span{min-width:0;overflow-wrap:anywhere}
 .dp-move{display:flex;align-items:center;gap:8px;flex-wrap:wrap}
 .dp-move select{flex:1 1 180px;min-width:0;min-height:40px;border:1.5px solid var(--line,#d9cfa8);border-radius:10px;padding:0 8px;font:inherit;background:#fff}
+
+.dp-delact{display:flex;gap:6px;flex-wrap:wrap}
