@@ -162,8 +162,8 @@
 @media(max-width:560px){
   .dp-order{flex-wrap:wrap}
   .dp-obody{flex:1 1 calc(100% - 40px)}
-  .dp-oact{flex-direction:row;flex-wrap:nowrap;width:100%;padding-left:36px;gap:6px}
-  .dp-oact .btn{padding:7px 9px;font-size:.78rem;white-space:nowrap;flex:0 1 auto;min-width:0}
+  .dp-oact{flex-direction:row;flex-wrap:wrap;width:100%;padding-left:36px;gap:6px}
+  .dp-oact .btn{padding:7px 9px;font-size:.78rem;white-space:nowrap;flex:0 0 auto;min-width:0}
   .dp-assign{flex-wrap:wrap}
   .dp-assign .dp-combo{flex:1 1 100%;min-width:0}
 }
