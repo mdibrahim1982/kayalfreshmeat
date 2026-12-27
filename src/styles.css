@@ -659,3 +659,10 @@ footer .copy{display:block;color:var(--mute);font-size:.72rem;margin-top:4px}
 
 .rv-tr{margin-right:14px}.rv-tr:disabled{opacity:.6;cursor:wait}
 .rv-card .rv-readmore{display:inline-block}
+
+/* liver notice before ordering */
+.lvback{position:fixed;inset:0;background:rgba(0,0,0,.6);display:flex;align-items:center;justify-content:center;padding:16px;z-index:80}
+.lvbox{background:#fff;border-radius:16px;max-width:400px;width:100%;padding:20px;border-top:6px solid #e0a100;box-shadow:0 12px 40px rgba(0,0,0,.3)}
+.lvbox h3{margin:0 0 8px;color:var(--green)}
+.lvbox p{margin:0 0 16px;font-size:1.05rem;line-height:1.5}
+.lvact{display:flex;gap:10px;flex-wrap:wrap}.lvact .btn{flex:1 1 140px}

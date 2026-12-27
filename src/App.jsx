@@ -203,6 +203,9 @@ export default function App() {
   const { lang, t } = useI18n();
   const saved = useState(loadSaved)[0];
   const [cart, setCart] = useState({}); // cart is never restored: a refresh starts empty
+  const [liverWarn, setLiverWarn] = useState(false);   // "liver contains a small mix of kidney & manga" notice before ordering
+  const [liverOk, setLiverOk] = useState(false);
+  useEffect(() => { setLiverOk(false); }, [cart.liver]);
   const [f, setF] = useState({ name: "", mobile: "", alt: "", address: "", landmark: "", area: t("areaDefault"), notes: "", ...(saved.f || {}) });
   const [errs, setErrs] = useState({});
   const [loc, setLoc] = useState(null);             // optional shared location: { lat, lng, acc }
@@ -693,6 +696,13 @@ const next = async () => {
   };
 
   // Cash on delivery: no payment step - save the order and open WhatsApp straight away
+  // The click-to-order button: when liver is in the cart the customer first sees a short notice about the kidney & manga mix
+  const runOrder = () => (payMode === "cod" ? placeCod() : next());
+  const goOrder = () => {
+    if (loading) return;
+    if (cart.liver > 0 && !liverOk) { if (validate()) setLiverWarn(true); return; }
+    runOrder();
+  };
   const placeCod = () => {
     if (loading || !validate()) return;
     const stockErr = stockError();
@@ -915,6 +925,19 @@ const next = async () => {
         </div>
       )}
 
+      {liverWarn && (
+        <div className="lvback" onClick={() => setLiverWarn(false)}>
+          <div className="lvbox" role="alertdialog" aria-modal="true" aria-labelledby="lv-t" aria-describedby="lv-d" onClick={e => e.stopPropagation()}>
+            <h3 id="lv-t">⚠️ {t("lvTitle")}</h3>
+            <p id="lv-d">{t("lvText")}</p>
+            <div className="lvact">
+              <button className="btn ghost" onClick={() => setLiverWarn(false)}>{t("lvBack")}</button>
+              <button className="btn" autoFocus onClick={() => { setLiverWarn(false); setLiverOk(true); runOrder(); }}>{t("lvOk")}</button>
+            </div>
+          </div>
+        </div>
+      )}
+
       {sheet && (
         <div className="modal" onClick={() => setSheet(false)}>
           <div className="panel" ref={panelRef} onClick={e => e.stopPropagation()}>
@@ -1021,7 +1044,7 @@ const next = async () => {
                   <input type="checkbox" checked={homePickup !== "yes"} onChange={e => setHomePickup(e.target.checked ? "no" : "yes")} />
                   <span>{t("deliverChk", { charge: subtotal > 0 && subtotal < FREE_DELIVERY_FROM ? DELIVERY_CHARGE : 0 })}</span>
                 </label>
-                <button className="btn big" disabled={loading} onClick={payMode === "cod" ? placeCod : next}>{loading ? <><span className="spin" /> {t("loadingBtn")}</> : payMode === "cod" ? t("placeOrder") : t("nextPay")}</button>
+                <button className="btn big" disabled={loading} onClick={goOrder}>{loading ? <><span className="spin" /> {t("loadingBtn")}</> : payMode === "cod" ? t("placeOrder") : t("nextPay")}</button>
               </>
             ) : (
               <>

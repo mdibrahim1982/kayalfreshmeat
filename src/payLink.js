@@ -34,19 +34,24 @@ export const orderRef = en => en.orderId || en.id;
 // Thank-you + payment request (Tamil, with an Arabic greeting and thanks)
 export function payMessage(en) {
   const amt = rupee(en.total);   // the payee name + GPay number are sent (no upi:// link): the customer pays to this number in GPay / PhonePe
+  // one blank line between paragraphs so the message is easy to read in WhatsApp
   return [
     `السلام عليكم ورحمة الله وبركته`,
     `${en.name},`,
+    ``,
     `உங்கள் ${BIZ} ஆர்டர் டெலிவரி செய்யப்பட்டது. جزاك الله خيرا`,
     ``,
     `💰 செலுத்த வேண்டிய தொகை: *${amt}*`,
+    ``,
     `👇 ஜிபே (GPay) மூலம் இந்த எண்ணுக்குச் செலுத்தவும்:`,
     `📲 GPay எண்: *${PAYEE_MOBILE}*`,
     `👤 பெயர்: *${PAYEE_NAME}*`,
     `🧾 ஆர்டர் ID: *${orderRef(en)}*`,
+    ``,
     `✍️ பணம் செலுத்தும்போது "Add a note / குறிப்பு" இடத்தில் இந்த ஆர்டர் ID-ஐ கண்டிப்பாக எழுதவும். உங்கள் பணம் கிடைத்ததை உறுதிசெய்ய இது உதவும்.`,
     ``,
     `ஏற்கனவே செலுத்தியிருந்தால் இந்தச் செய்தியைப் புறக்கணிக்கவும்.`,
+    ``,
     `மீண்டும் ஆர்டர் செய்ய: ${window.location.origin}`,
   ].join("\n");
 }
@@ -56,6 +61,7 @@ export function thanksMessage(en) {
   return [
     `السلام عليكم ورحمة الله وبركته`,
     `${en.name},`,
+    ``,
     `உங்கள் ${BIZ} ஆர்டர் டெலிவரி செய்யப்பட்டது. جزاك الله خيرا`,
     ``,
     `✅ உங்கள் கட்டணம் பெறப்பட்டது.`,

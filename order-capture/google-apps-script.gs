@@ -974,6 +974,47 @@ function deliverySupplierSave_(d) {
   return { success: true, total: total, savedAt: now };
 }
 
+// ---------- Delivery planner: expenses of one delivery date (admin) ----------
+// Typed in by hand in the Cash flow tab: delivery person's salary, packing charge, petrol and one free "other" item.
+// One row per delivery date in the sheet "Delivery Expenses"; the planner subtracts them (with the supplier bill) from the sales.
+var EXPENSE_SHEET = "Delivery Expenses";
+function expenseSheet_(create) {
+  var ss = SpreadsheetApp.getActiveSpreadsheet();
+  var sh = ss.getSheetByName(EXPENSE_SHEET);
+  if (!sh && create) {
+    sh = ss.insertSheet(EXPENSE_SHEET);
+    sh.getRange(1, 1, 1, 9).setValues([["Delivery Date", "Salary", "Packing", "Petrol", "Other", "Other Note", "Total", "Saved At", "Saved By"]]).setFontWeight("bold");
+    sh.setFrozenRows(1);
+  }
+  return sh;
+}
+function deliveryExpenseGet_(d) {
+  var date = supplierDate_(d.date);
+  if (!date) { return { success: false, error: "Delivery date is not valid." }; }
+  var sh = expenseSheet_(false);
+  if (!sh || sh.getLastRow() < 2) { return { success: true, saved: false }; }
+  var row = findRow_(sh, 1, lastRowInCol_(sh, 1), date);
+  if (!row) { return { success: true, saved: false }; }
+  var v = sh.getRange(row, 1, 1, 9).getValues()[0];
+  return { success: true, saved: true, salary: Number(v[1]) || 0, packing: Number(v[2]) || 0, petrol: Number(v[3]) || 0, other: Number(v[4]) || 0, otherNote: String(v[5] || ""), total: Number(v[6]) || 0, savedAt: String(v[7]) };
+}
+function deliveryExpenseSave_(d) {
+  var date = supplierDate_(d.date);
+  if (!date) { return { success: false, error: "Delivery date is not valid." }; }
+  function amt(x) { var n = Math.round(Number(x) * 100) / 100; return n >= 0 && n < 10000000 ? n : NaN; }
+  var salary = amt(d.salary || 0), packing = amt(d.packing || 0), petrol = amt(d.petrol || 0), other = amt(d.other || 0);
+  if (isNaN(salary) || isNaN(packing) || isNaN(petrol) || isNaN(other)) { return { success: false, error: "Enter valid amounts (0 or more)." }; }
+  var total = Math.round((salary + packing + petrol + other) * 100) / 100;
+  var sh = expenseSheet_(true), last = lastRowInCol_(sh, 1), row = findRow_(sh, 1, last, date);
+  var now = Utilities.formatDate(new Date(), ANALYTICS_TZ, "yyyy-MM-dd HH:mm:ss");
+  var target = row || Math.max(last, 1) + 1;
+  ensureRows_(sh, target);
+  var rng = sh.getRange(target, 1, 1, 9);
+  rng.setNumberFormats([["@", "0.00", "0.00", "0.00", "0.00", "@", "0.00", "@", "@"]]);
+  rng.setValues([[date, salary, packing, petrol, other, clean_(d.otherNote, 60), total, now, USER_NAME_ || "admin"]]);
+  return { success: true, total: total, savedAt: now };
+}
+
 // ---------- Delivery planner: moving an order to another delivery week ----------
 // Hand-entered orders: the "Delivery Date" cell of the "Delivery" sheet is changed. Website orders: the Orders sheet is never changed;
 // the new date is kept in the sheet "Delivery Date Moves" (Order No | Delivery Date | Updated At) and replaces the order's own delivery
@@ -1526,6 +1567,8 @@ function analyticsAdmin_(d) {
     case "delivery-order-delete": return deliveryOrderDelete_(d);
     case "delivery-order-purge": return deliveryOrderPurge_(d);
     case "delivery-supplier-get": return deliverySupplierGet_(d);
+    case "delivery-expense-get": return deliveryExpenseGet_(d);
+    case "delivery-expense-save": return deliveryExpenseSave_(d);
     case "delivery-supplier-save": return deliverySupplierSave_(d);
     case "delivery-reschedule": return deliveryReschedule_(d);
     case "delivery-order-restore": return deliveryOrderRestore_(d);
