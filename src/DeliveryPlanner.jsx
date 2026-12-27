@@ -9,6 +9,7 @@ import { waPayUrl, canRequestPay, orderRef, waThanksUrl, canThank } from "./payL
 import { buildItems, sumItems, incQty, decQty, chargeSuggested, validateEntry, groupByZone, nextSundayISO, longDate, filterOptions, norm, websiteEntry, isUrl, lineForItem, qtyFromText, itemTotals, groupCurry, isNewOrder, matchStreet, composeAddress, mapLinkOf, PACKS, packOk, packShort, packFromText, PAY_STATUSES, PREPAID, payStatusOf, isPaidStatus, cashFlow } from "./deliveryLogic.js";
 import Stickers from "./Stickers.jsx";
 import SupplierBill from "./SupplierBill.jsx";
+import ProfitLoss from "./ProfitLoss.jsx";
 import { PortalLogin, PortalBanner, PortalButton, PortalLink } from "./Portal.jsx";
 import MapView from "./MapView.jsx";
 import gmapsPin from "./gmapsPin.js";
@@ -1076,6 +1077,7 @@ export default function DeliveryPlanner() {
                 <div className="due"><small>Still to collect</small><b>{rupee(flow.toCollect.amount)}</b><span>{flow.toCollect.count} order{flow.toCollect.count === 1 ? "" : "s"}</span></div>
                 <div><small>All orders</small><b>{rupee(flow.all.amount)}</b><span>{flow.all.count} order{flow.all.count === 1 ? "" : "s"}</span></div>
               </div>
+              {!rep && <ProfitLoss date={date} sales={flow.all.amount} collected={flow.collected.amount} call={(type, payload) => adminCall(type, key, payload)} rupee={rupee} />}
               <table>
                 <thead><tr><th>Status</th><th>Orders</th><th>Amount</th></tr></thead>
                 <tbody>{flow.rows.map(r => <tr key={r.key} className={isPaidStatus(r.key) ? "paid" : "pend"}><td>{PAY_LABEL[r.key]}{r.key === PREPAID && <small> (before delivery)</small>}</td><td>{r.count}</td><td><b>{rupee(r.amount)}</b></td></tr>)}</tbody>

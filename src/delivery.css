@@ -564,3 +564,12 @@ select.dp-undsel{border:2px solid #c53030;background:#fff;color:#9b1c1c;height:4
 .dp-no{width:2.2em;text-align:center;color:#6b5a1e;font-weight:700}
 .dp-sup-no{color:#a2171c;font-weight:800;margin-right:2px}
 .dp-sup-namerow{display:flex;align-items:center;gap:6px}.dp-sup-namerow .dp-sup-name{flex:1;min-width:0}
+
+.dp-pl{border:2px solid #d9cfa8;background:#fffdf4;border-radius:14px;padding:10px 12px;margin:12px 0}
+.dp-pl h4{margin:0 0 6px}
+.dp-pl-rows{display:grid;gap:4px}
+.dp-pl-rows>div{display:flex;justify-content:space-between;gap:10px;align-items:baseline}
+.dp-pl-res{border-top:1.5px solid #d9cfa8;margin-top:4px;padding-top:6px;font-size:1.1rem}
+.dp-pl.win{border-color:#1f7a3f;background:#effaf1}.dp-pl.win .dp-pl-res b{color:#14612f}
+.dp-pl.loss{border-color:#c4262e;background:#fff0f0}.dp-pl.loss .dp-pl-res b{color:#a2171c}
+.dp-pl .neg{color:#a2171c}
