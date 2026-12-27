@@ -374,7 +374,7 @@ export default function DeliveryPlanner() {
     if (!reason) { saveFlag("UND:" + en.id, ""); return; }
     setFly(en.id); setTimeout(() => { setFly(f => (f === en.id ? "" : f)); saveFlag("UND:" + en.id, reason); }, 700);
   };
-  // Payment still pending: WhatsApp opens with a thank-you + GPay payment link for the customer (the rep only taps Send).
+  // Payment still pending: WhatsApp opens with a thank-you + the GPay number to pay to, for the customer (the rep only taps Send).
   // It is opened right here in the tap (before the card animation) so the browser does not block it.
   const [payAsk, setPayAsk] = useState(null);   // set when the browser blocked the WhatsApp window: shows a tap-to-open bar
   const openWa = (en, url) => { const w = window.open(url, "_blank"); if (!w) setPayAsk({ name: en.name, url }); return true; };

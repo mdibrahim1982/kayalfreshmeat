@@ -129,7 +129,7 @@ For planning deliveries: enter an order (customer name, mobile, address, street/
 
 When the delivery person taps **✓ Mark delivered** on an order whose payment is still pending (`GPAY-PENDING` / `CASH-PENDING`), WhatsApp opens with a ready message to the customer's mobile number: a thank-you (Tamil + English), the amount to pay and a link. The delivery person only taps **Send**. Paid orders (paid online, `GPAY-PAID`, `CASH-PAID`) send nothing. If the customer has already handed over cash, set the status to `CASH-PAID` first.
 
-- The message contains the raw `upi://pay?pa=…&am=…&tr=<order id>` link, so GPay opens directly with the amount and order ID filled in. If a phone does not make it tappable, the customer can copy it.
+- The message contains the amount, the GPay number (9444492854) and the payee name (FATHIMA FARZANA S.J) plus the order ID. The old `upi://` link is no longer sent (it was declined by some banks/apps); `upiUrl()` is still in `src/payLink.js` if it is wanted again.
 - Delivered orders that are still unpaid show **💬 Send payment link** (Status tab) / **💬 Pay link** (order card) to send it again.
 - The payee UPI ID is in `src/payLink.js` (`UPI_ID`, same as the QR on the order page). No Apps Script change.
 

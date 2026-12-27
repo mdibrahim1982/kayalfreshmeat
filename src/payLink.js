@@ -1,11 +1,13 @@
 // Payment request sent to the customer on WhatsApp when the delivery person marks an order delivered
 // while its payment is still pending (GPAY-PENDING / CASH-PENDING).
-// The message carries the raw upi://pay link (payee, amount and order id filled in) so GPay opens directly.
-// Some phones do not make upi:// text tappable in WhatsApp; payPageLink() (https .../#pay=amount_order) is kept as an alternative.
+// The message carries the amount, the GPay number and the payee name (no upi:// link: it did not work for every bank/app).
+// upiUrl() and payPageLink() are kept here unused, in case a link is wanted again.
 // Same payee as the QR on the order page (App.jsx).
 export const UPI_ID = "fathma.ibrahm-1@okicici";            // change here if the payee ever changes
 export const UPI_NAME = "Fathima Farzana s.j";
 export const UPI_AID = "uGICAgIDNwczzAQ";
+export const PAYEE_NAME = "FATHIMA FARZANA S.J";            // shown in the WhatsApp message with the GPay number (same as the payment page on the shop)
+export const PAYEE_MOBILE = "9444492854";
 const BIZ = "KAYAL FRESH MEAT";
 
 const cleanRef = s => String(s || "").replace(/[^A-Za-z0-9]/g, "").slice(0, 30);
@@ -31,15 +33,18 @@ export const orderRef = en => en.orderId || en.id;
 
 // Thank-you + payment request (Tamil, with an Arabic greeting and thanks)
 export function payMessage(en) {
-  const amt = rupee(en.total), link = upiUrl(en.total, orderRef(en));   // raw upi://pay link: opens GPay straight away, amount and order id filled in
+  const amt = rupee(en.total);   // the payee name + GPay number are sent (no upi:// link): the customer pays to this number in GPay / PhonePe
   return [
     `السلام عليكم ورحمة الله وبركته`,
     `${en.name},`,
     `உங்கள் ${BIZ} ஆர்டர் டெலிவரி செய்யப்பட்டது. جزاك الله خيرا`,
     ``,
     `💰 செலுத்த வேண்டிய தொகை: *${amt}*`,
-    `👇 ஜிபே (GPay) மூலம் செலுத்த இந்த இணைப்பைத் தொடுங்கள்:`,
-    link,
+    `👇 ஜிபே (GPay) மூலம் இந்த எண்ணுக்குச் செலுத்தவும்:`,
+    `📲 GPay எண்: *${PAYEE_MOBILE}*`,
+    `👤 பெயர்: *${PAYEE_NAME}*`,
+    `🧾 ஆர்டர் ID: *${orderRef(en)}*`,
+    `✍️ பணம் செலுத்தும்போது "Add a note / குறிப்பு" இடத்தில் இந்த ஆர்டர் ID-ஐ கண்டிப்பாக எழுதவும். உங்கள் பணம் கிடைத்ததை உறுதிசெய்ய இது உதவும்.`,
     ``,
     `ஏற்கனவே செலுத்தியிருந்தால் இந்தச் செய்தியைப் புறக்கணிக்கவும்.`,
     `மீண்டும் ஆர்டர் செய்ய: ${window.location.origin}`,
