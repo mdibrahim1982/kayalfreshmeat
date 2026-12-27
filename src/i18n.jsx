@@ -368,9 +368,9 @@ export const REV = {
 
 // Short product descriptions shown on each product card
 export const PROD_DESC = {
-  beef: { ta: "புதிய பீஃப் கறி, கிலோ கணக்கில். 250 கிராமும் கிடைக்கும்.", en: "Fresh beef curry cut, sold by the kg. 250 g also available." },
-  thanikari: { ta: "எலும்பில்லா தனி இறைச்சி, கிலோ கணக்கில்.", en: "Boneless meat only, sold by the kg." },
-  kottu: { ta: "கொத்துக்கறி (கீமா) – புதிதாக அரைத்த இறைச்சி, கிலோ கணக்கில்.", en: "Freshly minced meat (keema), sold by the kg." },
+  beef: { ta: "புதிய பீஃப் கறி, கிலோ கணக்கில். 250, 350 கிராமும் கிடைக்கும்.", en: "Fresh beef curry cut, sold by the kg. 250 g and 350 g also available." },
+  thanikari: { ta: "எலும்பில்லா தனி இறைச்சி, கிலோ கணக்கில். 350 கிராமும் கிடைக்கும்.", en: "Boneless meat only, sold by the kg. 350 g also available." },
+  kottu: { ta: "கொத்துக்கறி (கீமா) – புதிதாக அரைத்த இறைச்சி, கிலோ கணக்கில். 350 கிராமும் கிடைக்கும்.", en: "Freshly minced meat (keema), sold by the kg. 350 g also available." },
   liver: { ta: "புதிய ஈரல், கிலோ கணக்கில்.", en: "Fresh liver, sold by the kg." },
   brain: { ta: "புதிய மூளை, எண்ணிக்கையில் (சிறியது / பெரியது).", en: "Fresh brain, sold per piece (small / large)." },
   spleen: { ta: "புதிய பல்குத்தி (மண்ணீரல்), எண்ணிக்கையில் (சிறியது / பெரியது).", en: "Fresh spleen (palkuthi), sold per piece (small / large)." },

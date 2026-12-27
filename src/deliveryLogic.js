@@ -2,12 +2,20 @@
 import { ZONE_ORDER, zoneOfStreet, streetRank, UNASSIGNED, HOME_PICKUP, STREET_ALIASES, STREET_OPTIONS } from "./zones.js";
 
 // Same price rules as the website: q250 = special price for exactly 250 gm
-export const amountFor = (line, q) => (line.q250 && q === 0.25 ? line.q250 : Math.round(line.price * q));
+export const amountFor = (line, q) => (line.q250 && q === 0.25 ? line.q250 : Math.round(+(line.price * q).toFixed(4)));
 
 // Same stepping rules as the website's + / - buttons (min = first step, step = increment)
 export const stepOf = line => line.step || (line.kind === "kg" ? 0.25 : 1);
-export const incQty = (line, q) => (q === 0 && line.min ? line.min : +(q + stepOf(line)).toFixed(2));
-export const decQty = (line, q) => { const n = +(q - stepOf(line)).toFixed(2); return n < (line.min || 0) ? 0 : Math.max(0, n); };
+// Lines with q350 (beef, boneless, minced) also offer 350 gm: 250 gm -> 350 gm -> 500 gm, then the normal steps.
+const SMALL_STOPS = [0.25, 0.35, 0.5];
+export const incQty = (line, q) => {
+  if (line.q350 && q < 0.5 - 1e-9) return SMALL_STOPS.find(s => s > q + 1e-9);
+  return q === 0 && line.min ? line.min : +(q + stepOf(line)).toFixed(2);
+};
+export const decQty = (line, q) => {
+  if (line.q350 && q > 0 && q <= 0.5 + 1e-9) return [...SMALL_STOPS].reverse().find(s => s < q - 1e-9) || 0;
+  const n = +(q - stepOf(line)).toFixed(2); return n < (line.min || 0) ? 0 : Math.max(0, n);
+};
 
 // Packing of a kg item (e.g. 1 kg as 2 x half-kg, 4 x quarter-kg, or 0.75 kg as half + quarter). pack = 0.5 / 0.25; anything else = no split.
 export const PACKS = [{ v: 0.5, label: "½ kg" }, { v: 0.25, label: "¼ kg" }];
@@ -217,8 +225,21 @@ export function matchStreet(text) {
 
 const URL_RE = /https?:\/\/\S+/i;
 // The delivery person's map link: the customer's shared location, else a Google Maps link typed into the address / landmark / notes
-const MAP_RE = /https?:\/\/(?:[\w.-]*google\.[a-z.]+\/maps|maps\.app\.goo\.gl|goo\.gl\/maps|maps\.google\.[a-z.]+|g\.co\/kgs|share\.google)\S*/i;
-export const mapLinkOf = (...texts) => { for (const t of texts) { const m = MAP_RE.exec(String(t || "")); if (m) return m[0].replace(/[).,;]+$/, ""); } return ""; };
+const MAP_HOSTS = "(?:[\\w-]+\\.)*google\\.[a-z.]+\\/(?:maps|search\\?q=)|maps\\.app\\.goo\\.gl|goo\\.gl\\/maps|maps\\.google\\.[a-z.]+|g\\.page|g\\.co\\/kgs|share\\.google|maps\\.apple\\.com|bing\\.com\\/maps|openstreetmap\\.org|wa\\.me\\/p";
+const MAP_RE = new RegExp("(?:https?:\\/\\/)?(?:www\\.)?(?:" + MAP_HOSTS + ")\\S*", "i");
+// Plain GPS coordinates typed or copied from a map ("8.5702, 78.1163" or "8.5702,78.1163"), India range only
+const COORD_RE = /(?<![\d.])([6-9]|[1-3]\d)\.\d{3,}\s*[,;/ ]\s*(6[89]|[7-9]\d)\.\d{3,}(?![\d.])/;
+export const mapLinkOf = (...texts) => {
+  for (const t of texts) {
+    const m = MAP_RE.exec(String(t || ""));
+    if (m) { const u = m[0].replace(/[).,;]+$/, ""); return /^https?:/i.test(u) ? u : "https://" + u.replace(/^www\./i, "www."); }
+  }
+  for (const t of texts) {
+    const c = COORD_RE.exec(String(t || ""));
+    if (c) { const nums = c[0].match(/\d+\.\d+/g); return `https://www.google.com/maps/dir/?api=1&destination=${nums[0]},${nums[1]}&travelmode=driving`; }
+  }
+  return "";
+};
 export const isUrl = s => URL_RE.test(String(s || ""));
 const DEFAULT_AREA = new Set(["காயல்பட்டணம்", "kayalpattinam", "kayalpatnam", "kayalpatinam", "காயல்பட்டினம்"].map(norm));
 
@@ -278,8 +299,8 @@ export function websiteEntry(o, override, edit) {
     name: edit ? edit.name : o.name, mobile: edit ? edit.mobile : o.mobile, alt: o.alt, address: edit ? edit.address : composeAddress(o), landmark: o.landmark, notes: o.notes,
     street: picked, zone: pickup ? HOME_PICKUP : picked ? zoneOfStreet(picked) : UNASSIGNED, homePickup: pickup, edited: !!edit,
     streetFrom: (edit && edit.street) || (override && override.street) ? "assigned" : picked ? "auto" : "none",
-    mapUrl: o.navLink || "", items, deliveryCharge, total, subtotal: edit ? edit.subtotal : (o.total || 0) - deliveryCharge,
-    payment: (edit && edit.payment) || o.payment || "", status: o.status, createdAt: o.createdAt,
+    mapUrl: o.navLink || mapLinkOf(o.address, o.landmark, o.notes, o.area), items, deliveryCharge, total, subtotal: edit ? edit.subtotal : (o.total || 0) - deliveryCharge,
+    payment: (edit && edit.payment) || o.payment || "", addOn: (edit && edit.addOn) || "", status: o.status, createdAt: o.createdAt,
   };
 }
 

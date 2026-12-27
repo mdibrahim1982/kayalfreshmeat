@@ -15,7 +15,7 @@ import MapView from "./MapView.jsx";
 import gmapsPin from "./gmapsPin.js";
 import "./delivery.css";
 
-const lineHint = l => (l.kind === "kg" ? `₹${l.price}/kg${l.q250 ? ` · 250 gm ₹${l.q250}` : ""}${l.min ? ` · min ${l.min} kg` : ""}` : `₹${l.price} each`);
+const lineHint = l => (l.kind === "kg" ? `₹${l.price}/kg${l.q250 ? ` · 250 gm ₹${l.q250}` : ""}${l.q350 ? ` · 350 gm ₹${Math.round(+(l.price * 0.35).toFixed(4))}` : ""}${l.min ? ` · min ${l.min} kg` : ""}` : `₹${l.price} each`);
 // English name of a product line, so items can be found by typing in English or Tamil
 const englishName = l => { const en = PRODUCT_EN[l.pid]; if (!en) return ""; const v = en.variants && en.variants[l.id]; return v ? `${en.name} – ${v}` : en.name; };
 const ITEM_BASE = LINES.map(l => ({ key: l.id, line: l, label: l.name, en: englishName(l) }));

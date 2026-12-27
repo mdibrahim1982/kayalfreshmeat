@@ -1,6 +1,7 @@
 import { useState, useEffect, useRef } from "react";
 import { useI18n, LangSwitch, PRODUCT_EN, DICT } from "./i18n.jsx";
 import Art from "./Art.jsx";
+import { incQty, decQty } from "./deliveryLogic.js"; // the same + / − rules as the delivery planner
 import bannerImg from "./assets/banner-hd.webp"; // 2x, sharpened
 import { BUSINESS, POLICY_LINKS } from "./business.js";
 import Reviews, { ReviewBar } from "./Reviews.jsx";
@@ -44,9 +45,9 @@ const KNOWN_KEY = m => "kfm-known-" + m; // this phone has ordered before with t
 const navUrl = (lat, lng) => `https://www.google.com/maps/dir/?api=1&destination=${lat},${lng}&travelmode=driving`;
 
 export const PRODUCTS = [
-  { id: "beef", name: "பீஃப்", kind: "kg", price: 450, q250: 115 },
-  { id: "thanikari", name: "தனி கறி", kind: "kg", price: 500 },
-  { id: "kottu", name: "கொத்துக்கறி", kind: "kg", price: 500 },
+  { id: "beef", name: "பீஃப்", kind: "kg", price: 450, q250: 115, q350: true },
+  { id: "thanikari", name: "தனி கறி", kind: "kg", price: 500, q350: true },
+  { id: "kottu", name: "கொத்துக்கறி", kind: "kg", price: 500, q350: true },
   { id: "liver", name: "ஈரல்", kind: "kg", price: 500 },
   { id: "brain", name: "மூளை", kind: "unit", variants: [
     { id: "brain-s", label: "சிறியது", price: 120 },
@@ -63,7 +64,7 @@ export const PRODUCTS = [
 
 export const LINES = PRODUCTS.flatMap(p => p.variants
   ? p.variants.map(v => ({ id: v.id, pid: p.id, name: v.label ? `${p.name} – ${v.label}` : p.name, price: v.price, kind: "unit", unit: v.unit || "பீஸ்" }))
-  : [{ id: p.id, pid: p.id, name: p.name, price: p.price, kind: p.kind, unit: p.unit || "கிலோ", q250: p.q250, min: p.min, step: p.step }]);
+  : [{ id: p.id, pid: p.id, name: p.name, price: p.price, kind: p.kind, unit: p.unit || "கிலோ", q250: p.q250, q350: p.q350, min: p.min, step: p.step }]);
 
 // fmtQty(line, q)    -> Tamil text, used in the WhatsApp message and the sheet (what the shop owner reads)
 // fmtQty(line, q, t) -> text in the customer's language, used on screen
@@ -101,17 +102,13 @@ const GPayIcon = () => <img className="appicon" src={gpayIcon} alt="" />;
 
 function Qty({ line, q, set, disabled = false }) {
   const { t } = useI18n();
-  const step = line.step || (line.kind === "kg" ? 0.25 : 1);
 
   return (
     <div className="qty">
       <button
         aria-label={t("qtyDec")}
         disabled={disabled}
-        onClick={() => {
-          const n = +(q - step).toFixed(2);
-          set(line.id, n < (line.min || 0) ? 0 : Math.max(0, n));
-        }}
+        onClick={() => set(line.id, decQty(line, q))}
       >−</button>
 
       <span>{q ? fmtQty(line, q, t) : "0"}</span>
@@ -119,9 +116,7 @@ function Qty({ line, q, set, disabled = false }) {
       <button
         aria-label={t("qtyInc")}
         disabled={disabled}
-        onClick={() =>
-          set(line.id, q === 0 && line.min ? line.min : +(q + step).toFixed(2))
-        }
+        onClick={() => set(line.id, incQty(line, q))}
       >+</button>
     </div>
   );
@@ -251,7 +246,7 @@ export default function App() {
   }, [f, payMode]);
 
   const setQ = (id, q) => setCart(c => ({ ...c, [id]: q }));
-  const items = LINES.filter(l => cart[l.id] > 0).map(l => ({ ...l, q: cart[l.id], amt: l.q250 && cart[l.id] === 0.25 ? l.q250 : Math.round(l.price * cart[l.id]) }));
+  const items = LINES.filter(l => cart[l.id] > 0).map(l => ({ ...l, q: cart[l.id], amt: l.q250 && cart[l.id] === 0.25 ? l.q250 : Math.round(+(l.price * cart[l.id]).toFixed(4)) }));
   const subtotal = items.reduce((s, i) => s + i.amt, 0);
   const deliveryCharge = homePickup !== "yes" && subtotal > 0 && subtotal < FREE_DELIVERY_FROM ? DELIVERY_CHARGE : 0; // no charge for home pickup
   const total = subtotal + deliveryCharge; // payable amount (QR, WhatsApp message and Orders sheet all use this)
