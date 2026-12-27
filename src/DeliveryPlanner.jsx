@@ -400,7 +400,7 @@ export default function DeliveryPlanner() {
   };
   const totals = useMemo(() => groupCurry(itemTotals(allEntries, LINES), allEntries, LINES), [allEntries]);
   const rawTotals = useMemo(() => itemTotals(allEntries, LINES), [allEntries]);   // un-grouped, for the supplier bill
-  const totalsText = useMemo(() => `Kayal Fresh Meat – items needed for ${longDate(date)}\n\n` + totals.map(t => `${t.name} – ${qtyLabel(t)}` + (t.parts ? t.parts.map(x => `\n   • ${x.name} – ${qtyLabel(x)}`).join("") : "")).join("\n"), [totals, date]);
+  const totalsText = useMemo(() => `Kayal Fresh Meat – items needed for ${longDate(date)}\n\n` + totals.map((t, i) => `${i + 1}. ${t.name} – ${qtyLabel(t)}` + (t.parts ? t.parts.map(x => `\n   • ${x.name} – ${qtyLabel(x)}`).join("") : "")).join("\n"), [totals, date]);
   const clearErr = k => { if (errs[k]) setErrs({ ...errs, [k]: undefined }); }; // a message disappears as soon as the field is corrected
   const up = k => e => { setF({ ...f, [k]: e.target.value }); clearErr(k); };
 
@@ -1101,10 +1101,11 @@ export default function DeliveryPlanner() {
             <section className="dp-card dp-totals" aria-label="Item totals for the supplier">
               <h3>📦 Items needed · {longDate(date)}</h3>
               <table>
-                <thead><tr><th>Item</th><th>Total</th></tr></thead>
+                <thead><tr><th className="dp-no">No.</th><th>Item</th><th>Total</th></tr></thead>
                 <tbody>
-                  {totals.flatMap(t => [t, ...(t.parts || [])]).map(t => (
+                  {totals.flatMap(t => [t, ...(t.parts || [])]).map((t, i, all) => (
                     <tr key={(t.child ? "c-" : "") + t.key} className={t.group ? "dp-grouprow" : t.child ? "dp-childrow" : undefined}>
+                      <td className="dp-no">{t.child ? "" : all.slice(0, i + 1).filter(x => !x.child).length}</td>
                       <td>{t.child ? "↳ " : ""}{t.name}</td>
                       <td><b>{qtyLabel(t)}</b>{t.kind === "kg" && <small> ({t.quantity} kg)</small>}<small className="dp-ords"> · {t.orders} order{t.orders === 1 ? "" : "s"}</small></td>
                     </tr>

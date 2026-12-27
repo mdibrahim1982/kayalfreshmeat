@@ -103,14 +103,15 @@ export default function SupplierBill({ date, longDate, totals, call, copyText, o
   const billText = () => {
     const out = [`Kayal Fresh Meat – supplier bill for ${longDate(date)}`, ""];
     const done = new Set();
+    let no = 0;
     lines.filter(l => num(l.qty) > 0).forEach(l => {
       if (done.has(l.key)) return;
       const g = rateGroups.find(x => x.ls.includes(l));
       if (g) {
-        g.ls.forEach(x => { out.push(`${x.name.split(" – ")[0]} – ${kgT(x.qty)}`); done.add(x.key); });
-        out.push(`Rate (${trim(g.kg)} × ${trim(g.price)}) – ${rupee(g.amt)}`);
-      } else if (l.unit === "kg") out.push(`${l.name.split(" – ")[0]} – ${kgT(l.qty)} × ${rupee(num(l.price))} = ${rupee(amount(l))}`);
-      else out.push(`${l.name.split(" – ")[0]} (${trim(num(l.qty))}) – ${rupee(amount(l))} (per piece ${rupee(num(l.price))})`);
+        g.ls.forEach(x => { out.push(`${++no}. ${x.name.split(" – ")[0]} – ${kgT(x.qty)}`); done.add(x.key); });
+        out.push(`    Rate (${trim(g.kg)} × ${trim(g.price)}) – ${rupee(g.amt)}`);
+      } else if (l.unit === "kg") out.push(`${++no}. ${l.name.split(" – ")[0]} – ${kgT(l.qty)} × ${rupee(num(l.price))} = ${rupee(amount(l))}`);
+      else out.push(`${++no}. ${l.name.split(" – ")[0]} (${trim(num(l.qty))}) – ${rupee(amount(l))} (per piece ${rupee(num(l.price))})`);
       done.add(l.key);
     });
     out.push("", `Total: ${rupee(total)}`);
@@ -123,11 +124,11 @@ export default function SupplierBill({ date, longDate, totals, call, copyText, o
       <p className="dp-hint">Type what the supplier really delivered and the price per kg / piece. Quantities start from the orders and prices from your last saved bill; change them when the supply or the rate differs. Meat and liver + manga + spleen are weighed together, so type the weight you really got.</p>
       {lines.length === 0 && <p className="dp-hint">No items ordered for this date. Use “Add item” if you still bought something.</p>}
       <div className="dp-sup-list">
-        {lines.map(l => (
+        {lines.map((l, n) => (
           <div className="dp-sup-row" key={l.key}>
             {l.custom
-              ? <input className="dp-sup-name" aria-label="Item name" placeholder="Item name" value={l.name} onChange={e => setCust(l.key, "name", e.target.value)} />
-              : <div className="dp-sup-title"><b>{l.name}</b><small>Ordered: {l.hint}</small></div>}
+              ? <div className="dp-sup-namerow"><span className="dp-sup-no">{n + 1}.</span><input className="dp-sup-name" aria-label="Item name" placeholder="Item name" value={l.name} onChange={e => setCust(l.key, "name", e.target.value)} /></div>
+              : <div className="dp-sup-title"><b><span className="dp-sup-no">{n + 1}.</span> {l.name}</b><small>Ordered: {l.hint}</small></div>}
             <div className="dp-sup-grid">
               <label>Received ({l.unit === "kg" ? "kg" : "pcs"})
                 <input inputMode="decimal" value={l.qty} onChange={e => l.custom ? setCust(l.key, "qty", e.target.value) : setVal(l.key, "qty", e.target.value)} />

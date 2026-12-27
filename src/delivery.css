@@ -560,3 +560,7 @@ select.dp-undsel{border:2px solid #c53030;background:#fff;color:#9b1c1c;height:4
 
 .dp-sup-rate{display:flex;justify-content:space-between;gap:10px;flex-wrap:wrap;align-items:baseline;background:#fff8e1;border:1.5px dashed #c9b27a;border-radius:12px;padding:10px 12px;margin:8px 0;font-size:.9rem}
 .dp-sup-rate span{min-width:0;overflow-wrap:anywhere}
+
+.dp-no{width:2.2em;text-align:center;color:#6b5a1e;font-weight:700}
+.dp-sup-no{color:#a2171c;font-weight:800;margin-right:2px}
+.dp-sup-namerow{display:flex;align-items:center;gap:6px}.dp-sup-namerow .dp-sup-name{flex:1;min-width:0}
