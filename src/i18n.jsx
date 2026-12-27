@@ -29,7 +29,6 @@ export const DICT = {
     footBulk2: "மற்றும் அனைத்து நிகழ்ச்சிக்கு மொத்த ஆடர்கள் எடுக்கப்படும்.",
     footDelivery: "Delivery Charges Applicable",
     fabChat: "வாட்ஸ்அப்",
-    lvTitle: "கவனிக்கவும்", lvText: "ஈரலில் சிறிதளவு கிட்னி & மாங்கா கலந்து இருக்கும்.", lvOk: "சரி, தொடர்க", lvBack: "திரும்பிச் செல்",
     slot: "காலை 8 – 10.30",
     deliveryLbl: "டெலிவரி:",
 
@@ -192,7 +191,6 @@ export const DICT = {
     footBulk2: "and Bulk Orders for All Events Accepted.",
     footDelivery: "Delivery Charges Applicable",
     fabChat: "WhatsApp",
-    lvTitle: "Please note", lvText: "The liver will contain a small mix of kidney & manga.", lvOk: "OK, continue", lvBack: "Go back",
     slot: "8 – 10.30 am",
     deliveryLbl: "Delivery:",
 
