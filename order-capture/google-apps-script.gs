@@ -1375,6 +1375,13 @@ function nextDeliveryISO_() {
   var d = new Date(Date.UTC(ist.getUTCFullYear(), ist.getUTCMonth(), ist.getUTCDate() + add));
   return d.toISOString().substring(0, 10);
 }
+// The delivery week a SALESMAN works on: this week's orders until the delivery window reopens (Sunday 12 noon, Indian time).
+// On a Sunday morning that is today's Sunday (the orders being delivered now); at any other time it is the normal delivery date.
+function currentDeliveryISO_() {
+  var ist = new Date(Date.now() + 19800000);
+  if (ist.getUTCDay() === 0 && ist.getUTCHours() < 12) { return ist.toISOString().substring(0, 10); }
+  return effectiveDeliveryISO_();
+}
 // The delivery date orders are really going out on: the special delivery date when one is set, else the next Sunday
 function effectiveDeliveryISO_() { var n = deliveryNotice_(); return n.date || nextDeliveryISO_(); }
 function storeIsClosed_() {
@@ -1393,7 +1400,7 @@ function deliveryNotice_() {
 }
 function storeStatus_(d) {
   var c = storeClosure_(), n = deliveryNotice_();
-  return { success: true, closed: c.closed, date: c.date, message: c.message, active: c.closed && effectiveDeliveryISO_() <= c.date, nextDelivery: effectiveDeliveryISO_(), normalDelivery: nextDeliveryISO_(), noticeDate: n.date, noticeMessage: n.message };
+  return { success: true, closed: c.closed, date: c.date, message: c.message, active: c.closed && effectiveDeliveryISO_() <= c.date, nextDelivery: effectiveDeliveryISO_(), currentDelivery: currentDeliveryISO_(), normalDelivery: nextDeliveryISO_(), noticeDate: n.date, noticeMessage: n.message };
 }
 function deliveryNoticeSet_(d) {
   var props = PropertiesService.getScriptProperties(), date = String(d.date || "");
@@ -1494,6 +1501,7 @@ function analyticsAdmin_(d) {
   var denied = analyticsAuth_(d);
   if (denied) { return denied; }
   if (ROLE_ === "rep" && !REP_ALLOWED_[d.type]) { return { success: false, error: "forbidden" }; }
+  if (ROLE_ === "rep" && d.date !== undefined) { d.date = currentDeliveryISO_(); }   // a salesman only ever works on the current week, whatever date the app asks for
   if (d.type === "delivery-login") { return sessionLogin_(d); }
   if (d.type === "delivery-logout") { return sessionLogout_(d); }
   var sess = sessionCheck_(d);   // one device per login: a newer login signs the older device out

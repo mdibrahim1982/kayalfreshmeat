@@ -501,7 +501,8 @@ export default function DeliveryPlanner() {
     adminCall("delivery-store-get", key).then(r => {
       if (!live || !r || !r.success) return;
       setStore(r); setStDate(r.closed && r.date ? r.date : r.nextDelivery); setStMsg(r.message || ""); setNtDate(r.noticeDate || ""); setNtMsg(r.noticeMessage || "");
-      if (!datePicked.current && r.nextDelivery) setDate0(r.nextDelivery);   // the planner opens on the date orders are really delivered on
+      if (rep && r.currentDelivery) setDate0(r.currentDelivery);   // a salesman always works on this week (until the window reopens)
+      else if (!datePicked.current && r.nextDelivery) setDate0(r.nextDelivery);   // the planner opens on the date orders are really delivered on
     }).catch(() => {});
     return () => { live = false; };
   }, [key]);
