@@ -916,6 +916,64 @@ function streetOverrides_() {
   return out;
 }
 
+// ---------- Delivery planner: supplier bill (what was actually received and paid for, per delivery date) ----------
+// One row per delivery date in the sheet "Supplier Purchases": Date | Items (JSON) | Total | Saved At | Saved By. Admin only.
+var SUPPLIER_SHEET = "Supplier Purchases";
+function supplierSheet_(create) {
+  var ss = SpreadsheetApp.getActiveSpreadsheet();
+  var sh = ss.getSheetByName(SUPPLIER_SHEET);
+  if (!sh && create) {
+    sh = ss.insertSheet(SUPPLIER_SHEET);
+    sh.getRange(1, 1, 1, 5).setValues([["Delivery Date", "Items (JSON)", "Total", "Saved At", "Saved By"]]).setFontWeight("bold");
+    sh.setFrozenRows(1);
+  }
+  return sh;
+}
+function supplierDate_(v) {
+  var t = String(v || "");
+  if (!/^\d{4}-\d{2}-\d{2}$/.test(t)) { return ""; }
+  var x = new Date(t + "T00:00:00Z");
+  return isNaN(x.getTime()) || x.toISOString().substring(0, 10) !== t ? "" : t;
+}
+function deliverySupplierGet_(d) {
+  var date = supplierDate_(d.date);
+  if (!date) { return { success: false, error: "Delivery date is not valid." }; }
+  var sh = supplierSheet_(false);
+  if (!sh || sh.getLastRow() < 2) { return { success: true, saved: false, lastPrices: {} }; }
+  // starting prices: from the most recently saved bill (the last row of the sheet)
+  var lastPrices = {};
+  try {
+    JSON.parse(String(sh.getRange(sh.getLastRow(), 2).getValue() || "[]")).forEach(function (r) { if (r && !r.custom && r.key && Number(r.price) > 0) { lastPrices[String(r.key)] = Number(r.price); } });
+  } catch (e) { lastPrices = {}; }
+  var row = findRow_(sh, 1, lastRowInCol_(sh, 1), date);
+  if (!row) { return { success: true, saved: false, lastPrices: lastPrices }; }
+  var v = sh.getRange(row, 1, 1, 5).getValues()[0], rows = [];
+  try { rows = JSON.parse(v[1] || "[]"); } catch (e) { rows = []; }
+  return { success: true, saved: true, rows: rows, lastPrices: lastPrices, total: Number(v[2]) || 0, savedAt: String(v[3]), savedBy: String(v[4]) };
+}
+function deliverySupplierSave_(d) {
+  var date = supplierDate_(d.date);
+  if (!date) { return { success: false, error: "Delivery date is not valid." }; }
+  var list = Array.isArray(d.rows) ? d.rows.slice(0, 60) : [], rows = [], total = 0;
+  list.forEach(function (r) {
+    var qty = Math.round(Number(r && r.qty) * 1000) / 1000, price = Math.round(Number(r && r.price) * 100) / 100;
+    var ord = Math.round(Number(r && r.ordered) * 1000) / 1000;
+    if (!(qty >= 0 && qty < 100000) || !(price >= 0 && price < 1000000)) { return; }
+    var amount = Math.round(qty * price * 100) / 100;
+    total = Math.round((total + amount) * 100) / 100;
+    rows.push({ key: clean_(r.key, 40), name: clean_(r.name, 80), unit: r.unit === "pc" ? "pc" : "kg", ordered: ordered_(ord), qty: qty, price: price, amount: amount, custom: !!r.custom });
+  });
+  function ordered_(n) { return n >= 0 && n < 100000 ? n : 0; }
+  var sh = supplierSheet_(true), last = lastRowInCol_(sh, 1), row = findRow_(sh, 1, last, date);
+  var now = Utilities.formatDate(new Date(), ANALYTICS_TZ, "yyyy-MM-dd HH:mm:ss");
+  var target = row || Math.max(last, 1) + 1;
+  ensureRows_(sh, target);
+  var rng = sh.getRange(target, 1, 1, 5);
+  rng.setNumberFormats([["@", "@", "0.00", "@", "@"]]);
+  rng.setValues([[date, JSON.stringify(rows), total, now, USER_NAME_ || "admin"]]);
+  return { success: true, total: total, savedAt: now };
+}
+
 // ---------- Delivery planner: moving an order to another delivery week ----------
 // Hand-entered orders: the "Delivery Date" cell of the "Delivery" sheet is changed. Website orders: the Orders sheet is never changed;
 // the new date is kept in the sheet "Delivery Date Moves" (Order No | Delivery Date | Updated At) and replaces the order's own delivery
@@ -1459,6 +1517,8 @@ function analyticsAdmin_(d) {
     case "delivery-order-reset": return deliveryOrderReset_(d);
     case "delivery-order-delete": return deliveryOrderDelete_(d);
     case "delivery-order-purge": return deliveryOrderPurge_(d);
+    case "delivery-supplier-get": return deliverySupplierGet_(d);
+    case "delivery-supplier-save": return deliverySupplierSave_(d);
     case "delivery-reschedule": return deliveryReschedule_(d);
     case "delivery-order-restore": return deliveryOrderRestore_(d);
     case "delivery-pay-list": return deliveryPayList_(d);

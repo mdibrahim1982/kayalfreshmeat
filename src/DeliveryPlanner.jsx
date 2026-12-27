@@ -8,6 +8,7 @@ import Combo from "./Combo.jsx";
 import { waPayUrl, canRequestPay, orderRef, waThanksUrl, canThank } from "./payLink.js";
 import { buildItems, sumItems, incQty, decQty, chargeSuggested, validateEntry, groupByZone, nextSundayISO, longDate, filterOptions, norm, websiteEntry, isUrl, lineForItem, qtyFromText, itemTotals, groupCurry, isNewOrder, matchStreet, composeAddress, mapLinkOf, PACKS, packOk, packShort, packFromText, PAY_STATUSES, PREPAID, payStatusOf, isPaidStatus, cashFlow } from "./deliveryLogic.js";
 import Stickers from "./Stickers.jsx";
+import SupplierBill from "./SupplierBill.jsx";
 import { PortalLogin, PortalBanner, PortalButton, PortalLink } from "./Portal.jsx";
 import MapView from "./MapView.jsx";
 import gmapsPin from "./gmapsPin.js";
@@ -398,6 +399,7 @@ export default function DeliveryPlanner() {
     setFly(en.id); setTimeout(() => { setFly(f => (f === en.id ? "" : f)); saveFlag("DLV:" + en.id, "DELIVERED"); if (payMap["UND:" + en.id]) saveFlag("UND:" + en.id, ""); }, 700);
   };
   const totals = useMemo(() => groupCurry(itemTotals(allEntries, LINES), allEntries, LINES), [allEntries]);
+  const rawTotals = useMemo(() => itemTotals(allEntries, LINES), [allEntries]);   // un-grouped, for the supplier bill
   const totalsText = useMemo(() => `Kayal Fresh Meat – items needed for ${longDate(date)}\n\n` + totals.map(t => `${t.name} – ${qtyLabel(t)}` + (t.parts ? t.parts.map(x => `\n   • ${x.name} – ${qtyLabel(x)}`).join("") : "")).join("\n"), [totals, date]);
   const clearErr = k => { if (errs[k]) setErrs({ ...errs, [k]: undefined }); }; // a message disappears as soon as the field is corrected
   const up = k => e => { setF({ ...f, [k]: e.target.value }); clearErr(k); };
@@ -1115,6 +1117,9 @@ export default function DeliveryPlanner() {
                 <a className="btn sm" href={`https://wa.me/?text=${encodeURIComponent(totalsText)}`} target="_blank" rel="noreferrer">Share on WhatsApp</a>
               </div>
             </section>
+          )}
+          {activeTab === TOTALS_TAB && groups.length > 0 && !rep && (
+            <SupplierBill date={date} longDate={longDate} totals={rawTotals} call={(type, payload) => adminCall(type, key, payload)} copyText={copyText} onNotice={setNotice} onError={setError} />
           )}
           {groups.length > 0 && !special && !shown.length && <div className="dp-card">{oqOn ? `No order matches “${oq.trim()}” on this date.` : `No pending ${activeZone === HOME_PICKUP ? "home pickup" : activeZone} orders for this date.`}</div>}
           {shown.map(g => (
