@@ -473,7 +473,11 @@ const open = (skipDateAsk) => {
   const err = stockError();
   setOrderError(err);
   if (err) return;
+  if (cart.liver > 0 && !liverOk) { setLiverWarn("open"); return; }   // liver: show the kidney & manga notice first
 
+  openSheet();
+};
+const openSheet = () => {
   setStep(1);
   setPaid(false);
   setPayMobile("");
@@ -700,7 +704,7 @@ const next = async () => {
   const runOrder = () => (payMode === "cod" ? placeCod() : next());
   const goOrder = () => {
     if (loading) return;
-    if (cart.liver > 0 && !liverOk) { if (validate()) setLiverWarn(true); return; }
+    if (cart.liver > 0 && !liverOk) { if (validate()) setLiverWarn("order"); return; }
     runOrder();
   };
   const placeCod = () => {
@@ -932,7 +936,7 @@ const next = async () => {
             <p id="lv-d">{t("lvText")}</p>
             <div className="lvact">
               <button className="btn ghost" onClick={() => setLiverWarn(false)}>{t("lvBack")}</button>
-              <button className="btn" autoFocus onClick={() => { setLiverWarn(false); setLiverOk(true); runOrder(); }}>{t("lvOk")}</button>
+              <button className="btn" autoFocus onClick={() => { const from = liverWarn; setLiverWarn(false); setLiverOk(true); if (from === "open") openSheet(); else runOrder(); }}>{t("lvOk")}</button>
             </div>
           </div>
         </div>
