@@ -395,7 +395,7 @@ export default function DeliveryPlanner() {
   const tryDeliver = en => { if (needSet(en)) { setNeedHint(en.id); return; } setNeedHint(""); setDelivered(en, true); };
   const payOptions = () => [<option key="_" value="">⚠ Set Pay Status</option>, ...PAY_STATUSES.map(st => <option key={st} value={st}>{st}</option>)];   // "Set Pay Status" is always the first choice; picking it clears the saved status
   const setDelivered = (en, on) => {
-    if (!on) { saveFlag("DLV:" + en.id, ""); return; }
+    if (!on) { saveFlag("DLV:" + en.id, ""); if (payMap[en.id]) saveFlag(en.id, ""); return; }   // undo: the payment choice goes back to "Set Pay Status" so it must be chosen again on purpose
     askPay(en);
     setFly(en.id); setTimeout(() => { setFly(f => (f === en.id ? "" : f)); saveFlag("DLV:" + en.id, "DELIVERED"); if (payMap["UND:" + en.id]) saveFlag("UND:" + en.id, ""); }, 700);
   };
