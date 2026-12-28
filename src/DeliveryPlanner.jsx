@@ -174,6 +174,12 @@ export default function DeliveryPlanner() {
   const setDate = d => { datePicked.current = true; setDate0(d); };
   const [entries, setEntries] = useState([]);
   const [dates, setDates] = useState([]);
+  // Quick-pick chips: the 2 most recent past delivery dates, plus today / upcoming ones and the date being viewed (older dates stay reachable with the date picker)
+  const chipDates = useMemo(() => {
+    const n = new Date(), today = `${n.getFullYear()}-${String(n.getMonth() + 1).padStart(2, "0")}-${String(n.getDate()).padStart(2, "0")}`;
+    let past = 0;
+    return dates.filter(d => (d.date >= today || d.date === date) ? true : ++past <= 2);
+  }, [dates, date]);
   const [webOrders, setWebOrders] = useState([]);   // confirmed website orders (Orders sheet) for the chosen date
   const [overrides, setOverrides] = useState({});    // streets assigned by hand: { orderNo: { street, zone } }
   const [edits, setEdits] = useState({});            // website orders edited in the planner: { orderNo: edited entry }
@@ -795,9 +801,9 @@ export default function DeliveryPlanner() {
             <label htmlFor="dp-date">Delivery date</label>
             <input id="dp-date" type="date" value={date} onChange={e => e.target.value && setDate(e.target.value)} />
             <b>{longDate(date)}</b>
-            {dates.length > 0 && (
+            {chipDates.length > 0 && (
               <div className="dp-chips">
-                {dates.map(d => <button key={d.date} className={"dp-chip" + (d.date === date ? " on" : "")} onClick={() => setDate(d.date)}>{d.date.slice(5)} ({d.count})</button>)}
+                {chipDates.map(d => <button key={d.date} className={"dp-chip" + (d.date === date ? " on" : "")} onClick={() => setDate(d.date)}>{d.date.slice(5)} ({d.count})</button>)}
               </div>
             )}
           </div>}
@@ -1002,6 +1008,23 @@ export default function DeliveryPlanner() {
               <button className="btn ghost sm" onClick={() => markSeen(allEntries.filter(isNew).map(en => en.orderId))}>Mark all as seen</button>
             </div>
           )}
+          {allEntries.length > 0 && (() => {
+            const n = allEntries.length, dl = allEntries.filter(en => delState(en) === "delivered").length, un = allEntries.filter(en => delState(en) === "undelivered").length, pe = n - dl - un;
+            const pc = x => (x * 100 / n);
+            return (
+              <div className="dp-card dp-prog" aria-label="Delivery progress">
+                <div className="dp-progtop"><b>🛵 Delivery progress</b><span>{Math.round(pc(dl))}% delivered</span></div>
+                <div className="dp-bar" role="progressbar" aria-valuemin={0} aria-valuemax={n} aria-valuenow={dl} aria-label={`${dl} of ${n} orders delivered`}>
+                  <i className="ok" style={{ width: pc(dl) + "%" }} /><i className="no" style={{ width: pc(un) + "%" }} />
+                </div>
+                <div className="dp-proglg"><span className="ok">✔ Delivered {dl}</span><span className="no">✖ Not delivered {un}</span><span className="pe">⏳ Pending {pe}</span><span>of {n} orders</span></div>
+                {!rep && flow.all.amount > 0 && (<>
+                  <div className="dp-bar" role="progressbar" aria-valuemin={0} aria-valuemax={flow.all.amount} aria-valuenow={flow.collected.amount} aria-label="Money collected"><i className="ok" style={{ width: (flow.collected.amount * 100 / flow.all.amount) + "%" }} /></div>
+                  <div className="dp-proglg"><span className="ok">💰 Collected {rupee(flow.collected.amount)}</span><span className="pe">To collect {rupee(flow.toCollect.amount)}</span><span>of {rupee(flow.all.amount)}</span></div>
+                </>)}
+              </div>
+            );
+          })()}
           {!rep && groups.length > 0 && (
             <TabScroller dep={tabs.length + ":" + allEntries.length} active={activeTab}>
               {tabs.map(t => (

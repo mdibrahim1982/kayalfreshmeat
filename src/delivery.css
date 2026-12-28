@@ -587,3 +587,12 @@ select.dp-undsel{border:2px solid #c53030;background:#fff;color:#9b1c1c;height:4
 
 .dp-exp-head{display:flex;justify-content:space-between;align-items:center;gap:10px;flex-wrap:wrap;margin:8px 0;padding:6px 0;border-top:1.5px solid #d9cfa8}
 .dp-linkbtn2{background:none;border:0;color:#a2171c;font:inherit;font-weight:700;text-decoration:underline;cursor:pointer;padding:8px 4px;min-height:40px}
+
+/* delivery progress bars */
+.dp-prog{display:flex;flex-direction:column;gap:6px}
+.dp-progtop{display:flex;justify-content:space-between;align-items:baseline;gap:8px;flex-wrap:wrap}
+.dp-bar{display:flex;height:12px;border-radius:999px;background:#e6e9e3;overflow:hidden}
+.dp-bar i{display:block;height:100%;transition:width .4s}
+.dp-bar i.ok{background:#2e8b57}.dp-bar i.no{background:#d64545}
+.dp-proglg{display:flex;flex-wrap:wrap;gap:4px 12px;font-size:.8rem;color:#555}
+.dp-proglg .ok{color:#1f6f3f;font-weight:600}.dp-proglg .no{color:#b02a2a;font-weight:600}.dp-proglg .pe{color:#8a6a00;font-weight:600}
