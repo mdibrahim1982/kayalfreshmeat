@@ -11,9 +11,9 @@ export const ZONES = [
     "Nainar street", "Keelanainar street",
   ] },
   { id: "Zone 3", streets: [
-    "Haaji appa taikka street", "Customs road", "Sithan street", "Deevu street", "karpudayar palli", "Beach road", "Solukaar street",
+    "Haaji appa taikka street", "Customs road", "Sithan street", "Deevu street", "Thengai pandaga salai", "karpudayar palli", "Beach road", "Solukaar street",
     "Kochiyaar street", "Sulaimaan nagar", "Mangalavaadi", "Maricarpalli street", "Appapalli street", "Sinna Nesavu street", 
-    "K.M.T", "Qaydae Millath nagar", "K.T.M street","Veerapandiyanpatnam",
+    "K.M.T", "Qaydae Millath nagar", "Thaikapuram", "K.T.M street","Veerapandiyanpatnam",
   ] },
 ];
 
@@ -78,4 +78,6 @@ export const STREET_ALIASES = {
   "K.M.T": ["kmt", "கேஎம்டி"],
   "Qaydae Millath nagar": ["qaydae", "qaidemillath", "qaydemillath", "kaidemillath", "millath"],
   "K.T.M street": ["ktm", "ktmstreet", "கேடிஎம்"],
+  "Thengai pandaga salai": ["thengaipandagasalai", "thengaipandaga", "thengaipandakasalai", "thengaipandagashalai", "தேங்காய்பண்டகசாலை"],
+  "Thaikapuram": ["thaikapuram", "thaikkapuram", "taikapuram", "தைக்காபுரம்"],
 };
