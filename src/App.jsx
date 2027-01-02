@@ -280,6 +280,12 @@ export default function App() {
   // "Close the store" switch + special delivery date (set in the Delivery Planner). The last answer is remembered in this browser, so the
   // right delivery date shows at once while the sheet is still answering (it can take a second or two on a cold start).
   const cachedStore = (() => { try { const c = JSON.parse(localStorage.getItem("kfm_store") || "null"); return c && typeof c === "object" ? c : null; } catch (e) { return null; } })();
+  // Admin test mode (open <site>/#test): lets the admin place a test order while the store is closed. The key lives in memory only
+  // (lost on refresh), goes to the server only in the order's POST body and is checked there; nothing is stored in the browser.
+  const [testKey, setTestKey] = useState("");
+  const [testAsk, setTestAsk] = useState(() => /^#\/?test/i.test(window.location.hash));
+  const [testInput, setTestInput] = useState("");
+  useEffect(() => { const h = () => { if (/^#\/?test/i.test(window.location.hash)) setTestAsk(true); }; window.addEventListener("hashchange", h); return () => window.removeEventListener("hashchange", h); }, []);
   const [store, setStore] = useState(cachedStore || { closed: false, date: "", message: "", deliveryDate: "", deliveryNote: "" });
   const [storeReady, setStoreReady] = useState(!!cachedStore);   // false = we do not yet know the delivery date, so the date is not shown
 
@@ -368,7 +374,7 @@ useEffect(() => {
   const specialDate = /^\d{4}-\d{2}-\d{2}$/.test(store.deliveryDate) && store.deliveryDate > isoOf(normalSun) ? store.deliveryDate : "";
   const dlvDate = specialDate ? new Date(+specialDate.slice(0, 4), +specialDate.slice(5, 7) - 1, +specialDate.slice(8, 10)) : normalSun;
   const sunISO = isoOf(dlvDate);
-  const storeClosed = store.closed && !!store.date && sunISO <= store.date; // closed for this delivery date; re-opens once the next delivery date is later
+  const storeClosed = !testKey && store.closed && !!store.date && sunISO <= store.date; // closed for this delivery date; re-opens once the next delivery date is later
   const closedText = store.message || t("storeClosedMsg");
   const sunStr = dlvDate.toLocaleDateString("ta-IN", { weekday: "long", day: "numeric", month: "long", year: "numeric" });
   // the sheet and the WhatsApp message always get the Tamil spelling of the default town, whatever language the customer used
@@ -498,6 +504,7 @@ const postOrder = async (status) => {
       "Content-Type": "text/plain;charset=utf-8"
     },
     body: JSON.stringify({
+      ...(testKey ? { testKey } : {}),
       orderId,
       status,
       payMobile: payMode === "cod" ? "" : payMobile,
@@ -759,11 +766,32 @@ const next = async () => {
           </div>
         </div>
       )}
+      {(testAsk || testKey) && (
+        <div className="wrap">
+          <div className="testbox" role="note">
+            {testKey ? (
+              <><b>🧪 Admin test mode</b> – the store can be ordered from even when closed. Test orders are saved with “[TEST ORDER]” in the notes (delete them in the Delivery Planner).
+                <button type="button" className="btn" onClick={() => { setTestKey(""); setTestAsk(false); }}>Exit test mode</button></>
+            ) : (
+              <form onSubmit={ev => { ev.preventDefault(); if (testInput) { setTestKey(testInput); setTestInput(""); } }}>
+                <b>🧪 Admin test mode</b>
+                <input type="password" autoComplete="off" value={testInput} onChange={ev => setTestInput(ev.target.value)} placeholder="Admin key" aria-label="Admin key" />
+                <button className="btn" type="submit">Start</button>
+              </form>
+            )}
+          </div>
+        </div>
+      )}
       <div className="wrap">
         <div className="banner">
           <div className="bk">{t("notice")}</div>
           <div className="when">{t("nextDelivery")} <b>{storeReady ? sunStrUi : "…"}</b></div>
         </div>
+
+        <button type="button" className="newpick" onClick={() => goProduct("pickle")} aria-label={t("pickleNewText")}>
+          <span className="newtag">{t("newTag")}</span>
+          <span className="newrun"><span className="newtrack">{[0, 1].map(i => <span key={i} aria-hidden={i ? "true" : undefined}>🌶️ {t("pickleNewText")} &nbsp;•&nbsp; </span>)}</span></span>
+        </button>
 
         <ReviewBar />
 

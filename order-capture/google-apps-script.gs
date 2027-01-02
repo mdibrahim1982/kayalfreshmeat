@@ -1845,13 +1845,22 @@ function doPost(e) {
   var review = reviewRoute_(e);
   if (review) { return review; }
   // The store is closed for this delivery date: nothing is saved and the website shows the closing message
-  if (storeIsClosed_()) { var cl = storeClosure_(); return json_({ success: false, error: "store_closed", message: cl.message, date: cl.date }); }
+  // (the admin can still order to test the website: the admin key comes in the order's body as "testKey", is checked here, and the order is marked)
+  var testOrder = false;
+  if (storeIsClosed_()) {
+    var td = null;
+    try { td = JSON.parse(e.postData.contents); } catch (errT) { td = null; }
+    if (td && td.testKey && analyticsAuth_({ key: td.testKey }) === null && ROLE_ === "admin") { testOrder = true; }
+    else { var cl = storeClosure_(); return json_({ success: false, error: "store_closed", message: cl.message, date: cl.date }); }
+  }
   var lock = LockService.getScriptLock();
   lock.waitLock(20000);
   try {
     var d = JSON.parse(e.postData.contents);
+    if (testOrder) { d.notes = "[TEST ORDER] " + String(d.notes || ""); }
+    delete d.testKey;
     var countNow = saveOrder_(d);
-    var missing = countNow ? addOrdered_(d.itemDetails, 1) : [];
+    var missing = countNow && !testOrder ? addOrdered_(d.itemDetails, 1) : [];   // a test order does not use up the weekly stock
     // Optional email alert - remove the // to use:
     // MailApp.sendEmail("your-email@example.com", "Order #" + d.orderId + " - " + d.status, d.name + " " + d.mobile + "\n" + d.items + "\nTotal: " + d.total);
     return json_({ success: true, notFoundInProducts: missing });

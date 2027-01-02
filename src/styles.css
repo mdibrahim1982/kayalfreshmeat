@@ -660,3 +660,19 @@ footer .copy{display:block;color:var(--mute);font-size:.72rem;margin-top:4px}
 
 .rv-tr{margin-right:14px}.rv-tr:disabled{opacity:.6;cursor:wait}
 .rv-card .rv-readmore{display:inline-block}
+
+/* "NEW" scrolling strip for the beef pickle (tap = jump to the item) */
+.newpick{display:flex;align-items:center;gap:8px;width:100%;margin:8px 0;padding:6px 8px;border:2px solid var(--yellow);border-radius:12px;background:var(--green);color:#fff;font:inherit;font-weight:600;font-size:.9rem;cursor:pointer;text-align:left}
+.newpick .newtag{flex:none;background:var(--red);color:#fff;border-radius:8px;padding:2px 8px;font-size:.78rem;font-weight:800;letter-spacing:.04em}
+.newpick .newrun{flex:1;min-width:0;overflow:hidden;white-space:nowrap}
+.newpick .newtrack{display:inline-block;animation:newscroll 22s linear infinite}
+.newpick:hover .newtrack,.newpick:active .newtrack{animation-play-state:paused}
+@keyframes newscroll{from{transform:translateX(0)}to{transform:translateX(-50%)}}
+@media (prefers-reduced-motion:reduce){.newpick .newtrack{animation:none}.newpick .newrun{overflow-x:auto}}
+
+/* admin test mode box (#test) */
+.testbox{margin:8px 0;padding:8px 10px;border:2px dashed #7c3aed;border-radius:12px;background:#f5f0ff;color:#3b1d78;font-size:.88rem}
+.testbox form{display:flex;gap:8px;align-items:center;flex-wrap:wrap}
+.testbox input{flex:1;min-width:120px;padding:6px 8px;border:1px solid #b9a5e6;border-radius:8px;font:inherit}
+.testbox .btn{margin-left:8px;padding:5px 12px;font-size:.85rem}
+.testbox form .btn{margin-left:0}
