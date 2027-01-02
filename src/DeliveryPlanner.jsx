@@ -408,7 +408,7 @@ export default function DeliveryPlanner() {
   const totals = useMemo(() => groupCurry(itemTotals(allEntries, LINES), allEntries, LINES), [allEntries]);
   const rawTotals = useMemo(() => itemTotals(allEntries, LINES), [allEntries]);   // un-grouped, for the supplier bill
   // Leg meat / neck meat that customers asked for in their order notes: a block below the மொத்த கறி rows
-  const cuts = useMemo(() => cutOrders(allEntries), [allEntries]);
+  const cuts = useMemo(() => cutOrders(allEntries, LINES), [allEntries]);
   const totalsView = useMemo(() => {
     const extra = [["leg", "கால் கறி (leg meat)"], ["neck", "கழுத்து கறி (neck meat)"]].filter(([k]) => cuts[k].length)
       .map(([k, name]) => ({ key: k + "-cut", name, kind: "kg", quantity: +cuts[k].reduce((s, w) => s + w.kg, 0).toFixed(3), line: null, child: true, split: true, orders: cuts[k].length, who: cuts[k] }));
@@ -416,7 +416,7 @@ export default function DeliveryPlanner() {
     // normally under மொத்த கறி; when no beef / boneless / minced was ordered, as a block of its own at the end
     return totals.some(t => t.group) ? totals.map(t => (t.group ? { ...t, splitRows: extra } : t)) : [...totals, { key: "cuts-only", name: "", cutsOnly: true, splitRows: extra }];
   }, [totals, cuts]);
-  const totalsText = useMemo(() => `Kayal Fresh Meat – items needed for ${longDate(date)}\n\n` + totalsView.map((t, i) => t.cutsOnly ? `Asked in the add-on / order notes:` + t.splitRows.map(x => `\n   • ${x.name} – ${x.quantity > 0 ? qtyLabel(x) : "kg not written"} (${x.who.map(w => `${w.name}: ${w.kg > 0 ? qtyLabel({ kind: "kg", quantity: w.kg }) : "kg not written"}`).join("; ")})`).join("") : `${i + 1}. ${t.name} – ${qtyLabel(t)}` + (t.parts ? t.parts.map(x => `\n   • ${x.name} – ${qtyLabel(x)}`).join("") : "") + (t.splitRows ? `\n   Asked in the add-on / order notes:` + t.splitRows.map(x => `\n   • ${x.name} – ${x.quantity > 0 ? qtyLabel(x) : "kg not written"} (${x.who.map(w => `${w.name}: ${w.kg > 0 ? qtyLabel({ kind: "kg", quantity: w.kg }) : "kg not written"}`).join("; ")})`).join("") : "")).join("\n"), [totalsView, date]);
+  const totalsText = useMemo(() => `Kayal Fresh Meat – items needed for ${longDate(date)}\n\n` + totalsView.map((t, i) => t.cutsOnly ? `Asked in the add-on / order notes:` + t.splitRows.map(x => `\n   • ${x.name} – ${x.quantity > 0 ? qtyLabel(x) : "no meat weight in the order"} (${x.who.map(w => `${w.name}: ${w.kg > 0 ? qtyLabel({ kind: "kg", quantity: w.kg }) : "no meat weight in the order"}`).join("; ")})`).join("") : `${i + 1}. ${t.name} – ${qtyLabel(t)}` + (t.parts ? t.parts.map(x => `\n   • ${x.name} – ${qtyLabel(x)}`).join("") : "") + (t.splitRows ? `\n   Asked in the add-on / order notes:` + t.splitRows.map(x => `\n   • ${x.name} – ${x.quantity > 0 ? qtyLabel(x) : "no meat weight in the order"} (${x.who.map(w => `${w.name}: ${w.kg > 0 ? qtyLabel({ kind: "kg", quantity: w.kg }) : "no meat weight in the order"}`).join("; ")})`).join("") : "")).join("\n"), [totalsView, date]);
   const clearErr = k => { if (errs[k]) setErrs({ ...errs, [k]: undefined }); }; // a message disappears as soon as the field is corrected
   const up = k => e => { setF({ ...f, [k]: e.target.value }); clearErr(k); };
 
@@ -1142,9 +1142,9 @@ export default function DeliveryPlanner() {
                     t.hdr ? <tr key="split-hdr" className="dp-splithdr"><td></td><td colSpan={2}>Asked in the add-on / order notes</td></tr> :
                     <tr key={(t.child ? "c-" : "") + t.key} className={t.group ? "dp-grouprow" : t.split ? "dp-splitrow" : t.child ? "dp-childrow" : undefined}>
                       <td className="dp-no">{t.child ? "" : all.slice(0, i + 1).filter(x => !x.child).length}</td>
-                      <td>{t.split ? "• " : t.child ? "↳ " : ""}{t.name}{t.split && t.who.map(w => <small className="dp-who" key={w.id}>{w.name} – “{w.note}”{w.kg > 0 ? ` · ${qtyLabel({ kind: "kg", quantity: w.kg })}` : " · kg not written"}</small>)}</td>
+                      <td>{t.split ? "• " : t.child ? "↳ " : ""}{t.name}{t.split && t.who.map(w => <small className="dp-who" key={w.id}>{w.name} – “{w.note}”{w.kg > 0 ? ` · ${qtyLabel({ kind: "kg", quantity: w.kg })}` : " · no meat weight in the order"}</small>)}</td>
                       {t.split
-                        ? <td><b>{t.quantity > 0 ? qtyLabel(t) : "kg not written"}</b><small className="dp-ords"> · {t.orders} order{t.orders === 1 ? "" : "s"}</small></td>
+                        ? <td><b>{t.quantity > 0 ? qtyLabel(t) : "no meat weight in the order"}</b><small className="dp-ords"> · {t.orders} order{t.orders === 1 ? "" : "s"}</small></td>
                         : <td><b>{qtyLabel(t)}</b>{t.kind === "kg" && <small> ({t.quantity} kg)</small>}<small className="dp-ords"> · {t.orders} order{t.orders === 1 ? "" : "s"}</small></td>}
                     </tr>
                   ))}

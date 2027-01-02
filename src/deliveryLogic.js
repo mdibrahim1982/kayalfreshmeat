@@ -325,35 +325,26 @@ export function itemTotals(entries, lines) {
 // Tamil, English and Tanglish spellings. "கால் கிலோ" (quarter kilo) is NOT a leg-meat request, so "கால்" must be followed by கறி / இறைச்சி.
 const LEG_RE = /கால்\s*(?:கறி|இறைச்சி|பகுதி|பீஸ்)|\blegs?\b|\bkaa?l+\s*kaa?ri\b|\bleg\s*meat\b/i;
 const NECK_RE = /கழுத்து|கழுத்தி|\bneck\b|\bka(?:zh|l)u(?:tth|th|t)u/i;
-// How many kg was written next to the cut: "2 kg", "1.5kg", "500 g", "அரை கிலோ", "quarter kg" ... (each amount goes to the nearest cut in the note)
-const CUT_RE = { leg: new RegExp("(?:" + LEG_RE.source + ")(?:\\s*(?:meat|pieces?|கறி))?", "gi"), neck: new RegExp("(?:" + NECK_RE.source + ")(?:\\s*(?:meat|pieces?|கறி))?", "gi") };
-const QTY_NUM_RE = /(\d+(?:\.\d+)?|\d+\s*\/\s*\d+)\s*(kgs?|kilos?|கிலோ|கிராம்|கிராம|grams?|gms?|g)(?![a-z\u0B80-\u0BFF])/gi;
-const QTY_WORD_RE = /(அரை|half|முக்கால்|ஒன்றரை|quarter|கால்|ஒரு|one)\s*(?:kg|kilo|கிலோ)/gi;
-const WORD_KG = { "அரை": 0.5, half: 0.5, "முக்கால்": 0.75, "ஒன்றரை": 1.5, quarter: 0.25, "கால்": 0.25, "ஒரு": 1, one: 1 };
-function cutKg(note) {
-  const amounts = [], spots = { leg: [], neck: [] };
-  let m;
-  const num = t => (t.includes("/") ? t.split("/").reduce((a, b) => Number(a) / Number(b)) : Number(t));
-  QTY_NUM_RE.lastIndex = 0; while ((m = QTY_NUM_RE.exec(note))) { const n = num(m[1].replace(/\s+/g, "")), grams = /^(கிராம்|கிராம|gram|gm|g)/i.test(m[2]); amounts.push({ at: m.index, end: m.index + m[0].length, kg: grams ? n / 1000 : n }); }
-  QTY_WORD_RE.lastIndex = 0; while ((m = QTY_WORD_RE.exec(note))) amounts.push({ at: m.index, end: m.index + m[0].length, kg: WORD_KG[m[1].toLowerCase()] });
-  Object.keys(CUT_RE).forEach(k => { const re = CUT_RE[k]; re.lastIndex = 0; while ((m = re.exec(note))) { spots[k].push({ start: m.index, end: m.index + m[0].length }); if (m[0].length === 0) re.lastIndex++; } });
-  const out = { leg: 0, neck: 0 };
-  amounts.forEach(a => {
-    let best = null, dist = Infinity;
-    Object.keys(spots).forEach(k => spots[k].forEach(p => { const d = p.end <= a.at ? a.at - p.end - 0.5 : Math.max(0, p.start - a.end); if (d < dist) { dist = d; best = k; } }));   // "leg meat 2 kg" (cut first) wins a tie over "2 kg leg meat"
-    if (best && a.kg > 0 && a.kg <= 50) out[best] = +(out[best] + a.kg).toFixed(3);
+// The kg of a leg / neck request is the weight of the meat the customer ordered in that order (beef + தனி கறி + கொத்துக்கறி).
+// If one order asks for both cuts the ordered weight is shared equally between them.
+function curryKg(en, lines) {
+  let kg = 0;
+  (en.items || []).forEach(it => {
+    const line = (it.id && lines.find(l => l.id === it.id)) || lineForItem(it, lines);
+    if (line && CURRY_IDS.includes(line.id)) kg += it.quantity > 0 ? it.quantity : qtyFromText(it.qtyText);
   });
-  return out;
+  return +kg.toFixed(3);
 }
-export function cutOrders(entries) {
+export function cutOrders(entries, lines) {
   const out = { leg: [], neck: [] };
   (entries || []).forEach(en => {
     // the planner's "Add-on" box and the customer's special instructions first; customers also type such requests in the landmark / address box by mistake
     const note = [en.addOn, en.notes, en.landmark, en.address].map(x => String(x || "").trim()).filter(Boolean).find(x => LEG_RE.test(x) || NECK_RE.test(x));
     if (!note) return;
-    const kg = cutKg(note);
-    if (LEG_RE.test(note)) out.leg.push({ id: en.id, name: en.name, note, kg: kg.leg });
-    if (NECK_RE.test(note)) out.neck.push({ id: en.id, name: en.name, note, kg: kg.neck });
+    const isLeg = LEG_RE.test(note), isNeck = NECK_RE.test(note);
+    const kg = +(curryKg(en, lines || []) / ((isLeg ? 1 : 0) + (isNeck ? 1 : 0))).toFixed(3);
+    if (isLeg) out.leg.push({ id: en.id, name: en.name, note, kg });
+    if (isNeck) out.neck.push({ id: en.id, name: en.name, note, kg });
   });
   return out;
 }
