@@ -6,7 +6,7 @@ import { ZONES, STREET_OPTIONS, OTHER_STREET, UNASSIGNED, HOME_PICKUP, zoneOfStr
 import { PRODUCT_EN } from "./i18n.jsx";
 import Combo from "./Combo.jsx";
 import { waPayUrl, canRequestPay, orderRef, waThanksUrl, canThank } from "./payLink.js";
-import { buildItems, sumItems, incQty, decQty, chargeSuggested, validateEntry, groupByZone, nextSundayISO, longDate, filterOptions, norm, websiteEntry, isUrl, lineForItem, qtyFromText, itemTotals, groupCurry, isNewOrder, matchStreet, composeAddress, mapLinkOf, PACKS, packOk, packShort, packFromText, PAY_STATUSES, PREPAID, payStatusOf, isPaidStatus, cashFlow } from "./deliveryLogic.js";
+import { buildItems, sumItems, incQty, decQty, chargeSuggested, validateEntry, groupByZone, nextSundayISO, longDate, filterOptions, norm, websiteEntry, isUrl, lineForItem, qtyFromText, itemTotals, groupCurry, cutOrders, isNewOrder, matchStreet, composeAddress, mapLinkOf, PACKS, packOk, packShort, packFromText, PAY_STATUSES, PREPAID, payStatusOf, isPaidStatus, cashFlow } from "./deliveryLogic.js";
 import Stickers from "./Stickers.jsx";
 import SupplierBill from "./SupplierBill.jsx";
 import ProfitLoss from "./ProfitLoss.jsx";
@@ -407,14 +407,14 @@ export default function DeliveryPlanner() {
   };
   const totals = useMemo(() => groupCurry(itemTotals(allEntries, LINES), allEntries, LINES), [allEntries]);
   const rawTotals = useMemo(() => itemTotals(allEntries, LINES), [allEntries]);   // un-grouped, for the supplier bill
-  // Leg meat / neck meat: how the meat bought from the supplier splits up (typed in the supplier bill); shown under மொத்த கறி
-  const [meatSplit, setMeatSplit] = useState({ leg: 0, neck: 0 });
+  // Leg meat / neck meat that customers asked for in their order notes: a block below the மொத்த கறி rows
+  const cuts = useMemo(() => cutOrders(allEntries), [allEntries]);
   const totalsView = useMemo(() => {
-    const extra = [["leg", "கால் கறி (leg meat)"], ["neck", "கழுத்து கறி (neck meat)"]].filter(([k]) => meatSplit[k] > 0)
-      .map(([k, name]) => ({ key: k + "-split", name, kind: "kg", quantity: meatSplit[k], line: null, child: true, split: true }));
-    return extra.length ? totals.map(t => (t.group ? { ...t, splitRows: extra } : t)) : totals;   // its own block below the மொத்த கறி rows
-  }, [totals, meatSplit]);
-  const totalsText = useMemo(() => `Kayal Fresh Meat – items needed for ${longDate(date)}\n\n` + totalsView.map((t, i) => `${i + 1}. ${t.name} – ${qtyLabel(t)}` + (t.parts ? t.parts.map(x => `\n   • ${x.name} – ${qtyLabel(x)}`).join("") : "") + (t.splitRows ? `\n   Meat split (supplier bill):` + t.splitRows.map(x => `\n   • ${x.name} – ${qtyLabel(x)}`).join("") : "")).join("\n"), [totalsView, date]);
+    const extra = [["leg", "கால் கறி (leg meat)"], ["neck", "கழுத்து கறி (neck meat)"]].filter(([k]) => cuts[k].length)
+      .map(([k, name]) => ({ key: k + "-cut", name, kind: "kg", quantity: 0, line: null, child: true, split: true, orders: cuts[k].length, who: cuts[k] }));
+    return extra.length ? totals.map(t => (t.group ? { ...t, splitRows: extra } : t)) : totals;
+  }, [totals, cuts]);
+  const totalsText = useMemo(() => `Kayal Fresh Meat – items needed for ${longDate(date)}\n\n` + totalsView.map((t, i) => `${i + 1}. ${t.name} – ${qtyLabel(t)}` + (t.parts ? t.parts.map(x => `\n   • ${x.name} – ${qtyLabel(x)}`).join("") : "") + (t.splitRows ? `\n   Asked in the order notes:` + t.splitRows.map(x => `\n   • ${x.name} – ${x.orders} order${x.orders === 1 ? "" : "s"} (${x.who.map(w => `${w.name}: ${w.note}`).join("; ")})`).join("") : "")).join("\n"), [totalsView, date]);
   const clearErr = k => { if (errs[k]) setErrs({ ...errs, [k]: undefined }); }; // a message disappears as soon as the field is corrected
   const up = k => e => { setF({ ...f, [k]: e.target.value }); clearErr(k); };
 
@@ -1137,11 +1137,13 @@ export default function DeliveryPlanner() {
                 <thead><tr><th className="dp-no">No.</th><th>Item</th><th>Total</th></tr></thead>
                 <tbody>
                   {totalsView.flatMap(t => [t, ...(t.parts || []), ...(t.splitRows ? [{ key: "split-hdr", hdr: true, child: true }, ...t.splitRows] : [])]).map((t, i, all) => (
-                    t.hdr ? <tr key="split-hdr" className="dp-splithdr"><td></td><td colSpan={2}>Meat split · from the supplier bill</td></tr> :
+                    t.hdr ? <tr key="split-hdr" className="dp-splithdr"><td></td><td colSpan={2}>Asked in the order notes</td></tr> :
                     <tr key={(t.child ? "c-" : "") + t.key} className={t.group ? "dp-grouprow" : t.split ? "dp-splitrow" : t.child ? "dp-childrow" : undefined}>
                       <td className="dp-no">{t.child ? "" : all.slice(0, i + 1).filter(x => !x.child).length}</td>
-                      <td>{t.split ? "• " : t.child ? "↳ " : ""}{t.name}</td>
-                      <td><b>{qtyLabel(t)}</b>{t.kind === "kg" && <small> ({t.quantity} kg)</small>}<small className="dp-ords">{t.split ? "" : ` · ${t.orders} order${t.orders === 1 ? "" : "s"}`}</small></td>
+                      <td>{t.split ? "• " : t.child ? "↳ " : ""}{t.name}{t.split && t.who.map(w => <small className="dp-who" key={w.id}>{w.name} – “{w.note}”</small>)}</td>
+                      {t.split
+                        ? <td><b>{t.orders} order{t.orders === 1 ? "" : "s"}</b></td>
+                        : <td><b>{qtyLabel(t)}</b>{t.kind === "kg" && <small> ({t.quantity} kg)</small>}<small className="dp-ords"> · {t.orders} order{t.orders === 1 ? "" : "s"}</small></td>}
                     </tr>
                   ))}
                 </tbody>
@@ -1154,7 +1156,7 @@ export default function DeliveryPlanner() {
             </section>
           )}
           {activeTab === TOTALS_TAB && groups.length > 0 && !rep && (
-            <SupplierBill date={date} longDate={longDate} totals={rawTotals} call={(type, payload) => adminCall(type, key, payload)} copyText={copyText} onNotice={setNotice} onError={setError} onSplit={setMeatSplit} />
+            <SupplierBill date={date} longDate={longDate} totals={rawTotals} call={(type, payload) => adminCall(type, key, payload)} copyText={copyText} onNotice={setNotice} onError={setError} />
           )}
           {groups.length > 0 && !special && !shown.length && <div className="dp-card">{oqOn ? `No order matches “${oq.trim()}” on this date.` : `No pending ${activeZone === HOME_PICKUP ? "home pickup" : activeZone} orders for this date.`}</div>}
           {shown.map(g => (

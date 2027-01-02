@@ -321,6 +321,22 @@ export function itemTotals(entries, lines) {
   return [...map.values()].filter(r => r.quantity > 0).sort((a, b) => (order.has(a.key) ? order.get(a.key) : 1e6) - (order.has(b.key) ? order.get(b.key) : 1e6) || a.name.localeCompare(b.name));
 }
 
+// ---- Leg meat / neck meat asked for in the order notes ("Special instructions") -----------------------------
+// Tamil, English and Tanglish spellings. "கால் கிலோ" (quarter kilo) is NOT a leg-meat request, so "கால்" must be followed by கறி / இறைச்சி.
+const LEG_RE = /கால்\s*(?:கறி|இறைச்சி|பகுதி|பீஸ்)|\blegs?\b|\bkaa?l+\s*kaa?ri\b|\bleg\s*meat\b/i;
+const NECK_RE = /கழுத்து|கழுத்தி|\bneck\b|\bka(?:zh|l)u(?:tth|th|t)u/i;
+export function cutOrders(entries) {
+  const out = { leg: [], neck: [] };
+  (entries || []).forEach(en => {
+    const note = String(en.notes || "").trim();
+    if (!note) return;
+    const who = { id: en.id, name: en.name, note };
+    if (LEG_RE.test(note)) out.leg.push(who);
+    if (NECK_RE.test(note)) out.neck.push(who);
+  });
+  return out;
+}
+
 // ---- "மொத்த கறி": beef + தனி கறி + கொத்துக்கறி shown as ONE row in the items-needed list ----------------
 export const CURRY_IDS = ["beef", "thanikari", "kottu"];
 export const CURRY_NAME = "மொத்த கறி";

@@ -37,7 +37,7 @@ function buildRows(rows) {
   return out;
 }
 
-export default function SupplierBill({ date, longDate, totals, call, copyText, onNotice, onError, onSplit }) {
+export default function SupplierBill({ date, longDate, totals, call, copyText, onNotice, onError }) {
   const base = useMemo(() => buildRows(totals), [totals]);
   const [vals, setVals] = useState({});          // key -> { qty, price } as typed (strings)
   const [custom, setCustom] = useState([]);      // extra items: { key, name, unit, qty, price }
@@ -46,21 +46,18 @@ export default function SupplierBill({ date, longDate, totals, call, copyText, o
   const [saved, setSaved] = useState(null);      // { savedAt } of the last saved bill
   const [dirty, setDirty] = useState(false);
   const [busy, setBusy] = useState(false);
-  const [split, setSplit] = useState({ leg: "", neck: "" });   // of the meat bought: leg meat kg + neck meat kg (optional)
-  useEffect(() => { if (onSplit) onSplit({ leg: num(split.leg), neck: num(split.neck) }); }, [split.leg, split.neck]);   // eslint-disable-line react-hooks/exhaustive-deps
-  useEffect(() => () => { if (onSplit) onSplit({ leg: 0, neck: 0 }); }, []);   // eslint-disable-line react-hooks/exhaustive-deps
 
   // load the saved bill of this date
   useEffect(() => {
     let live = true;
-    setVals({}); setCustom([]); setGone([]); setSaved(null); setDirty(false); setSplit({ leg: "", neck: "" });
+    setVals({}); setCustom([]); setGone([]); setSaved(null); setDirty(false);
     call("delivery-supplier-get", { date }).then(r => {
       if (live && r && r.success && r.lastPrices) setLast(r.lastPrices);
       if (!live || !r || !r.success || !r.saved) return;
       const v = {}, c = [], g = [];
       (r.rows || []).forEach(x => {
         if (x.custom) c.push({ key: x.key, name: x.name, unit: x.unit, qty: trim(x.qty), price: trim(x.price) });
-        else { v[x.key] = { qty: trim(x.qty), price: trim(x.price) }; g.push(x); if (x.key === "meat") setSplit({ leg: x.leg > 0 ? trim(x.leg) : "", neck: x.neck > 0 ? trim(x.neck) : "" }); }
+        else { v[x.key] = { qty: trim(x.qty), price: trim(x.price) }; g.push(x); }
       });
       setVals(v); setCustom(c); setGone(g); setSaved({ savedAt: r.savedAt });
     }).catch(() => {});
@@ -92,7 +89,7 @@ export default function SupplierBill({ date, longDate, totals, call, copyText, o
   const addCustom = () => { setCustom(a => [...a, { key: "x" + Date.now(), name: "", unit: "kg", qty: "", price: "" }]); setDirty(true); };
   const refill = () => { setVals({}); setDirty(true); };
 
-  const payloadRows = () => lines.filter(l => l.custom ? l.name.trim() || num(l.qty) : true).map(l => ({ key: l.key, name: l.name.trim() || "Other item", unit: l.unit, ordered: l.ordered, qty: num(l.qty), price: num(l.price), custom: !!l.custom, ...(l.key === "meat" ? { leg: num(split.leg), neck: num(split.neck) } : {}) }));
+  const payloadRows = () => lines.filter(l => l.custom ? l.name.trim() || num(l.qty) : true).map(l => ({ key: l.key, name: l.name.trim() || "Other item", unit: l.unit, ordered: l.ordered, qty: num(l.qty), price: num(l.price), custom: !!l.custom }));
   async function save() {
     if (busy) return;
     setBusy(true); onError("");
@@ -104,7 +101,6 @@ export default function SupplierBill({ date, longDate, totals, call, copyText, o
     setBusy(false);
   }
   const kgT = n => `${trim(num(n))} kg`;
-  const legNeckText = () => [num(split.leg) > 0 && `    • Leg meat – ${kgT(split.leg)}`, num(split.neck) > 0 && `    • Neck meat – ${kgT(split.neck)}`].filter(Boolean);
   const billText = () => {
     const out = [`Kayal Fresh Meat – supplier bill for ${longDate(date)}`, ""];
     const done = new Set();
@@ -113,9 +109,9 @@ export default function SupplierBill({ date, longDate, totals, call, copyText, o
       if (done.has(l.key)) return;
       const g = rateGroups.find(x => x.ls.includes(l));
       if (g) {
-        g.ls.forEach(x => { out.push(`${++no}. ${x.name.split(" – ")[0]} – ${kgT(x.qty)}`); if (x.key === "meat") legNeckText().forEach(t => out.push(t)); done.add(x.key); });
+        g.ls.forEach(x => { out.push(`${++no}. ${x.name.split(" – ")[0]} – ${kgT(x.qty)}`); done.add(x.key); });
         out.push(`    Rate (${trim(g.kg)} × ${trim(g.price)}) – ${rupee(g.amt)}`);
-      } else if (l.unit === "kg") { out.push(`${++no}. ${l.name.split(" – ")[0]} – ${kgT(l.qty)} × ${rupee(num(l.price))} = ${rupee(amount(l))}`); if (l.key === "meat") legNeckText().forEach(t => out.push(t)); }
+      } else if (l.unit === "kg") out.push(`${++no}. ${l.name.split(" – ")[0]} – ${kgT(l.qty)} × ${rupee(num(l.price))} = ${rupee(amount(l))}`);
       else out.push(`${++no}. ${l.name.split(" – ")[0]} (${trim(num(l.qty))}) – ${rupee(amount(l))} (per piece ${rupee(num(l.price))})`);
       done.add(l.key);
     });
@@ -143,17 +139,6 @@ export default function SupplierBill({ date, longDate, totals, call, copyText, o
               </label>
               <div className="dp-sup-amt"><span>Amount</span><b>{rupee(amount(l))}</b></div>
             </div>
-            {l.key === "meat" && (
-              <div className="dp-sup-grid dp-sup-split">
-                <label>↳ Leg meat (kg)
-                  <input inputMode="decimal" placeholder="optional" value={split.leg} onChange={e => { setSplit(s => ({ ...s, leg: e.target.value })); setDirty(true); }} />
-                </label>
-                <label>↳ Neck meat (kg)
-                  <input inputMode="decimal" placeholder="optional" value={split.neck} onChange={e => { setSplit(s => ({ ...s, neck: e.target.value })); setDirty(true); }} />
-                </label>
-                <div className="dp-sup-amt"><span>Rest</span><b>{trim(Math.max(0, num(l.qty) - num(split.leg) - num(split.neck)))} kg</b></div>
-              </div>
-            )}
             {l.custom && (
               <div className="dp-sup-cx">
                 <select aria-label="Unit" value={l.unit} onChange={e => setCust(l.key, "unit", e.target.value)}><option value="kg">per kg</option><option value="pc">per piece</option></select>
@@ -163,12 +148,6 @@ export default function SupplierBill({ date, longDate, totals, call, copyText, o
           </div>
         ))}
       </div>
-      {rateGroups.map(g => (
-        <div className="dp-sup-rate" key={g.price}>
-          <span>{g.ls.map(l => l.name.split(" – ")[0]).join(" + ")}</span>
-          <b>{trim(g.kg)} kg × {rupee(g.price)} = {rupee(g.amt)}</b>
-        </div>
-      ))}
       <div className="dp-sup-total"><span>Total to pay the supplier</span><b>{rupee(total)}</b></div>
       <div className="dp-totals-actions">
         <button className="btn sm" onClick={save} disabled={busy}>{busy ? "Saving…" : "💾 Save bill"}</button>{" "}
