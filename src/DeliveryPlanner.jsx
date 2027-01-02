@@ -412,9 +412,11 @@ export default function DeliveryPlanner() {
   const totalsView = useMemo(() => {
     const extra = [["leg", "கால் கறி (leg meat)"], ["neck", "கழுத்து கறி (neck meat)"]].filter(([k]) => cuts[k].length)
       .map(([k, name]) => ({ key: k + "-cut", name, kind: "kg", quantity: 0, line: null, child: true, split: true, orders: cuts[k].length, who: cuts[k] }));
-    return extra.length ? totals.map(t => (t.group ? { ...t, splitRows: extra } : t)) : totals;
+    if (!extra.length) return totals;
+    // normally under மொத்த கறி; when no beef / boneless / minced was ordered, as a block of its own at the end
+    return totals.some(t => t.group) ? totals.map(t => (t.group ? { ...t, splitRows: extra } : t)) : [...totals, { key: "cuts-only", name: "", cutsOnly: true, splitRows: extra }];
   }, [totals, cuts]);
-  const totalsText = useMemo(() => `Kayal Fresh Meat – items needed for ${longDate(date)}\n\n` + totalsView.map((t, i) => `${i + 1}. ${t.name} – ${qtyLabel(t)}` + (t.parts ? t.parts.map(x => `\n   • ${x.name} – ${qtyLabel(x)}`).join("") : "") + (t.splitRows ? `\n   Asked in the order notes:` + t.splitRows.map(x => `\n   • ${x.name} – ${x.orders} order${x.orders === 1 ? "" : "s"} (${x.who.map(w => `${w.name}: ${w.note}`).join("; ")})`).join("") : "")).join("\n"), [totalsView, date]);
+  const totalsText = useMemo(() => `Kayal Fresh Meat – items needed for ${longDate(date)}\n\n` + totalsView.map((t, i) => t.cutsOnly ? `Asked in the order notes:` + t.splitRows.map(x => `\n   • ${x.name} – ${x.orders} order${x.orders === 1 ? "" : "s"} (${x.who.map(w => `${w.name}: ${w.note}`).join("; ")})`).join("") : `${i + 1}. ${t.name} – ${qtyLabel(t)}` + (t.parts ? t.parts.map(x => `\n   • ${x.name} – ${qtyLabel(x)}`).join("") : "") + (t.splitRows ? `\n   Asked in the order notes:` + t.splitRows.map(x => `\n   • ${x.name} – ${x.orders} order${x.orders === 1 ? "" : "s"} (${x.who.map(w => `${w.name}: ${w.note}`).join("; ")})`).join("") : "")).join("\n"), [totalsView, date]);
   const clearErr = k => { if (errs[k]) setErrs({ ...errs, [k]: undefined }); }; // a message disappears as soon as the field is corrected
   const up = k => e => { setF({ ...f, [k]: e.target.value }); clearErr(k); };
 
@@ -1136,7 +1138,7 @@ export default function DeliveryPlanner() {
               <table>
                 <thead><tr><th className="dp-no">No.</th><th>Item</th><th>Total</th></tr></thead>
                 <tbody>
-                  {totalsView.flatMap(t => [t, ...(t.parts || []), ...(t.splitRows ? [{ key: "split-hdr", hdr: true, child: true }, ...t.splitRows] : [])]).map((t, i, all) => (
+                  {totalsView.flatMap(t => [...(t.cutsOnly ? [] : [t]), ...(t.parts || []), ...(t.splitRows ? [{ key: "split-hdr", hdr: true, child: true }, ...t.splitRows] : [])]).map((t, i, all) => (
                     t.hdr ? <tr key="split-hdr" className="dp-splithdr"><td></td><td colSpan={2}>Asked in the order notes</td></tr> :
                     <tr key={(t.child ? "c-" : "") + t.key} className={t.group ? "dp-grouprow" : t.split ? "dp-splitrow" : t.child ? "dp-childrow" : undefined}>
                       <td className="dp-no">{t.child ? "" : all.slice(0, i + 1).filter(x => !x.child).length}</td>
