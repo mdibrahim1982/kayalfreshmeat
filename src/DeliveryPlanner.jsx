@@ -416,7 +416,7 @@ export default function DeliveryPlanner() {
     // normally under மொத்த கறி; when no beef / boneless / minced was ordered, as a block of its own at the end
     return totals.some(t => t.group) ? totals.map(t => (t.group ? { ...t, splitRows: extra } : t)) : [...totals, { key: "cuts-only", name: "", cutsOnly: true, splitRows: extra }];
   }, [totals, cuts]);
-  const totalsText = useMemo(() => `Kayal Fresh Meat – items needed for ${longDate(date)}\n\n` + totalsView.map((t, i) => t.cutsOnly ? `Asked in the order notes:` + t.splitRows.map(x => `\n   • ${x.name} – ${x.orders} order${x.orders === 1 ? "" : "s"} (${x.who.map(w => `${w.name}: ${w.note}`).join("; ")})`).join("") : `${i + 1}. ${t.name} – ${qtyLabel(t)}` + (t.parts ? t.parts.map(x => `\n   • ${x.name} – ${qtyLabel(x)}`).join("") : "") + (t.splitRows ? `\n   Asked in the order notes:` + t.splitRows.map(x => `\n   • ${x.name} – ${x.orders} order${x.orders === 1 ? "" : "s"} (${x.who.map(w => `${w.name}: ${w.note}`).join("; ")})`).join("") : "")).join("\n"), [totalsView, date]);
+  const totalsText = useMemo(() => `Kayal Fresh Meat – items needed for ${longDate(date)}\n\n` + totalsView.map((t, i) => t.cutsOnly ? `Asked in the add-on / order notes:` + t.splitRows.map(x => `\n   • ${x.name} – ${x.orders} order${x.orders === 1 ? "" : "s"} (${x.who.map(w => `${w.name}: ${w.note}`).join("; ")})`).join("") : `${i + 1}. ${t.name} – ${qtyLabel(t)}` + (t.parts ? t.parts.map(x => `\n   • ${x.name} – ${qtyLabel(x)}`).join("") : "") + (t.splitRows ? `\n   Asked in the add-on / order notes:` + t.splitRows.map(x => `\n   • ${x.name} – ${x.orders} order${x.orders === 1 ? "" : "s"} (${x.who.map(w => `${w.name}: ${w.note}`).join("; ")})`).join("") : "")).join("\n"), [totalsView, date]);
   const clearErr = k => { if (errs[k]) setErrs({ ...errs, [k]: undefined }); }; // a message disappears as soon as the field is corrected
   const up = k => e => { setF({ ...f, [k]: e.target.value }); clearErr(k); };
 
@@ -1139,7 +1139,7 @@ export default function DeliveryPlanner() {
                 <thead><tr><th className="dp-no">No.</th><th>Item</th><th>Total</th></tr></thead>
                 <tbody>
                   {totalsView.flatMap(t => [...(t.cutsOnly ? [] : [t]), ...(t.parts || []), ...(t.splitRows ? [{ key: "split-hdr", hdr: true, child: true }, ...t.splitRows] : [])]).map((t, i, all) => (
-                    t.hdr ? <tr key="split-hdr" className="dp-splithdr"><td></td><td colSpan={2}>Asked in the order notes</td></tr> :
+                    t.hdr ? <tr key="split-hdr" className="dp-splithdr"><td></td><td colSpan={2}>Asked in the add-on / order notes</td></tr> :
                     <tr key={(t.child ? "c-" : "") + t.key} className={t.group ? "dp-grouprow" : t.split ? "dp-splitrow" : t.child ? "dp-childrow" : undefined}>
                       <td className="dp-no">{t.child ? "" : all.slice(0, i + 1).filter(x => !x.child).length}</td>
                       <td>{t.split ? "• " : t.child ? "↳ " : ""}{t.name}{t.split && t.who.map(w => <small className="dp-who" key={w.id}>{w.name} – “{w.note}”</small>)}</td>

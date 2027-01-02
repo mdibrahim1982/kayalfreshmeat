@@ -328,8 +328,8 @@ const NECK_RE = /கழுத்து|கழுத்தி|\bneck\b|\bka(?:zh|
 export function cutOrders(entries) {
   const out = { leg: [], neck: [] };
   (entries || []).forEach(en => {
-    // the special-instructions box first; customers also type such requests in the landmark / address box by mistake
-    const note = [en.notes, en.landmark, en.address].map(x => String(x || "").trim()).filter(Boolean).find(x => LEG_RE.test(x) || NECK_RE.test(x));
+    // the planner's "Add-on" box and the customer's special instructions first; customers also type such requests in the landmark / address box by mistake
+    const note = [en.addOn, en.notes, en.landmark, en.address].map(x => String(x || "").trim()).filter(Boolean).find(x => LEG_RE.test(x) || NECK_RE.test(x));
     if (!note) return;
     const who = { id: en.id, name: en.name, note };
     if (LEG_RE.test(note)) out.leg.push(who);
