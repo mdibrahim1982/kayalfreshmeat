@@ -596,3 +596,7 @@ select.dp-undsel{border:2px solid #c53030;background:#fff;color:#9b1c1c;height:4
 .dp-bar i.ok{background:#2e8b57}.dp-bar i.no{background:#d64545}
 .dp-proglg{display:flex;flex-wrap:wrap;gap:4px 12px;font-size:.8rem;color:#555}
 .dp-proglg .ok{color:#1f6f3f;font-weight:600}.dp-proglg .no{color:#b02a2a;font-weight:600}.dp-proglg .pe{color:#8a6a00;font-weight:600}
+
+/* leg meat / neck meat: their own block below the மொத்த கறி rows */
+.dp-splithdr td{font-size:.76rem;font-weight:700;letter-spacing:.02em;color:#6a5a2a;background:#fff3cf;border-top:2px solid #e9c46a;padding-top:7px;padding-bottom:5px}
+.dp-splitrow td{background:#fffbea}

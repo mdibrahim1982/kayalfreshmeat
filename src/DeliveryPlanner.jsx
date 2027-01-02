@@ -412,9 +412,9 @@ export default function DeliveryPlanner() {
   const totalsView = useMemo(() => {
     const extra = [["leg", "கால் கறி (leg meat)"], ["neck", "கழுத்து கறி (neck meat)"]].filter(([k]) => meatSplit[k] > 0)
       .map(([k, name]) => ({ key: k + "-split", name, kind: "kg", quantity: meatSplit[k], line: null, child: true, split: true }));
-    return extra.length ? totals.map(t => (t.group ? { ...t, parts: [...(t.parts || []), ...extra] } : t)) : totals;
+    return extra.length ? totals.map(t => (t.group ? { ...t, splitRows: extra } : t)) : totals;   // its own block below the மொத்த கறி rows
   }, [totals, meatSplit]);
-  const totalsText = useMemo(() => `Kayal Fresh Meat – items needed for ${longDate(date)}\n\n` + totalsView.map((t, i) => `${i + 1}. ${t.name} – ${qtyLabel(t)}` + (t.parts ? t.parts.map(x => `\n   • ${x.name} – ${qtyLabel(x)}${x.split ? " (supplier bill)" : ""}`).join("") : "")).join("\n"), [totalsView, date]);
+  const totalsText = useMemo(() => `Kayal Fresh Meat – items needed for ${longDate(date)}\n\n` + totalsView.map((t, i) => `${i + 1}. ${t.name} – ${qtyLabel(t)}` + (t.parts ? t.parts.map(x => `\n   • ${x.name} – ${qtyLabel(x)}`).join("") : "") + (t.splitRows ? `\n   Meat split (supplier bill):` + t.splitRows.map(x => `\n   • ${x.name} – ${qtyLabel(x)}`).join("") : "")).join("\n"), [totalsView, date]);
   const clearErr = k => { if (errs[k]) setErrs({ ...errs, [k]: undefined }); }; // a message disappears as soon as the field is corrected
   const up = k => e => { setF({ ...f, [k]: e.target.value }); clearErr(k); };
 
@@ -1136,11 +1136,12 @@ export default function DeliveryPlanner() {
               <table>
                 <thead><tr><th className="dp-no">No.</th><th>Item</th><th>Total</th></tr></thead>
                 <tbody>
-                  {totalsView.flatMap(t => [t, ...(t.parts || [])]).map((t, i, all) => (
-                    <tr key={(t.child ? "c-" : "") + t.key} className={t.group ? "dp-grouprow" : t.child ? "dp-childrow" : undefined}>
+                  {totalsView.flatMap(t => [t, ...(t.parts || []), ...(t.splitRows ? [{ key: "split-hdr", hdr: true, child: true }, ...t.splitRows] : [])]).map((t, i, all) => (
+                    t.hdr ? <tr key="split-hdr" className="dp-splithdr"><td></td><td colSpan={2}>Meat split · from the supplier bill</td></tr> :
+                    <tr key={(t.child ? "c-" : "") + t.key} className={t.group ? "dp-grouprow" : t.split ? "dp-splitrow" : t.child ? "dp-childrow" : undefined}>
                       <td className="dp-no">{t.child ? "" : all.slice(0, i + 1).filter(x => !x.child).length}</td>
-                      <td>{t.child ? "↳ " : ""}{t.name}</td>
-                      <td><b>{qtyLabel(t)}</b>{t.kind === "kg" && <small> ({t.quantity} kg)</small>}<small className="dp-ords">{t.split ? " · received from the supplier" : ` · ${t.orders} order${t.orders === 1 ? "" : "s"}`}</small></td>
+                      <td>{t.split ? "• " : t.child ? "↳ " : ""}{t.name}</td>
+                      <td><b>{qtyLabel(t)}</b>{t.kind === "kg" && <small> ({t.quantity} kg)</small>}<small className="dp-ords">{t.split ? "" : ` · ${t.orders} order${t.orders === 1 ? "" : "s"}`}</small></td>
                     </tr>
                   ))}
                 </tbody>
