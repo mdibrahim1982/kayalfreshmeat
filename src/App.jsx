@@ -130,7 +130,7 @@ const SAVE_KEY = "kfm-order-v1";
 const loadSaved = () => { try { return JSON.parse(localStorage.getItem(SAVE_KEY)) || {}; } catch (e) { return {}; } };
 
 // Shown instead of the shop while the delivery window is closed (Saturday 9 pm -> Sunday 11.59 am)
-function ClosedPage() {
+function ClosedPage({ extra }) {
   const { lang, t } = useI18n();
   return (
     <div className="closedpage" role="alert">
@@ -142,6 +142,7 @@ function ClosedPage() {
         <h2>{t("closedTitle")}</h2>
         <p className="closed-ta">{t("closedMsg")}</p>
         {lang === "ta" && <p className="closed-en">{DICT.ta.closedMsgEn}</p>}
+        {extra}
       </div>
     </div>
   );
@@ -711,7 +712,21 @@ const next = async () => {
     completeOrder(COD_STATUS, t("errSave"));
   };
 
-  if (isDeliveryClosed(now) && !done && !confirming) return <ClosedPage />;
+  const testBoxEl = (testAsk || testKey) ? (
+    <div className="testbox" role="note">
+              {testKey ? (
+                <><b>🧪 Admin test mode</b> – the store can be ordered from even when closed. Test orders are saved with “[TEST ORDER]” in the notes (delete them in the Delivery Planner).
+                  <button type="button" className="btn" onClick={() => { setTestKey(""); setTestAsk(false); }}>Exit test mode</button></>
+              ) : (
+                <form onSubmit={ev => { ev.preventDefault(); if (testInput) { setTestKey(testInput); setTestInput(""); } }}>
+                  <b>🧪 Admin test mode</b>
+                  <input type="password" autoComplete="off" value={testInput} onChange={ev => setTestInput(ev.target.value)} placeholder="Admin key" aria-label="Admin key" />
+                  <button className="btn" type="submit">Start</button>
+                </form>
+              )}
+            </div>
+  ) : null;
+  if (isDeliveryClosed(now) && !testKey && !done && !confirming) return <ClosedPage extra={testBoxEl} />;
 
   if (done) return (
     <div className="wrap thanks" style={{ textAlign: "center", paddingTop: 40 }}>
@@ -766,22 +781,7 @@ const next = async () => {
           </div>
         </div>
       )}
-      {(testAsk || testKey) && (
-        <div className="wrap">
-          <div className="testbox" role="note">
-            {testKey ? (
-              <><b>🧪 Admin test mode</b> – the store can be ordered from even when closed. Test orders are saved with “[TEST ORDER]” in the notes (delete them in the Delivery Planner).
-                <button type="button" className="btn" onClick={() => { setTestKey(""); setTestAsk(false); }}>Exit test mode</button></>
-            ) : (
-              <form onSubmit={ev => { ev.preventDefault(); if (testInput) { setTestKey(testInput); setTestInput(""); } }}>
-                <b>🧪 Admin test mode</b>
-                <input type="password" autoComplete="off" value={testInput} onChange={ev => setTestInput(ev.target.value)} placeholder="Admin key" aria-label="Admin key" />
-                <button className="btn" type="submit">Start</button>
-              </form>
-            )}
-          </div>
-        </div>
-      )}
+      {testBoxEl && <div className="wrap">{testBoxEl}</div>}
       <div className="wrap">
         <div className="banner">
           <div className="bk">{t("notice")}</div>
