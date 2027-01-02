@@ -40,6 +40,7 @@ export const DICT = {
     qtyDec: "குறை",
     qtyInc: "கூட்டு",
     unitPcs: "பீஸ்",
+    unitBtl: "பாட்டில்", unitBtls: "பாட்டில்", wasPrice: "பழைய விலை",
     unitPc: "பீஸ்",
     unitKg: "கிலோ",
     unitG: "கிராம்",
@@ -201,6 +202,7 @@ export const DICT = {
     qtyDec: "Decrease",
     qtyInc: "Increase",
     unitPcs: "pcs",
+    unitBtl: "bottle", unitBtls: "bottles", wasPrice: "Was",
     unitPc: "pc",
     unitKg: "kg",
     unitG: "g",
@@ -339,6 +341,7 @@ export const PRODUCT_EN = {
   spleen: { name: "Spleen (Palkuthi)", variants: { "spleen-s": "Small (60–80 g)", "spleen-l": "Large (160–190 g)" } },
   kudal: { name: "Intestine" },
   combo: { name: "Combo Pack", sub: "Liver + Maanga + Kidney", ribbon: "New" },
+  pickle: { name: "Boneless Beef Pickle", sub: "Homemade · No preservatives", ribbon: "New", variants: { "pickle-100": "100 g", "pickle-250": "250 g", "pickle-500": "500 g" } },
   tail: { name: "Tail", sub: "Best for soup preparation", variants: { "tail-s": "Small", "tail-l": "Large" } },
 };
 
@@ -376,6 +379,7 @@ export const PROD_DESC = {
   spleen: { ta: "புதிய பல்குத்தி (மண்ணீரல்), எண்ணிக்கையில் (சிறியது / பெரியது).", en: "Fresh spleen (palkuthi), sold per piece (small / large)." },
   kudal: { ta: "சுத்தம் செய்த புதிய குடல், குறைந்தது 250 கிராம்.", en: "Fresh intestine, minimum 250 g." },
   combo: { ta: "ஈரல், மாங்கா மற்றும் கிட்னி சேர்ந்த காம்போ பேக், கிலோ கணக்கில்.", en: "Combo pack of liver, maanga and kidney, sold by the kg." },
+  pickle: { ta: "வீட்டில் தயாரித்த எலும்பில்லா பீஃப் ஊறுகாய், பாதுகாப்புப் பொருள் இல்லை. 100, 250, 500 கிராம் பாட்டில்களில்.", en: "Homemade boneless beef pickle with no preservatives, in 100 g, 250 g and 500 g bottles." },
   tail: { ta: "சூப் தயாரிக்க ஏற்ற வால், எண்ணிக்கையில் (சிறியது / பெரியது).", en: "Tail, ideal for soup, sold per piece (small / large)." },
 };
 

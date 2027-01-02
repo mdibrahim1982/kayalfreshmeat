@@ -84,6 +84,7 @@ summary{cursor:pointer;font-weight:700;color:var(--red);padding:6px 0}
 /* centered quantity control */
 .row.center{justify-content:center}
 .var .row:first-child .price{margin-left:auto}
+.price .mrp{opacity:.8;font-weight:500;margin-right:7px;text-decoration:line-through;text-decoration-thickness:2px}
 /* catchy product cards */
 .grid{gap:16px}
 .item{position:relative;background:linear-gradient(165deg,#fffef6 0%,#fff3c9 100%);border:2px solid #e9c46a;border-top:6px solid var(--red);border-radius:20px;box-shadow:0 8px 20px rgba(20,83,45,.18);transition:transform .2s,box-shadow .2s}

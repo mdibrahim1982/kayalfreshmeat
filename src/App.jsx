@@ -57,6 +57,10 @@ export const PRODUCTS = [
     { id: "spleen-l", label: "பெரியது (160–190 கிராம்)", price: 170 } ] },
   { id: "kudal", name: "குடல்", kind: "kg", price: 200, min: 0.25, step: 0.25 },
   { id: "combo", name: "காம்போ பேக்", sub: "ஈரல் + மாங்கா + கிட்னி", ribbon: "புதிது", kind: "kg", price: 500, min: 0.25, step: 0.25 },
+  { id: "pickle", name: "எலும்பில்லா பீஃப் ஊறுகாய்", sub: "வீட்டில் தயாரித்தது · பாதுகாப்புப் பொருள் இல்லை", ribbon: "புதிது", kind: "unit", variants: [
+    { id: "pickle-100", label: "100 கிராம்", price: 90, mrp: 100, unit: "பாட்டில்" },
+    { id: "pickle-250", label: "250 கிராம்", price: 225, mrp: 250, unit: "பாட்டில்" },
+    { id: "pickle-500", label: "500 கிராம்", price: 450, mrp: 500, unit: "பாட்டில்" } ] },
   { id: "tail", name: "வால்", sub: "சூப் தயாரிக்க சிறந்தது", kind: "unit", variants: [
     { id: "tail-s", label: "சிறியது", price: 200 },
     { id: "tail-l", label: "பெரியது", price: 300 } ] },
@@ -70,7 +74,7 @@ export const LINES = PRODUCTS.flatMap(p => p.variants
 // fmtQty(line, q, t) -> text in the customer's language, used on screen
 export const fmtQty = (l, q, t) => {
   const kgW = t ? t("unitKg") : "கிலோ", gW = t ? t("unitG") : "கிராம்";
-  if (l.kind !== "kg") return `${q} ${t && l.unit === "பீஸ்" ? t(q === 1 ? "unitPc" : "unitPcs") : l.unit}`;
+  if (l.kind !== "kg") return `${q} ${t && l.unit === "பீஸ்" ? t(q === 1 ? "unitPc" : "unitPcs") : t && l.unit === "பாட்டில்" ? t(q === 1 ? "unitBtl" : "unitBtls") : l.unit}`;
   const g = Math.round(q * 1000), kg = Math.floor(g / 1000), rem = g % 1000;
   if (!kg) return `${rem} ${gW}`;
   return `${kg} ${kgW}${rem ? ` ${rem} ${gW}` : ""}`;
@@ -795,7 +799,7 @@ const next = async () => {
           <div className="var" key={v.id}>
             <div className="row">
               <span>{varLabel(p, v, lang)}</span>
-              <span className="price">₹{v.price}</span>
+              <span className="price">{v.mrp > v.price && <s className="mrp" aria-label={`${t("wasPrice")} ₹${v.mrp}`}>₹{v.mrp}</s>}₹{v.price}</span>
             </div>
             <div className="row center">
               <Qty

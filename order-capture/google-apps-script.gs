@@ -135,7 +135,9 @@ var APP_PRODUCTS = [
   { id: "spleen", name: "பல்குத்தி / மண்ணீரல்", alias: ["பல்குத்தி", "மண்ணீரல்", "பால்கட்டி", "palkutti", "spleen", "mannieral"] },
   { id: "kudal", name: "குடல்", alias: ["கொடல்", "கொடலு", "kudal", "kodal", "intestine", "tripe"] },
   { id: "kidney", name: "கிட்னி", alias: ["சிறுநீரகம்", "kidney", "kitni"] },
-  { id: "tail", name: "வால்", alias: ["tail", "oxtail"] }
+  { id: "tail", name: "வால்", alias: ["tail", "oxtail"] },
+  // last on purpose: its name contains "பீஃப்", so it is recognised first by the word ஊறுகாய் / pickle (see appProduct_)
+  { id: "pickle", name: "எலும்பில்லா பீஃப் ஊறுகாய்", alias: ["ஊறுகாய்", "beef pickle", "pickle"] }
 ];
 
 // Comparison key: Unicode-normalised, without spaces, punctuation, zero-width marks or the Tamil aytham sign (ஃ)
@@ -148,6 +150,8 @@ function key_(s) {
 // Which website product does a Products-sheet cell (or an order line) mean? Returns its APP_PRODUCTS entry or null.
 function appProduct_(text, id) {
   var k = key_(text), i, a;
+  // Pickle lines ("… ஊறுகாய் – 250 கிராம்") must never be counted as beef
+  if (k && (k.indexOf("ஊறுகாய்") !== -1 || k.indexOf("pickle") !== -1)) { return APP_PRODUCTS[APP_PRODUCTS.length - 1]; }
   if (id) { for (i = 0; i < APP_PRODUCTS.length; i++) { if (APP_PRODUCTS[i].id === id && k && (key_(APP_PRODUCTS[i].name) === k || APP_PRODUCTS[i].id === k)) { return APP_PRODUCTS[i]; } } }
   for (i = 0; i < APP_PRODUCTS.length; i++) { a = APP_PRODUCTS[i]; if (k && (k === key_(a.name) || k === a.id)) { return a; } }
   for (i = 0; i < APP_PRODUCTS.length; i++) { a = APP_PRODUCTS[i]; if (k.length >= 3 && (k.indexOf(key_(a.name)) !== -1 || key_(a.name).indexOf(k) !== -1)) { return a; } }

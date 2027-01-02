@@ -16,6 +16,7 @@ const trim = n => String(+Number(n).toFixed(3));
 // rows = itemTotals(...) before grouping: [{key, name, kind, quantity}]
 function buildRows(rows) {
   const out = [];
+  rows = rows.filter(r => !String(r.key).startsWith("pickle"));   // homemade pickle is not bought from the supplier
   const meat = rows.filter(r => MEAT_KEYS.includes(r.key));
   if (meat.length) {
     const q = +meat.reduce((s, r) => s + r.quantity, 0).toFixed(3);
