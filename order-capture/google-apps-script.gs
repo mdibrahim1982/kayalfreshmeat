@@ -965,7 +965,12 @@ function deliverySupplierSave_(d) {
     if (!(qty >= 0 && qty < 100000) || !(price >= 0 && price < 1000000)) { return; }
     var amount = Math.round(qty * price * 100) / 100;
     total = Math.round((total + amount) * 100) / 100;
-    rows.push({ key: clean_(r.key, 40), name: clean_(r.name, 80), unit: r.unit === "pc" ? "pc" : "kg", ordered: ordered_(ord), qty: qty, price: price, amount: amount, custom: !!r.custom });
+    var row = { key: clean_(r.key, 40), name: clean_(r.name, 80), unit: r.unit === "pc" ? "pc" : "kg", ordered: ordered_(ord), qty: qty, price: price, amount: amount, custom: !!r.custom };
+    if (row.key === "meat") {   // how the meat splits up: leg meat kg + neck meat kg (shown under மொத்த கறி in Item totals)
+      var leg = Math.round(Number(r.leg) * 1000) / 1000, neck = Math.round(Number(r.neck) * 1000) / 1000;
+      row.leg = leg >= 0 && leg < 100000 ? leg : 0; row.neck = neck >= 0 && neck < 100000 ? neck : 0;
+    }
+    rows.push(row);
   });
   function ordered_(n) { return n >= 0 && n < 100000 ? n : 0; }
   var sh = supplierSheet_(true), last = lastRowInCol_(sh, 1), row = findRow_(sh, 1, last, date);

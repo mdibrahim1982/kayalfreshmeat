@@ -407,7 +407,14 @@ export default function DeliveryPlanner() {
   };
   const totals = useMemo(() => groupCurry(itemTotals(allEntries, LINES), allEntries, LINES), [allEntries]);
   const rawTotals = useMemo(() => itemTotals(allEntries, LINES), [allEntries]);   // un-grouped, for the supplier bill
-  const totalsText = useMemo(() => `Kayal Fresh Meat – items needed for ${longDate(date)}\n\n` + totals.map((t, i) => `${i + 1}. ${t.name} – ${qtyLabel(t)}` + (t.parts ? t.parts.map(x => `\n   • ${x.name} – ${qtyLabel(x)}`).join("") : "")).join("\n"), [totals, date]);
+  // Leg meat / neck meat: how the meat bought from the supplier splits up (typed in the supplier bill); shown under மொத்த கறி
+  const [meatSplit, setMeatSplit] = useState({ leg: 0, neck: 0 });
+  const totalsView = useMemo(() => {
+    const extra = [["leg", "கால் கறி (leg meat)"], ["neck", "கழுத்து கறி (neck meat)"]].filter(([k]) => meatSplit[k] > 0)
+      .map(([k, name]) => ({ key: k + "-split", name, kind: "kg", quantity: meatSplit[k], line: null, child: true, split: true }));
+    return extra.length ? totals.map(t => (t.group ? { ...t, parts: [...(t.parts || []), ...extra] } : t)) : totals;
+  }, [totals, meatSplit]);
+  const totalsText = useMemo(() => `Kayal Fresh Meat – items needed for ${longDate(date)}\n\n` + totalsView.map((t, i) => `${i + 1}. ${t.name} – ${qtyLabel(t)}` + (t.parts ? t.parts.map(x => `\n   • ${x.name} – ${qtyLabel(x)}${x.split ? " (supplier bill)" : ""}`).join("") : "")).join("\n"), [totalsView, date]);
   const clearErr = k => { if (errs[k]) setErrs({ ...errs, [k]: undefined }); }; // a message disappears as soon as the field is corrected
   const up = k => e => { setF({ ...f, [k]: e.target.value }); clearErr(k); };
 
@@ -1129,11 +1136,11 @@ export default function DeliveryPlanner() {
               <table>
                 <thead><tr><th className="dp-no">No.</th><th>Item</th><th>Total</th></tr></thead>
                 <tbody>
-                  {totals.flatMap(t => [t, ...(t.parts || [])]).map((t, i, all) => (
+                  {totalsView.flatMap(t => [t, ...(t.parts || [])]).map((t, i, all) => (
                     <tr key={(t.child ? "c-" : "") + t.key} className={t.group ? "dp-grouprow" : t.child ? "dp-childrow" : undefined}>
                       <td className="dp-no">{t.child ? "" : all.slice(0, i + 1).filter(x => !x.child).length}</td>
                       <td>{t.child ? "↳ " : ""}{t.name}</td>
-                      <td><b>{qtyLabel(t)}</b>{t.kind === "kg" && <small> ({t.quantity} kg)</small>}<small className="dp-ords"> · {t.orders} order{t.orders === 1 ? "" : "s"}</small></td>
+                      <td><b>{qtyLabel(t)}</b>{t.kind === "kg" && <small> ({t.quantity} kg)</small>}<small className="dp-ords">{t.split ? " · received from the supplier" : ` · ${t.orders} order${t.orders === 1 ? "" : "s"}`}</small></td>
                     </tr>
                   ))}
                 </tbody>
@@ -1146,7 +1153,7 @@ export default function DeliveryPlanner() {
             </section>
           )}
           {activeTab === TOTALS_TAB && groups.length > 0 && !rep && (
-            <SupplierBill date={date} longDate={longDate} totals={rawTotals} call={(type, payload) => adminCall(type, key, payload)} copyText={copyText} onNotice={setNotice} onError={setError} />
+            <SupplierBill date={date} longDate={longDate} totals={rawTotals} call={(type, payload) => adminCall(type, key, payload)} copyText={copyText} onNotice={setNotice} onError={setError} onSplit={setMeatSplit} />
           )}
           {groups.length > 0 && !special && !shown.length && <div className="dp-card">{oqOn ? `No order matches “${oq.trim()}” on this date.` : `No pending ${activeZone === HOME_PICKUP ? "home pickup" : activeZone} orders for this date.`}</div>}
           {shown.map(g => (
